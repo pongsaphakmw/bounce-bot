@@ -119,6 +119,13 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "thread",
   },
+  /** What a person writes in their own calendar. */
+  CalendarEvent: {
+    table: "calendar_events",
+    fields: { title: {}, location: {}, notes: {} },
+    space: { column: "spaceId" },
+    ownerRelation: "user",
+  },
   PageReaderState: {
     table: "page_reader_states",
     fields: { values: { plainKeys: NO_PLAINTEXT_KEYS } },

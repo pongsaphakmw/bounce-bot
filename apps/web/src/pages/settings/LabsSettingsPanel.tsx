@@ -15,13 +15,17 @@ export function LabsSettingsPanel({
   labs: readonly LabFeature[];
   available: readonly LabFeature[];
   /** Saves the whole list; rejects after rolling back. */
-  onLabsChange: (labs: LabFeature[], client: RpcClient) => Promise<void>;
+  onLabsChange: (labs: string[], client: RpcClient) => Promise<void>;
 }) {
   const { t } = useLingui();
   const id = useId();
-  const save = useSave({ save: (next: LabFeature[], client) => onLabsChange(next, client) });
+  const save = useSave({ save: (next: string[], client) => onLabsChange(next, client) });
   const copy: Record<LabFeature, { title: string; description: string }> = {
     board: { title: t`Board`, description: t`A kanban board of tickets your bots can work on` },
+    calendar: {
+      title: t`Calendar`,
+      description: t`Your events and connected calendars in one place`,
+    },
   };
 
   return (

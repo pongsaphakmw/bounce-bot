@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { LabFeature } from "@rakazo/contracts";
-import { withLab } from "@rakazo/contracts";
+import { parseLabs, withLab } from "@rakazo/contracts";
 import { Alert, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -23,12 +23,13 @@ export default function Labs() {
   const stacked = useStackedSettings();
   const copy: Record<LabFeature, { title: string; detail: string }> = {
     board: { title: t`Board`, detail: t`A kanban board of tickets your bots can work on` },
+    calendar: { title: t`Calendar`, detail: t`Your events and connected calendars in one place` },
   };
   const meRead = accountRpcQuery("me");
   const me = useScreenQuery(meRead).data;
   const change = useSave({
     target: ACCOUNT_SETTINGS,
-    save: async (labs: LabFeature[], send) => {
+    save: async (labs: string[], send) => {
       // The answer is the account as saved, so the switch keeps it if the read after it fails.
       queryClient.setQueryData(meRead.queryKey, await send("preferences/update", { labs }));
     },
@@ -37,7 +38,8 @@ export default function Labs() {
   });
   // The switch shows the change being saved until the read after it is back.
   const labs = change.pending ? change.input : me?.labs;
-  const available = me?.labsAvailable ?? [];
+  // Labs this build has no copy for are skipped, so a lab a newer server adds cannot crash this page.
+  const available = parseLabs(me?.labsAvailable);
 
   function toggle(feature: LabFeature, enabled: boolean) {
     if (labs) change.run(withLab(labs, feature, enabled));

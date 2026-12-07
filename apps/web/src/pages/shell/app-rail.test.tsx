@@ -26,14 +26,18 @@ afterEach(async () => {
   host.remove();
 });
 
-async function render(path: string, enabled: boolean) {
+type Labs = { board: boolean; calendar: boolean };
+const allLabs: Labs = { board: true, calendar: true };
+
+async function render(path: string, labs: Labs) {
   await act(async () =>
     root.render(
       <MemoryRouter key={path} initialEntries={[path]}>
         <Routes>
-          <Route element={<AppRailLayout enabled={enabled} />}>
+          <Route element={<AppRailLayout {...labs} />}>
             <Route path="/app" element={<p>chats</p>} />
             <Route path="/app/board" element={<p>board</p>} />
+            <Route path="/app/calendar" element={<p>calendar</p>} />
           </Route>
         </Routes>
       </MemoryRouter>,
@@ -47,19 +51,38 @@ function current() {
     ?.getAttribute("aria-label");
 }
 
+function links() {
+  return [...host.querySelectorAll('[data-testid="app-rail"] a')].map((link) =>
+    link.getAttribute("aria-label"),
+  );
+}
+
 it("marks the section on screen", async () => {
-  await render("/app", true);
+  await render("/app", allLabs);
   expect(host.textContent).toContain("chats");
   expect(current()).toBe("Chats");
-  await render("/app/board", true);
+  await render("/app/board", allLabs);
   expect(host.textContent).toContain("board");
   expect(current()).toBe("Board");
-  await render("/app/board/", true);
+  await render("/app/board/", allLabs);
   expect(current()).toBe("Board");
+  await render("/app/calendar", allLabs);
+  expect(host.textContent).toContain("calendar");
+  expect(current()).toBe("Calendar");
 });
 
-it("leaves the page alone when the board is off", async () => {
-  await render("/app", false);
+it("lists only the pages whose lab is on", async () => {
+  await render("/app", allLabs);
+  expect(links()).toEqual(["Chats", "Board", "Calendar"]);
+  await render("/app", { board: true, calendar: false });
+  expect(links()).toEqual(["Chats", "Board"]);
+  await render("/app/calendar", { board: false, calendar: true });
+  expect(links()).toEqual(["Chats", "Calendar"]);
+  expect(current()).toBe("Calendar");
+});
+
+it("leaves the page alone when every lab is off", async () => {
+  await render("/app", { board: false, calendar: false });
   expect(host.textContent).toContain("chats");
   expect(host.querySelector('[data-testid="app-rail"]')).toBeNull();
 });

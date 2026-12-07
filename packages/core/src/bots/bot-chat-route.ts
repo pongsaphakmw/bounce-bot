@@ -1,4 +1,4 @@
-const RESERVED_APP_SEGMENTS = new Set(["artifacts", "board", "g", "x"]);
+const RESERVED_APP_SEGMENTS = new Set(["artifacts", "board", "calendar", "g", "x"]);
 
 export function isReservedAppSegment(segment: string): boolean {
   return RESERVED_APP_SEGMENTS.has(segment);

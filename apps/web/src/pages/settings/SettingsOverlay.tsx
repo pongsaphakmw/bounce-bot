@@ -110,7 +110,7 @@ export function SettingsOverlay({
   labs: readonly LabFeature[];
   /** The Labs features this account can switch; Labs is hidden when there are none. */
   labsAvailable: readonly LabFeature[];
-  onLabsChange: (labs: LabFeature[], client: RpcClient) => Promise<void>;
+  onLabsChange: (labs: string[], client: RpcClient) => Promise<void>;
   billingEnabled?: boolean;
   sandboxProvider?: string | null;
   onSandboxProviderChange?: (sandboxProvider: string) => void;

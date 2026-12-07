@@ -12,6 +12,7 @@ import {
 import {
   BookOpen,
   Building2,
+  CalendarDays,
   Check,
   ChevronRight,
   Download,
@@ -45,6 +46,7 @@ type Props = {
   onIntegrations: () => void;
   onSkills: () => void;
   onBoard?: () => void;
+  onCalendar?: () => void;
   links?: NavLink[];
   onLink?: (link: NavLink) => void;
   onArtifacts: () => void;
@@ -80,6 +82,7 @@ export function SidebarFooter({
   onIntegrations,
   onSkills,
   onBoard,
+  onCalendar,
   links = [],
   onLink,
   onArtifacts,
@@ -232,7 +235,7 @@ export function SidebarFooter({
                 <Trans>Pages shared with you</Trans>
               </Button>
             ) : null}
-            {/* From md up the rail opens the Board, so only the phone drawer lists it here. */}
+            {/* From md up the rail opens the Labs pages, so only the phone drawer lists them here. */}
             {onBoard ? (
               <Button
                 variant="ghost"
@@ -242,6 +245,17 @@ export function SidebarFooter({
               >
                 <SquareKanban className="text-muted-foreground" strokeWidth={1.75} />
                 <Trans>Board</Trans>
+              </Button>
+            ) : null}
+            {onCalendar ? (
+              <Button
+                variant="ghost"
+                size="lg"
+                className="w-full justify-start gap-2.5 font-normal md:hidden"
+                onClick={onCalendar}
+              >
+                <CalendarDays className="text-muted-foreground" strokeWidth={1.75} />
+                <Trans>Calendar</Trans>
               </Button>
             ) : null}
             {links.map((link) => (

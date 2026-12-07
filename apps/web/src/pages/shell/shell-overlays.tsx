@@ -223,7 +223,7 @@ export function SettingsOverlays({
               setLabs(next);
               setBootstrapMe((prev) => (prev ? { ...prev, labs: next } : prev));
             };
-            apply(labs);
+            apply(parseLabs(labs));
             try {
               apply((await client.preferences.update({ labs })).labs);
             } catch (error) {

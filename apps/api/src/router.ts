@@ -12,6 +12,7 @@ import type {
   TransactionalEmailProvider,
 } from "@rakazo/adapter-kit";
 import type {
+  CalendarService,
   CloudAgentConnection,
   CodexLiveCatalog,
   ConnectorRegistry,
@@ -44,6 +45,7 @@ import type { LabFeature, ModelCredential, NavLink } from "@rakazo/contracts";
 import type { BoardEvents, PrismaClient, ThreadEvents } from "@rakazo/db";
 import type { BillingService } from "./billing/billing.js";
 import type { CreditCode } from "./billing/credit-codes.js";
+import { calendarRoutes } from "./calendar/calendar-routes.js";
 import type { VoiceDeps } from "./calls/voice.js";
 import type { AppEnv } from "./env.js";
 import { meetingCalendarRoutes } from "./meetings/calendar/calendar-routes.js";
@@ -130,6 +132,8 @@ export interface RouterDeps {
   mcpOAuth?: McpOAuthBroker;
   /** Probes MCP server health; without it servers are never probed from here. */
   mcp?: Pick<McpConnector, "probe">;
+  /** The calendar page: each member's own events in a Space. */
+  calendar: CalendarService;
   connectors: ConnectorRegistry;
   remoteConnectors?: RemoteConnectorDependencies;
   pluginRepoFetcher?: PluginRepoFetcher;
@@ -209,6 +213,7 @@ export function createRouter(deps: RouterDeps) {
     ...routinesRoutes(ctx),
     ...goalsRoutes(ctx),
     ...boardsRoutes(ctx),
+    ...calendarRoutes(ctx),
     ...capabilitiesRoutes(ctx),
     ...mcpRoutes(ctx),
     ...onboardingRoutes(ctx),

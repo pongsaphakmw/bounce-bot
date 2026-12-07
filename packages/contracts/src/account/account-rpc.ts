@@ -2,7 +2,6 @@ import { oc } from "@orpc/contract";
 import * as z from "zod";
 import { BotAvatarSetSchema } from "../bots/bot-avatar.js";
 import { Id } from "../ids.js";
-import { LabFeatureSchema } from "../labs.js";
 import { botId } from "../rpc/inputs.js";
 import { SettingsScopeSchema } from "../settings-scope.js";
 import { ExportManifestSchema } from "./account-export.js";
@@ -60,7 +59,7 @@ export const accountRpc = {
             /** The language the app runs in, so emails can be written in it. */
             locale: AppLocaleSchema.optional(),
             /** Replaces the account's Labs list. */
-            labs: z.array(LabFeatureSchema).optional(),
+            labs: z.array(z.string().max(64)).max(32).optional(),
           })
           .refine(
             (input) =>

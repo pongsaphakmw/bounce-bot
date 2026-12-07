@@ -94,6 +94,10 @@ describe("loadEnv", () => {
       expect(loadEnv({ ...base, TICKET_BOARD_ENABLED: value }).deploymentLabs).toEqual([]);
     expect(loadEnv({ ...base, TICKET_BOARD_ENABLED: "true" }).deploymentLabs).toEqual(["board"]);
   });
+  it("turns the calendar on for everyone only when explicitly enabled", () => {
+    expect(loadEnv({ ...base, CALENDAR_ENABLED: "false" }).deploymentLabs).toEqual([]);
+    expect(loadEnv({ ...base, CALENDAR_ENABLED: "true" }).deploymentLabs).toEqual(["calendar"]);
+  });
   it("loads operator menu links and refuses to start on a bad value", () => {
     expect(loadEnv(base).navLinks).toEqual([]);
     expect(

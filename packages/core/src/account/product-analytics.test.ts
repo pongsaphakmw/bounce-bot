@@ -12,4 +12,8 @@ describe("analytics vocabulary", () => {
     expect(analyticsScreen("/reset-password")).toBeUndefined();
     expect(analyticsScreen("/unknown/private-title")).toBeUndefined();
   });
+
+  it("names the calendar page, not a chat with a bot called calendar", () => {
+    expect(analyticsScreen("/app/calendar")).toBe("calendar");
+  });
 });

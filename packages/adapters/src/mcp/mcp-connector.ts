@@ -10,13 +10,17 @@ import {
   TemporarilyUnavailableError,
   TooManyRequestsError,
 } from "@modelcontextprotocol/sdk/server/auth/errors.js";
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type {
   AdapterContext,
+  CalendarToolProfile,
   ConnectorCall,
   ConnectorEvent,
   ConnectorProvider,
   ConnectorTool,
+  McpOwnerCallOutcome,
+  McpToolResult,
   SecretStore,
 } from "@rakazo/adapter-kit";
 import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
@@ -27,11 +31,13 @@ import {
   resolveMcpOAuthEnv,
   resolveMcpOAuthFileTemplate,
 } from "@rakazo/contracts";
+import { deadlineSignal, withAbort } from "@rakazo/core";
 import type { McpServer, PrismaClient, ThreadEvents } from "@rakazo/db";
 import { availableInSpace, itemSecretIn } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { catalogToolPrefix } from "../approvals/approval-effect.js";
+import { matchedCalendarProfileId } from "../calendar/calendar-profiles.js";
 import {
   combineSignals,
   redactConnectorPayload,
@@ -64,6 +70,8 @@ import {
   oauthMaterialSecrets,
   TOKEN_REFRESH_SKEW_MS,
 } from "./mcp-oauth.js";
+import type { McpSignIn } from "./mcp-owner-call.js";
+import { ownerCallFailure, signInRequired } from "./mcp-owner-call.js";
 import type { InstalledMcpBin } from "./mcp-package-installer.js";
 import {
   DEFAULT_MCP_INSTALL_TIMEOUT_MS,
@@ -234,6 +242,8 @@ class McpConnectFailure extends Error {
   constructor(
     message: string,
     readonly expected: ExpectedFailure | undefined,
+    /** Whether the server turned the grant away, which the redacted message no longer says. */
+    readonly signIn?: McpSignIn,
   ) {
     super(message);
     this.name = "McpConnectFailure";
@@ -271,6 +281,8 @@ export type McpConnectorOptions = {
   credentialTempRoot?: string;
   /** How long a run waits for one server's tool list; 0 waits for the transport's own timeouts. */
   discoveryTimeoutMs?: number;
+  /** The calendar tool profiles a server's tool list is matched against; tests pass their own. */
+  calendarProfiles?: readonly CalendarToolProfile[];
 };
 
 function positiveInteger(value: string | undefined, allowZero = false): number | undefined {
@@ -560,7 +572,15 @@ export class McpConnector implements ConnectorProvider {
           if (!listed.cached)
             void this.recordHealth(
               assignment.server.id,
-              { status: "ok", message: null, toolCount: listed.tools.length },
+              {
+                status: "ok",
+                message: null,
+                toolCount: listed.tools.length,
+                calendarProfile: matchedCalendarProfileId(
+                  listed.tools,
+                  this.options.calendarProfiles,
+                ),
+              },
               { revision: server.revision },
             );
           reportAllowlistDrift(assignment, listed.tools, context);
@@ -786,13 +806,78 @@ export class McpConnector implements ConnectorProvider {
       if (app) yield { type: "app", app };
     } catch (error) {
       const secrets = [...(material ? oauthMaterialSecrets(material) : []), ...launchSecrets];
-      // Drop a broken, hung or unauthorized connection, so the next call reconnects. A
-      // cancelled run or the server's own error leaves a stdio process and the server's
-      // session state in place. A session another call already replaced stays replaced:
-      // evicting the key then would close the fresh one.
-      const replaced = used !== undefined && this.sessions.get(sessionKey)?.session !== used;
-      if (!replaced && !keepsMcpSession(used, error, context.signal)) await this.evict(sessionKey);
+      await this.evictBroken(sessionKey, used, error, context.signal);
       yield { type: "error", message: sanitizeConnectorError(error, secrets) };
+    }
+  }
+
+  /**
+   * Call one tool of the owner's own server for them, with no bot: the owner acts directly, so
+   * no assignment or tool allow-list applies. The row is read here and never handed in, so no
+   * caller can name a server the owner may not use. A question the server asks mid-call is
+   * declined: nobody is there to answer. The call ends at `timeoutMs` however the server waits,
+   * and nothing here sets `discoveryBackoff`, which would hide the server's tools from bot runs.
+   */
+  async callForOwner(
+    owner: { spaceId: string; userId: string },
+    call: { serverId: string; tool: string; args: Record<string, unknown> },
+    options: { signal: AbortSignal; timeoutMs: number; operationId: string },
+  ): Promise<McpOwnerCallOutcome> {
+    const server = await this.prisma.mcpServer.findFirst({
+      where: { id: call.serverId, enabled: true, ...availableInSpace(owner) },
+    });
+    if (!server) return { status: "missing" };
+    const signal = deadlineSignal(options.timeoutMs, options.signal);
+    const context: AdapterContext = {
+      operationId: options.operationId,
+      traceId: options.operationId,
+      spaceId: owner.spaceId,
+      userId: owner.userId,
+      signal,
+    };
+    const sessionKey = this.sessionKey(server, context);
+    let used: McpSession | undefined;
+    let sent = false;
+    let material: OAuthMaterial | undefined;
+    let launchSecrets: string[] = [];
+    try {
+      // A connection another caller is still opening ignores this signal, so wait on it too.
+      const result = await withAbort(
+        this.withSession(server, context, (session) => {
+          used = session;
+          material = this.sessions.get(sessionKey)?.material;
+          launchSecrets = this.sessions.get(sessionKey)?.launchSecrets ?? [];
+          sent = true;
+          return session.callTool(call.tool, call.args, {
+            signal,
+            asker: { owner: options.operationId, source: server.name },
+          });
+        }),
+        signal,
+      );
+      const secrets = [...(material ? oauthMaterialSecrets(material) : []), ...launchSecrets];
+      return { status: "ok", result: redactConnectorPayload(result, secrets) as McpToolResult };
+    } catch (error) {
+      const secrets = [...(material ? oauthMaterialSecrets(material) : []), ...launchSecrets];
+      // Decided before the eviction below, which can take the close timeout.
+      const outcome = ownerCallFailure(error, {
+        sent,
+        cancelled: options.signal.aborted,
+        timedOut: signal.aborted,
+        signIn: error instanceof McpConnectFailure ? error.signIn : signInRequired(error),
+        expected: expectedFailure(error),
+        secrets,
+      });
+      // A 403 can refuse one write (a read-only grant) while reads still work, so it is not
+      // recorded as the server being down.
+      if (outcome.status === "needs_sign_in" && outcome.httpStatus !== 403)
+        void this.recordHealth(
+          server.id,
+          { status: "error", message: outcome.message },
+          { revision: server.revision },
+        );
+      await this.evictBroken(sessionKey, used, error, options.signal);
+      return outcome;
     }
   }
 
@@ -835,41 +920,46 @@ export class McpConnector implements ConnectorProvider {
   ): Promise<McpServerHealthUpdate> {
     let secrets: string[] = [];
     let update: McpServerHealthUpdate;
+    // Recorded with the health but not returned: the id stays inside the server.
+    let calendarProfile: string | null | undefined;
     // A process this one already runs (or is starting) answers; never launch a second.
     const shared =
       this.sessions.get(key)?.revision === server.revision ||
       this.connecting.get(key)?.revision === server.revision;
     try {
-      let toolCount: number;
+      let tools: Tool[];
       if (shared) {
-        toolCount = (
-          await this.withSession(server, context, (session) => {
-            const material = this.sessions.get(key)?.material;
-            secrets = [
-              ...(material ? oauthMaterialSecrets(material) : []),
-              ...(this.sessions.get(key)?.launchSecrets ?? []),
-            ];
-            return session.listTools({ signal: context.signal, refresh: true });
-          })
-        ).tools.length;
+        ({ tools } = await this.withSession(server, context, (session) => {
+          const material = this.sessions.get(key)?.material;
+          secrets = [
+            ...(material ? oauthMaterialSecrets(material) : []),
+            ...(this.sessions.get(key)?.launchSecrets ?? []),
+          ];
+          return session.listTools({ signal: context.signal, refresh: true });
+        }));
       } else {
         const connected = await this.connectSession(server, context, () => undefined);
         secrets = [...oauthMaterialSecrets(connected.material), ...(connected.launchSecrets ?? [])];
         try {
-          toolCount = (await connected.session.listTools({ signal: context.signal })).tools.length;
+          ({ tools } = await connected.session.listTools({ signal: context.signal }));
         } finally {
           await closeEntry(connected).catch(() => undefined);
         }
       }
       this.unavailable.delete(key);
       this.discoveryBackoff.delete(key);
-      update = { status: "ok", message: null, toolCount };
+      update = { status: "ok", message: null, toolCount: tools.length };
+      calendarProfile = matchedCalendarProfileId(tools, this.options.calendarProfiles);
     } catch (error) {
       // Like discovery: a shared session that cannot list its tools is dropped.
       if (shared) await this.evict(key).catch(() => undefined);
       update = { status: "error", message: sanitizeConnectorError(error, secrets) };
     }
-    await this.recordHealth(server.id, update, { force: true, revision: server.revision });
+    await this.recordHealth(
+      server.id,
+      { ...update, calendarProfile },
+      { force: true, revision: server.revision },
+    );
     return update;
   }
 
@@ -888,6 +978,7 @@ export class McpConnector implements ConnectorProvider {
       update.status,
       update.message ?? null,
       update.toolCount ?? null,
+      String(update.calendarProfile),
       options.revision ?? null,
     ]);
     const last = this.healthWrites.get(serverId);
@@ -952,6 +1043,22 @@ export class McpConnector implements ConnectorProvider {
       Math.max(1_000, Math.min(idleMs / 2, 60_000)),
     );
     this.reaper.unref?.();
+  }
+
+  /**
+   * Drop a broken, hung or unauthorized connection, so the next call reconnects. A cancelled
+   * call or the server's own error leaves a stdio process and the server's session state in
+   * place. A session another call already replaced stays replaced: evicting the key then
+   * would close the fresh one.
+   */
+  private async evictBroken(
+    sessionKey: string,
+    used: McpSession | undefined,
+    error: unknown,
+    cancelled: AbortSignal,
+  ): Promise<void> {
+    const replaced = used !== undefined && this.sessions.get(sessionKey)?.session !== used;
+    if (!replaced && !keepsMcpSession(used, error, cancelled)) await this.evict(sessionKey);
   }
 
   /**
@@ -1408,6 +1515,7 @@ export class McpConnector implements ConnectorProvider {
       throw new McpConnectFailure(
         sanitizeConnectorError(error, [...oauthMaterialSecrets(material), ...launchSecrets]),
         isRejectedTokenError(error) ? "reconnect" : expectedFailure(error),
+        signInRequired(error),
       );
     }
   }

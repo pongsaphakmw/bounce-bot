@@ -76,6 +76,9 @@ const ArtifactsPage = lazyComponent(() =>
 const BoardPage = lazyComponent(() =>
   import("./pages/space/Board").then((module) => module.BoardPage),
 );
+const CalendarPage = lazyComponent(() =>
+  import("./pages/calendar/Calendar").then((module) => module.CalendarPage),
+);
 const AdminPluginsPage = lazyComponent(() =>
   import("./pages/plugins/AdminPluginsPage").then((module) => module.AdminPluginsPage),
 );
@@ -132,6 +135,11 @@ function SessionApp() {
   const boardEnabled = useSyncExternalStore(
     subscribeLabs,
     () => getLabs().includes("board"),
+    () => false,
+  );
+  const calendarEnabled = useSyncExternalStore(
+    subscribeLabs,
+    () => getLabs().includes("calendar"),
     () => false,
   );
   const session = authClient.useSession();
@@ -350,13 +358,16 @@ function SessionApp() {
                   )
                 }
               >
-                <Route element={<AppRailLayout enabled={boardEnabled} />}>
+                <Route element={<AppRailLayout board={boardEnabled} calendar={calendarEnabled} />}>
                   <Route path="/app" element={<ShellPage />} />
                   <Route path="/app/g/:groupId" element={<ShellPage />} />
                   <Route path="/app/:botId" element={<ShellPage />} />
-                  {boardEnabled ? (
+                  {boardEnabled || calendarEnabled ? (
                     <Route element={<CallLayout />}>
-                      <Route path="/app/board" element={<BoardPage />} />
+                      {boardEnabled ? <Route path="/app/board" element={<BoardPage />} /> : null}
+                      {calendarEnabled ? (
+                        <Route path="/app/calendar" element={<CalendarPage />} />
+                      ) : null}
                     </Route>
                   ) : null}
                 </Route>

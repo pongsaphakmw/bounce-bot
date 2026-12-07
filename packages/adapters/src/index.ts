@@ -27,6 +27,8 @@ export * from "./browser/browser-provider-factory.js";
 export * from "./browser/browser-tools.js";
 export * from "./browser/fake-browser.js";
 export * from "./browser/page-browser-session.js";
+export { CalendarUnsupportedError } from "./calendar/calendar-errors.js";
+export { CalendarService } from "./calendar/calendar-service.js";
 export type { ApnsVoipConfig } from "./calls/apns-voip.js";
 export {
   apnsVoipConfig,

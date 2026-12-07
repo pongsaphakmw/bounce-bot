@@ -1035,12 +1035,53 @@ it("shows the Board shortcut only to accounts that turned it on in Labs", async 
   expect(titles(await renderAccount())).toContain("Board");
 });
 
+it("shows the Calendar shortcut only to accounts that turned it on in Labs", async () => {
+  const titles = (view: Awaited<ReturnType<typeof renderAccount>>) =>
+    Array.from(view.screen.querySelectorAll("[data-row]"), (row) => row.textContent);
+  account.me = { ...account.me, labs: ["board"] };
+  const off = await renderAccount();
+  expect(titles(off)).toContain("Board");
+  expect(titles(off)).not.toContain("Calendar");
+  act(() => root?.unmount());
+
+  account.me = { ...account.me, labs: ["calendar"] };
+  expect(titles(await renderAccount())).toContain("Calendar");
+});
+
 it("hides Labs when the server turns every feature on for everyone", async () => {
   account.me = { ...account.me, labs: ["board"], labsAvailable: [] };
   const view = await renderAccount();
   const titles = Array.from(view.screen.querySelectorAll("[data-row]"), (row) => row.textContent);
   expect(titles).not.toContain("Labs");
   expect(titles).toContain("Board");
+});
+
+it("hides Labs when every feature the server offers is unknown to this build", async () => {
+  account.me = { ...account.me, labs: [], labsAvailable: ["not-a-lab" as never] };
+  const view = await renderAccount();
+  const titles = Array.from(view.screen.querySelectorAll("[data-row]"), (row) => row.textContent);
+  expect(titles).not.toContain("Labs");
+});
+
+it("shows a switch only for the labs this build knows", async () => {
+  account.me = { ...account.me, labs: [], labsAvailable: ["not-a-lab" as never, "board"] };
+  const { screen } = await renderAccount(Labs);
+  expect(screen.querySelectorAll('[role="switch"]')).toHaveLength(1);
+  expect(screen.querySelector('[role="switch"][aria-label="Board"]')).not.toBeNull();
+});
+
+it("keeps a lab this build does not know when another lab is switched", async () => {
+  account.me = { ...account.me, labs: ["not-a-lab" as never], labsAvailable: ["board"] };
+  const view = await renderAccount(Labs);
+  const board = view.screen.querySelector<HTMLButtonElement>(
+    '[role="switch"][aria-label="Board"]',
+  )!;
+  await act(async () => board.click());
+  expect(rpc).toHaveBeenCalledWith(
+    "preferences/update",
+    { labs: ["board", "not-a-lab"] },
+    expect.anything(),
+  );
 });
 
 it("holds a Labs switch while it saves, then reads the account again", async () => {

@@ -120,6 +120,7 @@ model User {
   signupSurvey                SignupSurvey?
   computerRuns                ComputerRun[]
   devices                     UserDevice[]
+  calendarEvents              CalendarEvent[]
 
   @@unique([email])
   @@map("user")
@@ -708,6 +709,7 @@ model Space {
   routines                    Routine[]
   scratchpadItems             ScratchpadItem[]
   goals                       Goal[]
+  calendarEvents              CalendarEvent[]
   botEmailMessages            BotEmailMessage[]
   taughtSkills                TaughtSkill[]
   agentSkills                 AgentSkill[]
@@ -1786,6 +1788,40 @@ model Goal {
   @@map("goals")
 }
 
+/// An event in a member's own calendar in a Space. Only that member reads or changes it.
+model CalendarEvent {
+  id          String    @id @default(cuid())
+  spaceId     String
+  space       Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String    @db.Text
+  location    String?   @db.Text
+  notes       String?   @db.Text
+  allDay      Boolean
+  /// A timed event's instants.
+  startAt     DateTime?
+  endAt       DateTime?
+  /// An all-day event's dates; the end date is the first day after it.
+  startDate   DateTime? @db.Date
+  endDate     DateTime? @db.Date
+  /// The zone a timed event was written in. All-day events have none.
+  timeZone    String?
+  /// Instants that contain the event in every zone, for range reads: a timed event's own
+  /// instants, or an all-day event's dates widened by 14 hours on each side.
+  spanStart   DateTime
+  spanEnd     DateTime
+  /// The client's key for one create, so a repeated create returns the first event.
+  clientNonce String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([spaceId, userId, clientNonce])
+  @@index([spaceId, userId, spanStart])
+  @@index([userId])
+  @@map("calendar_events")
+}
+
 model TaughtSkill {
   id        String    @id @default(cuid())
   spaceId   String
@@ -2404,6 +2440,10 @@ model McpServer {
   healthMessage   String?
   healthToolCount Int?
   healthCheckedAt DateTime?
+  /// Which known calendar tool profile the server's tool list matched; null when none did.
+  /// Only valid while `calendarProfileRevision` equals `revision`, otherwise it is unknown.
+  calendarProfile         String?
+  calendarProfileRevision Int?
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   assignments   BotMcpServer[]

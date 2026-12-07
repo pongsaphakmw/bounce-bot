@@ -1,6 +1,6 @@
 import { createRouterClient } from "@orpc/server";
 import type { Actor } from "@rakazo/contracts";
-import { accountPreferencesChangesScope, pageChangesScope } from "@rakazo/db";
+import { accountPreferencesChangesScope, calendarChangesScope, pageChangesScope } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
@@ -70,6 +70,34 @@ describe("notifications.subscribe space change signals", () => {
       }
     },
   );
+
+  it("sends calendar signals from the member's own calendar topic, never the Space's", async () => {
+    const controller = new AbortController();
+    const followSpaceChanges = vi.fn(async function* (scope: string) {
+      if (scope === actor.spaceId) {
+        yield "calendar" as const;
+        yield "runs" as const;
+      }
+      if (scope === calendarChangesScope(actor.spaceId, actor.userId)) {
+        // Wait until the Space's frames are read, so the order shows which topic each came from.
+        await vi.waitUntil(() => delivered.length === 1);
+        yield "calendar" as const;
+      }
+    });
+    const delivered: unknown[] = [];
+    const client = createRouterClient(
+      createRouter({ events: { followChatAlerts, followSpaceChanges } } as unknown as RouterDeps),
+      { context: { actor, signal: controller.signal } },
+    );
+    try {
+      const iterator = (await client.notifications.subscribe())[Symbol.asyncIterator]();
+      delivered.push((await iterator.next()).value);
+      delivered.push((await iterator.next()).value);
+      expect(delivered).toEqual([{ type: "runs" }, { type: "calendar" }]);
+    } finally {
+      controller.abort();
+    }
+  });
 
   it("ends the stream half a minute after space change signals fail", async () => {
     vi.useFakeTimers();

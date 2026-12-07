@@ -29,7 +29,8 @@ async function resolveSpaceBoard(
 }
 
 export function boardsRoutes(ctx: RouterContext) {
-  const { deps, repos, boardEnabled, ticketDeps } = ctx;
+  const { deps, repos, labEnabled, ticketDeps } = ctx;
+  const boardEnabled = labEnabled("board");
   return {
     boards: {
       list: boardEnabled.boards.list.handler(async ({ context }) => {

@@ -847,6 +847,7 @@ async function departSpace(
           await tx.actionApprovalRule.deleteMany({ where: { spaceId, createdByUserId: userId } });
           await tx.actionAutoReviewPreference.deleteMany({ where: own });
           await tx.notificationPreference.deleteMany({ where: own });
+          await tx.calendarEvent.deleteMany({ where: own });
           await tx.secret.deleteMany({ where: own });
           // Links they made stop working, so nobody, them included, joins on their word now.
           await tx.spaceInvite.deleteMany({

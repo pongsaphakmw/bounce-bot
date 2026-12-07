@@ -1,0 +1,52 @@
+{
+  "summary": "Alex Example",
+  "timeZone": "Asia/Bangkok",
+  "accessRole": "owner",
+  "events": [
+    {
+      "id": "evt-timed",
+      "summary": "Planning sync",
+      "status": "confirmed",
+      "eventType": "DEFAULT",
+      "location": "Room 4",
+      "start": { "dateTime": "2026-12-01T03:00:00Z", "timeZone": "Asia/Bangkok" },
+      "end": { "dateTime": "2026-12-01T04:00:00Z", "timeZone": "Asia/Bangkok" },
+      "htmlLink": "https://calendar.example.com/event?eid=evt-timed"
+    },
+    {
+      "id": "evt-allday",
+      "summary": "Team offsite",
+      "start": { "date": "2026-12-03" },
+      "end": { "date": "2026-12-06" }
+    },
+    {
+      "id": "evt-weekly_20261208T020000Z",
+      "summary": "Weekly review",
+      "recurringEventId": "evt-weekly",
+      "originalStartTime": { "dateTime": "2026-12-08T09:00:00+07:00" },
+      "start": { "dateTime": "2026-12-08T10:00:00+07:00" },
+      "end": { "dateTime": "2026-12-08T10:30:00+07:00" }
+    },
+    {
+      "id": "evt-cancelled",
+      "summary": "Called off",
+      "status": "cancelled",
+      "start": { "dateTime": "2026-12-09T10:00:00+07:00" },
+      "end": { "dateTime": "2026-12-09T11:00:00+07:00" }
+    },
+    {
+      "id": "evt-html",
+      "summary": "Quarterly notes",
+      "description": "<p>Agenda &amp; goals</p><ul><li>Budget</li><li>Hiring</li></ul>Is 2 < 3?<br>Thanks<script>alert(1)</script>",
+      "start": { "dateTime": "2026-12-10T10:00:00+07:00" },
+      "end": { "dateTime": "2026-12-10T11:00:00+07:00" }
+    },
+    {
+      "id": "evt-floating",
+      "start": { "dateTime": "2026-12-11T09:00:00", "timeZone": "Europe/Zurich" },
+      "end": { "dateTime": "2026-12-11T09:30:00", "timeZone": "Europe/Zurich" }
+    },
+    { "id": "evt-no-start", "summary": "Has no start" },
+    "not an event"
+  ]
+}

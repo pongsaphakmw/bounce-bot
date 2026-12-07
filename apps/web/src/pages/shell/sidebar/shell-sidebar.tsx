@@ -84,6 +84,7 @@ export function ShellSidebar({
   footerLogos,
   user,
   boardEnabled,
+  calendarEnabled,
   navLinks,
   openSettings,
   openIntegrations,
@@ -116,6 +117,7 @@ export function ShellSidebar({
   footerLogos: Array<{ name: string; logo?: string | null }>;
   user: User | undefined;
   boardEnabled: boolean;
+  calendarEnabled: boolean;
   navLinks: NavLink[];
   openSettings: (section: SettingsSection) => void;
   openIntegrations: () => void;
@@ -319,6 +321,7 @@ export function ShellSidebar({
           logos={footerLogos}
           user={user}
           boardEnabled={boardEnabled}
+          calendarEnabled={calendarEnabled}
           navLinks={navLinks}
           closeMobileSidebar={() => setMobileOpen(false)}
           navigate={navigate}
@@ -337,6 +340,7 @@ function ShellSidebarFooter({
   logos,
   user,
   boardEnabled,
+  calendarEnabled,
   navLinks,
   closeMobileSidebar,
   navigate,
@@ -349,6 +353,7 @@ function ShellSidebarFooter({
   logos: Array<{ name: string; logo?: string | null }>;
   user: User | undefined;
   boardEnabled: boolean;
+  calendarEnabled: boolean;
   navLinks: NavLink[];
   closeMobileSidebar: () => void;
   navigate: (path: string) => void;
@@ -420,6 +425,15 @@ function ShellSidebarFooter({
                 setMenuOpen(false);
                 closeMobileSidebar();
                 navigate("/app/board");
+              }
+            : undefined
+        }
+        onCalendar={
+          calendarEnabled
+            ? () => {
+                setMenuOpen(false);
+                closeMobileSidebar();
+                navigate("/app/calendar");
               }
             : undefined
         }

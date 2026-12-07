@@ -17,6 +17,7 @@ export const AnalyticsScreen = z.enum([
   "integrations",
   "artifacts",
   "board",
+  "calendar",
   "computer",
   "search",
   "bot_profile",

@@ -1,0 +1,10 @@
+{
+  "id": "evt-new",
+  "summary": "Design review",
+  "status": "confirmed",
+  "location": "Room 4",
+  "description": "Bring the notes",
+  "start": { "dateTime": "2026-12-04T14:00:00+07:00", "timeZone": "Asia/Bangkok" },
+  "end": { "dateTime": "2026-12-04T15:00:00+07:00", "timeZone": "Asia/Bangkok" },
+  "htmlLink": "https://calendar.example.com/event?eid=evt-new"
+}

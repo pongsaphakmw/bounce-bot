@@ -409,6 +409,18 @@ describePostgres("shared spaces: invites and membership (PostgreSQL)", () => {
       },
     });
     await system.notificationPreference.create({ data: { spaceId: home, userId: invitee.id } });
+    await system.calendarEvent.create({
+      data: {
+        spaceId: home,
+        userId: invitee.id,
+        title: "Dentist",
+        allDay: true,
+        startDate: new Date("2026-12-07"),
+        endDate: new Date("2026-12-08"),
+        spanStart: new Date("2026-12-06T10:00:00Z"),
+        spanEnd: new Date("2026-12-08T14:00:00Z"),
+      },
+    });
     // An item of their account vault limited here to a bot; the item stays theirs.
     const item = await system.vaultCredential.create({
       data: {
@@ -497,6 +509,7 @@ describePostgres("shared spaces: invites and membership (PostgreSQL)", () => {
     await expect(system.mcpServer.count({ where: leftover })).resolves.toBe(0);
     await expect(system.botMcpServer.count({ where: leftover })).resolves.toBe(0);
     await expect(system.notificationPreference.count({ where: leftover })).resolves.toBe(0);
+    await expect(system.calendarEvent.count({ where: leftover })).resolves.toBe(0);
     // The bots they chose here go with the bots, but the item stays limited here.
     await expect(system.vaultCredentialLimit.count({ where: leftover })).resolves.toBe(1);
     await expect(system.vaultCredentialBot.count({ where: leftover })).resolves.toBe(0);

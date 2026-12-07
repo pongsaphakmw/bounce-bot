@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { buttonVariants } from "@rakazo/ui-web";
-import { MessagesSquare, SquareKanban } from "lucide-react";
+import { CalendarDays, MessagesSquare, SquareKanban } from "lucide-react";
 import type { ReactNode } from "react";
 import { createContext, Suspense, use } from "react";
 import { Link, Outlet, useMatch } from "react-router-dom";
@@ -15,13 +15,13 @@ export function useAppRail() {
   return use(AppRailContext);
 }
 
-/** Chats and Board share one frame, so switching between them keeps the rail in place. */
-export function AppRailLayout({ enabled }: { enabled: boolean }) {
-  if (!enabled) return <Outlet />;
+/** Chats and the Labs pages share one frame, so switching between them keeps the rail in place. */
+export function AppRailLayout({ board, calendar }: { board: boolean; calendar: boolean }) {
+  if (!board && !calendar) return <Outlet />;
   return (
     <AppRailContext value>
       <div className="flex h-full min-w-0">
-        <AppRail />
+        <AppRail board={board} calendar={calendar} />
         <div className="h-full min-w-0 flex-1">
           {/* A page still loading leaves the rail on screen instead of blanking the window. */}
           <Suspense fallback={null}>
@@ -34,10 +34,11 @@ export function AppRailLayout({ enabled }: { enabled: boolean }) {
 }
 
 /** As wide as the macOS window controls, which sit at its top on desktop. */
-function AppRail() {
+function AppRail({ board, calendar }: { board: boolean; calendar: boolean }) {
   const { t } = useLingui();
-  // Matched like the route itself, so a trailing slash still marks the Board.
+  // Matched like the routes themselves, so a trailing slash still marks the page.
   const onBoard = useMatch("/app/board") !== null;
+  const onCalendar = useMatch("/app/calendar") !== null;
   return (
     <nav
       data-testid="app-rail"
@@ -45,12 +46,19 @@ function AppRail() {
       className="app-drag hidden w-18 shrink-0 flex-col items-center gap-2 border-e border-sidebar-border bg-sidebar pt-5 pb-3 md:flex"
     >
       {desktopBridge() ? <WindowChrome className="mb-2" /> : null}
-      <RailLink to="/app" label={t`Chats`} active={!onBoard}>
+      <RailLink to="/app" label={t`Chats`} active={!onBoard && !onCalendar}>
         <MessagesSquare strokeWidth={1.75} />
       </RailLink>
-      <RailLink to="/app/board" label={t`Board`} active={onBoard}>
-        <SquareKanban strokeWidth={1.75} />
-      </RailLink>
+      {board ? (
+        <RailLink to="/app/board" label={t`Board`} active={onBoard}>
+          <SquareKanban strokeWidth={1.75} />
+        </RailLink>
+      ) : null}
+      {calendar ? (
+        <RailLink to="/app/calendar" label={t`Calendar`} active={onCalendar}>
+          <CalendarDays strokeWidth={1.75} />
+        </RailLink>
+      ) : null}
     </nav>
   );
 }

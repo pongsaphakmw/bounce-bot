@@ -8,6 +8,9 @@ const IDLE_WAIT_MS = 60_000;
 
 export const deploymentModelChangesScope = "deployment:model";
 export const accountPreferencesChangesScope = (userId: string) => `preferences:${userId}`;
+/** One member's own calendar in a Space, which no other member reads. */
+export const calendarChangesScope = (spaceId: string, userId: string) =>
+  `calendar:${JSON.stringify([spaceId, userId])}`;
 
 const spaceChangesTopic = (spaceId: string) => `space-changes:${spaceId}`;
 

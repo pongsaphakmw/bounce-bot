@@ -1,0 +1,12 @@
+{
+  "calendars": [
+    { "id": "alex@example.com", "summary": "Alex Example", "timeZone": "Asia/Bangkok" },
+    {
+      "id": "team@example.com",
+      "summary": "Team Planning",
+      "description": "Shared planning calendar",
+      "timeZone": "Europe/Zurich"
+    }
+  ],
+  "nextPageToken": "calendars-page-2"
+}

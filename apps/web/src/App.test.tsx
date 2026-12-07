@@ -14,8 +14,9 @@ interface SessionState {
 
 const signedIn: SessionState = { isPending: false, data: { user: { id: "user-1" } }, error: null };
 const capability = vi.hoisted(() => ({
-  enabled: false,
+  labs: [] as string[],
   boardLoaded: vi.fn(),
+  calendarLoaded: vi.fn(),
   screen: vi.fn(async () => ({ ok: true })),
   session: null as SessionState | null,
   authMounts: 0,
@@ -26,7 +27,7 @@ vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({ t: (parts: TemplateStringsArray) => parts.join("") }),
 }));
 vi.mock("./lib/bootstrap", () => ({
-  getLabs: () => (capability.enabled ? ["board"] : []),
+  getLabs: () => capability.labs,
   subscribeLabs: () => () => {},
 }));
 vi.mock("./lib/auth/auth", () => ({
@@ -65,6 +66,10 @@ vi.mock("./components/messages/markdown-link-prompt", () => ({
 vi.mock("./pages/space/Board", () => {
   capability.boardLoaded();
   return { BoardPage: () => <div>Board page</div> };
+});
+vi.mock("./pages/calendar/Calendar", () => {
+  capability.calendarLoaded();
+  return { CalendarPage: () => <div>Calendar page</div> };
 });
 vi.mock("./pages/integrations/IntegrationSetup", () => ({ IntegrationSetupPage: () => null }));
 vi.mock("./pages/integrations/McpOAuthCallback", () => ({
@@ -107,32 +112,40 @@ it.each([
   },
 );
 
-it("loads the board chunk only after bootstrap enables the route", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  const render = () => (
-    <MemoryRouter initialEntries={["/app/board"]}>
-      <App />
-    </MemoryRouter>
-  );
-  try {
-    await act(async () => root.render(render()));
-    expect(container.textContent).toBe("Shell");
-    expect(capability.screen).toHaveBeenCalledExactlyOnceWith({ screen: "board", surface: "web" });
-    expect(capability.boardLoaded).not.toHaveBeenCalled();
-    capability.enabled = true;
-    await act(async () => {
-      root.render(render());
-      await flush();
-    });
-    expect(capability.boardLoaded).toHaveBeenCalledOnce();
-    expect(container.textContent).toBe("Board page");
-  } finally {
-    await act(async () => root.unmount());
-    vi.unstubAllGlobals();
-  }
-});
+it.each([
+  ["board", "Board page", capability.boardLoaded],
+  ["calendar", "Calendar page", capability.calendarLoaded],
+] as const)(
+  "loads the %s chunk only after bootstrap enables the route",
+  async (lab, page, loaded) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    capability.screen.mockClear();
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const render = () => (
+      <MemoryRouter initialEntries={[`/app/${lab}`]}>
+        <App />
+      </MemoryRouter>
+    );
+    try {
+      await act(async () => root.render(render()));
+      expect(container.textContent).toBe("Shell");
+      expect(capability.screen).toHaveBeenCalledExactlyOnceWith({ screen: lab, surface: "web" });
+      expect(loaded).not.toHaveBeenCalled();
+      capability.labs = [lab];
+      await act(async () => {
+        root.render(render());
+        await flush();
+      });
+      expect(loaded).toHaveBeenCalledOnce();
+      expect(container.textContent).toBe(page);
+    } finally {
+      await act(async () => root.unmount());
+      capability.labs = [];
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it.each([
   ["hands a mobile sign-in back to the app", "mobile-session-1", "MCP callback"],

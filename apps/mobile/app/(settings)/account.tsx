@@ -1,7 +1,7 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { BillingStatus, PlanLimits, UsageSummary } from "@rakazo/contracts";
-import { hasLab, modelCreditsUsd } from "@rakazo/contracts";
+import { hasLab, modelCreditsUsd, parseLabs } from "@rakazo/contracts";
 import { accountDisplay, formatTimeUntil } from "@rakazo/core";
 import type { Href } from "expo-router";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -90,7 +90,7 @@ export default function Account() {
       disabled={signingOut}
       leading={icon(glyph)}
       onPress={() => {
-        if (href === "/artifacts" || href === "/board") {
+        if (href === "/artifacts" || href === "/board" || href === "/calendar") {
           openFromSettings(router, { pathname: href }, "/account");
         } else if (typeof href === "string" && isSettingsLink(href)) {
           router.push(href);
@@ -275,6 +275,15 @@ export default function Account() {
           } as const,
         ]
       : []),
+    ...(hasLab(me?.labs, "calendar")
+      ? [
+          {
+            title: t`Calendar`,
+            href: "/calendar",
+            icon: { ios: "calendar", android: "calendar-outline" },
+          } as const,
+        ]
+      : []),
   ];
 
   return (
@@ -386,7 +395,7 @@ export default function Account() {
                   } as const,
                 ]
               : []),
-            ...(me?.labsAvailable?.length
+            ...(parseLabs(me?.labsAvailable).length
               ? [
                   {
                     title: t`Labs`,

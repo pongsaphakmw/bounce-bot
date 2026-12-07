@@ -1,0 +1,6 @@
+{
+  "calendars": [
+    { "id": "holidays@example.com", "summary": "Public Holidays", "timeZone": "UTC" },
+    { "id": "untitled@example.com" }
+  ]
+}
