@@ -57,7 +57,7 @@ Run it on your own machine or server, with your own model.
 ### In progress
 
 - **Calendar (Labs)** is being built on the
-  [`feat/calendar`](https://github.com/pongsaphakmw/rakazo-bounce/tree/feat/calendar) branch and is
+  [`feat/calendar`](https://github.com/pongsaphakmw/bounce-bot/tree/feat/calendar) branch and is
   not on `main` yet.
 
 ## Features from Rakazo
@@ -150,8 +150,8 @@ You need Node.js 24.15.0 or newer in the 24.x line, or Node.js 26+; pnpm 12; and
 Node.js 25.x is not supported.
 
 ```bash
-git clone https://github.com/pongsaphakmw/rakazo-bounce.git
-cd rakazo-bounce
+git clone https://github.com/pongsaphakmw/bounce-bot.git
+cd bounce-bot
 cp .env.example .env
 ```
 
@@ -315,7 +315,7 @@ Thai guides are in [docs/th-TH](./docs/th-TH/).
 ## Contributing
 
 Issues and pull requests are welcome on
-[pongsaphakmw/rakazo-bounce](https://github.com/pongsaphakmw/rakazo-bounce). Please read
+[pongsaphakmw/bounce-bot](https://github.com/pongsaphakmw/bounce-bot). Please read
 [CONTRIBUTING.md](./CONTRIBUTING.md) first. Don't report security problems in a public issue;
 contact the maintainer privately instead. Problems that also affect upstream Rakazo belong in
 [elie222/rakazo](https://github.com/elie222/rakazo).
