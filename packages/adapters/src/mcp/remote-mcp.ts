@@ -44,6 +44,7 @@ import {
   McpElicitationRouter,
   newRemoteMcpClient,
 } from "./mcp-elicitation.js";
+import { withRequestSignal } from "./mcp-request-signal.js";
 import { limitMcpResponseBody } from "./mcp-response-limit.js";
 import { withoutDuplicatedStructuredText } from "./mcp-structured-text.js";
 
@@ -529,7 +530,9 @@ export class RemoteMcpSessionCache {
       previousOnClose?.();
     };
     try {
-      await client.connect(transport, { signal: options.signal, timeout: MCP_TIMEOUT_MS });
+      await withRequestSignal(options.signal, (signal) =>
+        client.connect(transport, { signal, timeout: MCP_TIMEOUT_MS }),
+      );
     } catch (error) {
       await closeMcpSession(session).catch(() => undefined);
       throw error;

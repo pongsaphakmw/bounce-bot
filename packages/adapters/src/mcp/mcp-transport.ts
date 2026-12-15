@@ -26,6 +26,7 @@ import {
   isNpxCommand,
   isPackageRunnerCommand,
 } from "./mcp-package-installer.js";
+import { withRequestSignal } from "./mcp-request-signal.js";
 import { limitMcpResponseBody } from "./mcp-response-limit.js";
 import type { RemoteTransportDependencies, SafeRemoteFetch } from "./remote-mcp.js";
 import {
@@ -445,7 +446,9 @@ export class McpSession {
               eventSourceInit: { fetch: fetch as never },
             });
       this.transport = transport;
-      await this.client.connect(transport, { signal, timeout: options.timeoutMs ?? 15_000 });
+      await withRequestSignal(signal, (scoped) =>
+        this.client.connect(transport, { signal: scoped, timeout: options.timeoutMs ?? 15_000 }),
+      );
       this.connected = true;
     };
     const requested = options.transport ?? "streamable-http";
@@ -503,8 +506,9 @@ export class McpSession {
     const stderr = new StderrTail();
     transport.stderr?.on("data", (chunk: Buffer) => stderr.push(chunk));
     const signal = combineSignals(options.signal, AbortSignal.timeout(options.timeoutMs ?? 15_000));
-    this.connecting = this.client
-      .connect(transport, { signal, timeout: options.timeoutMs ?? 15_000 })
+    this.connecting = withRequestSignal(signal, (scoped) =>
+      this.client.connect(transport, { signal: scoped, timeout: options.timeoutMs ?? 15_000 }),
+    )
       .then(() => {
         this.connected = true;
       })
@@ -530,7 +534,9 @@ export class McpSession {
     if (cached && this.open && !options?.refresh && Date.now() < cached.freshUntil)
       return { ...cached.result, cached: true };
     const version = this.toolListVersion;
-    const { tools, ttlMs } = await listMcpTools(this.client, { signal: options?.signal });
+    const { tools, ttlMs } = await withRequestSignal(options?.signal, (signal) =>
+      listMcpTools(this.client, { signal }),
+    );
     const result = { tools };
     if (version === this.toolListVersion)
       this.toolList = {
@@ -560,9 +566,8 @@ export class McpSession {
     options?: { signal?: AbortSignal },
   ): Promise<{ contents?: unknown }> {
     this.assertConnected();
-    return this.client.readResource(
-      { uri },
-      { signal: options?.signal, timeout: MCP_APP_READ_TIMEOUT_MS },
+    return withRequestSignal(options?.signal, (signal) =>
+      this.client.readResource({ uri }, { signal, timeout: MCP_APP_READ_TIMEOUT_MS }),
     );
   }
 

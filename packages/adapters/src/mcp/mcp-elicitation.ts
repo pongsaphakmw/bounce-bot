@@ -14,6 +14,7 @@ import {
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { MCP_APP_CLIENT_CAPABILITIES } from "./mcp-app.js";
 import { createMcpClient } from "./mcp-output-schema.js";
+import { withRequestSignal } from "./mcp-request-signal.js";
 
 /** Form mode only: a server never sends this client to a URL. */
 export const MCP_ELICITATION_CAPABILITIES: ClientCapabilities = { elicitation: { form: {} } };
@@ -404,12 +405,14 @@ export async function callMcpToolAsking(
     signal: AbortSignal.any([signal, ended.signal]),
   });
   try {
-    return await client.callTool({ name, arguments: args }, undefined, {
-      signal,
-      timeout: NO_SDK_TIMEOUT_MS,
-      // A progress handler is what asks the server for progress reports at all.
-      onprogress: () => clock.progress(),
-    });
+    return await withRequestSignal(signal, (scoped) =>
+      client.callTool({ name, arguments: args }, undefined, {
+        signal: scoped,
+        timeout: NO_SDK_TIMEOUT_MS,
+        // A progress handler is what asks the server for progress reports at all.
+        onprogress: () => clock.progress(),
+      }),
+    );
   } finally {
     clock.end();
     ended.abort();

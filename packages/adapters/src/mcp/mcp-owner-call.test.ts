@@ -104,6 +104,8 @@ function fakePrisma(row: ServerRow, options: { assigned?: boolean } = {}) {
 type FakeServer = {
   tools: Array<{ name: string; inputSchema: Record<string, unknown> }>;
   calls: string[];
+  /** Every JSON-RPC method the server received, notifications included. */
+  methods: string[];
   /** Answers `initialize`; a response here fails the connection. */
   initialize?: () => Response | Promise<Response | undefined> | undefined;
   /** Answers `tools/call`; throw to cut the connection. */
@@ -123,6 +125,7 @@ function stubServer(state: FakeServer) {
         method: string;
         params?: { name?: string };
       };
+      state.methods.push(message.method);
       if (message.method === "initialize")
         return (
           (await state.initialize?.()) ??
@@ -148,6 +151,7 @@ function stubServer(state: FakeServer) {
 const newServer = (): FakeServer => ({
   tools: [{ name: "echo", inputSchema: { type: "object" } }],
   calls: [],
+  methods: [],
 });
 
 const callOptions = (timeoutMs = 10_000) => ({
@@ -297,6 +301,27 @@ describe("McpConnector.callForOwner", () => {
       callOptions(),
     );
     expect(outcome).toMatchObject(expected);
+  });
+
+  it("cancels nothing the server already answered when the call's signal ends later", async () => {
+    const state = newServer();
+    stubServer(state);
+    const caller = new AbortController();
+    const owner = connector(fakePrisma(ROW).prisma);
+    const first = await owner.callForOwner(OWNER, echo, {
+      ...callOptions(),
+      signal: caller.signal,
+    });
+    expect(first).toMatchObject({ status: "ok" });
+    caller.abort();
+    // The next call on the same session goes out after anything the abort sent.
+    expect(await owner.callForOwner(OWNER, echo, callOptions())).toMatchObject({ status: "ok" });
+    expect(state.methods).toEqual([
+      "initialize",
+      "notifications/initialized",
+      "tools/call",
+      "tools/call",
+    ]);
   });
 
   it("records a refused sign-in as the server's health", async () => {
