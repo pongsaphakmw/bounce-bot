@@ -69,6 +69,7 @@ it("opens Needs attention and Unread by default and folds Working until the user
             botName: "Marketing",
             status: "waiting_input",
             browserEgressRoute: "desktop",
+            outcome: { kind: "needs_input" },
           },
           { runId: "work", botId: "research", botName: "Research", status: "running" },
         ] as never,
@@ -90,6 +91,8 @@ it("opens Needs attention and Unread by default and folds Working until the user
   expect(markup).toContain('aria-label="Expand Working"');
   expect(markup).toContain('aria-label="Collapse Unread"');
   expect(markup).toContain('aria-label="Marketing, Needs input, Browsing through paired computer"');
+  // Its section already says that it waits.
+  expect(markup).not.toContain("data-preview");
   expect(markup).not.toContain("Research");
   expect(markup).toContain('data-unread="true" aria-label="Studio, unread"');
 });

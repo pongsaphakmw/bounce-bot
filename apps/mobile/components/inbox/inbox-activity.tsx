@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { RunActivityRow } from "@rakazo/contracts";
-import { activityRunStatus, activitySections } from "@rakazo/core";
+import { activityRunStatus, activitySections, isRunWaitingOnUser } from "@rakazo/core";
 import {
   activityBrowserRouteLabel,
   activityPreview,
@@ -255,8 +255,9 @@ function ActivityRow({
   const outcome = runOutcomeLabel(run.outcome);
   const status = outcome ?? runStatusLabel(shownStatus);
   const snippet = activityPreview(run);
-  // Compact rows say nothing about status, but an outcome is what the row is listed for.
-  const line = detailed ? status : outcome;
+  // Compact rows say nothing about status, but an outcome is what the row is listed for. The
+  // section of a run that waits already says so.
+  const line = detailed ? status : isRunWaitingOnUser(run.status) ? undefined : outcome;
   const preview = line ? (snippet ? `${line}: ${snippet}` : line) : snippet;
   // Compact rows hide tags, so the group stays in the title.
   const title = [run.botName, run.groupName].filter(Boolean).join(", ");
