@@ -23,7 +23,6 @@ import type * as CheckCommand from "../computers/computer-check-command.js";
 import { runCheckCommand } from "../computers/computer-check-command.js";
 import { overLimitStopText } from "../runs/turn/tool-loop.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
-import { toolCallBudgetExceededMessage } from "../runtime/pi/tools/pi-runtime-tools.js";
 import { WORK_PLAN_TOOL } from "../tasks/work-plan.js";
 import type { GoalDeps } from "./goal-advance.js";
 import { advanceGoal, goalRunNonce } from "./goal-advance.js";
@@ -136,7 +135,13 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
 
   /** A turn that has ended, with the reply it left. */
   async function endedRun(
-    options: { status?: string; reply?: string; usedTools?: boolean; stepLabel?: string } = {},
+    options: {
+      status?: string;
+      endReason?: string;
+      reply?: string;
+      usedTools?: boolean;
+      stepLabel?: string;
+    } = {},
   ) {
     const task = await system.task.create({
       data: { ...identity, prompt: "work", status: "completed" },
@@ -147,6 +152,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
         taskId: task.id,
         trigger: "user",
         status: options.status ?? "completed",
+        endReason: options.endReason,
         completedAt: new Date(),
       },
     });
@@ -295,9 +301,9 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
       "no_progress",
     ],
     [
-      "the turn hit its tool-call limit",
+      "the turn used up its tool calls, though it still wrote an answer",
       {},
-      { reply: `Half the pages are checked.\n\n${toolCallBudgetExceededMessage(40)}` },
+      { endReason: "tool_cap", reply: "Half the pages are checked." },
       "no_progress",
     ],
   ])("pauses the goal when %s", async (_label, state, turn, reason) => {
@@ -306,6 +312,21 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     await advanceGoal(deps, set.id, (await endedRun(turn)).id);
 
     expect(await stored(set.id)).toMatchObject({ status: "paused", pauseReason: reason });
+    expect(await queuedRuns()).toEqual([]);
+  });
+
+  it("pauses the goal instead of starting a turn in a chat a mode switch hid", async () => {
+    const set = await goal();
+    const run = await endedRun();
+    const mode = (conversationMode: string) =>
+      system.bot.update({ where: { id: identity.botId }, data: { conversationMode } });
+    await mode("private");
+    try {
+      await advanceGoal(deps, set.id, run.id);
+    } finally {
+      await mode("shared");
+    }
+    expect(await stored(set.id)).toMatchObject({ status: "paused", pauseReason: "stopped" });
     expect(await queuedRuns()).toEqual([]);
   });
 

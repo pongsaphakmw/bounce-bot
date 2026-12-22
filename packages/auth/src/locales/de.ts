@@ -7,7 +7,8 @@ export const DE_MESSAGES: Record<string, string> = {
   "This link expires in one hour. If you did not register, ignore this email.":
     "Dieser Link läuft in einer Stunde ab. Wenn du dich nicht registriert hast, ignoriere diese E-Mail.",
   "Your Bounce Bot sign-in code": "Dein Anmeldecode für Bounce Bot",
-  "Enter this code to sign in to Bounce Bot:": "Gib diesen Code ein, um dich bei Bounce Bot anzumelden:",
+  "Enter this code to sign in to Bounce Bot:":
+    "Gib diesen Code ein, um dich bei Bounce Bot anzumelden:",
   "This code expires in ten minutes. If you did not request it, ignore this email.":
     "Dieser Code läuft in zehn Minuten ab. Wenn du ihn nicht angefordert hast, ignoriere diese E-Mail.",
   "Reset your Bounce Bot password": "Setze dein Bounce Bot-Passwort zurück",

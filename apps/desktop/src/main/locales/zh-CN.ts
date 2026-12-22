@@ -11,6 +11,8 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Show All": "全部显示",
   "Quick Ask": "快速提问",
   "Open Bounce Bot": "打开 Bounce Bot",
+  "Recent Bots": "最近使用的 Bot",
+  "{name}, unread": "{name}，未读",
   "1 unread chat": "1 个未读聊天",
   "{count} unread chats": "{count} 个未读聊天",
   "Quit {name}": "退出 {name}",
@@ -65,12 +67,14 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Could not reach the update server.": "无法连接更新服务器。",
   "Allow local computer access?": "允许访问本地电脑？",
   "Allow bots to use this computer?": "允许 Bot 使用这台电脑？",
+  "Let a bot browse through this computer?": "允许机器人通过这台电脑浏览网页吗？",
+  "Approved sites": "已批准的网站",
   Cancel: "取消",
   Allow: "允许",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":
     "{host} 上的 Bot 可以使用你账户的权限运行命令、读取和更改文件以及打开应用。你可以在设置中撤销访问权限。",
-  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access from the app menu.":
-    "此本地实例上的 Bot 可以使用你账户的权限运行命令、读取和更改文件以及打开应用。你可以在应用菜单中撤销访问权限。",
+  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can turn it off in Settings.":
+    "此本地实例上的 Bot 可以使用你账户的权限运行命令、读取和更改文件以及打开应用。你可以在设置中关闭它。",
   "Local computer access requires an app-managed local instance.":
     "本地电脑访问需要由应用管理的本地实例。",
   "Local server is unavailable": "本地服务器不可用",
@@ -170,6 +174,8 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
     "Bounce Bot 服务未能启动。请查看下方输出后重试。",
   "The stack started but the web app did not answer. Retry, and check the output below.":
     "服务栈已启动，但网页应用没有响应。请重试并查看下方输出。",
+  "Check that the desktop stack’s .env file is readable and no larger than 4 MiB, then retry.":
+    "请确认桌面应用本地服务栈的 .env 文件可读且大小不超过 4 MiB，然后重试。",
   "Could not prepare the local stack. Retry.": "无法准备本地服务栈。请重试。",
   "Could not stop the local stack. Check that Docker is running, then try again.":
     "无法停止本地服务栈。请确认 Docker 正在运行后重试。",

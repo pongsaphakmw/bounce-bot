@@ -24,6 +24,7 @@ export function messageHasInlineControls(blocks: readonly MessageBlock[]): boole
       block.kind === "mcp_approval" ||
       block.kind === "tool_question" ||
       block.kind === "import_setup" ||
+      block.kind === "phone_call" ||
       block.kind === "products",
   );
 }

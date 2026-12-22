@@ -60,7 +60,7 @@ const firecrawlScrapeSchema = z.object({
     .optional(),
 });
 
-export type FirecrawlWebOptions = {
+type FirecrawlWebOptions = {
   fetch?: typeof globalThis.fetch;
   resolveHostname?: ResolveHostname;
   apiKey?: string;

@@ -28,7 +28,7 @@ import {
 } from "@rakazo/contracts";
 import { ClientError, mapConcurrent, truncatePlainText } from "@rakazo/core";
 import type { CalendarOwner, McpServer, PrismaClient } from "@rakazo/db";
-import { availableInSpace, runAsTenant } from "@rakazo/db";
+import { ownMcpServerIn, runAsTenant } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import type { McpConnector } from "../mcp/mcp-connector.js";
 import type { McpOAuthBroker, McpOAuthSummary } from "../mcp/mcp-oauth.js";
@@ -67,7 +67,7 @@ type SourceRead = Omit<CalendarEventsOutput["sources"][number], "connectorId" | 
 };
 
 export interface ConnectedCalendarDeps {
-  prisma: Pick<PrismaClient, "mcpServer">;
+  prisma: Pick<PrismaClient, "mcpServer" | "spacePolicy">;
   connector: Pick<McpConnector, "callForOwner" | "probe">;
   oauth: Pick<McpOAuthBroker, "summaryFor">;
   /** The kinds of calendar server known: this deployment's own unless a test brings its own. */
@@ -204,10 +204,10 @@ export class ConnectedCalendars {
     return { ok: true };
   }
 
-  private servers(actor: CalendarOwner): Promise<McpServer[]> {
+  private async servers(actor: CalendarOwner): Promise<McpServer[]> {
     return this.deps.prisma.mcpServer.findMany({
       // The table's tenant policy checks only the Space: this filter is what keeps it to the member.
-      where: { ...availableInSpace(actor), enabled: true },
+      where: await ownMcpServerIn(this.deps.prisma, actor),
       orderBy: [{ name: "asc" }, { createdAt: "asc" }],
     });
   }
@@ -220,7 +220,7 @@ export class ConnectedCalendars {
 
   private async target(actor: CalendarOwner, calendar: ConnectorRef): Promise<KnownServer> {
     const row = await this.deps.prisma.mcpServer.findFirst({
-      where: { id: calendar.connectorId, enabled: true, ...availableInSpace(actor) },
+      where: { id: calendar.connectorId, ...(await ownMcpServerIn(this.deps.prisma, actor)) },
     });
     const profile = row ? this.profileOf(row) : undefined;
     if (!row || !profile) throw calendarGone();
@@ -458,7 +458,7 @@ export class ConnectedCalendars {
       return;
     await this.deps.connector.probe(row, { spaceId: actor.spaceId, userId: actor.userId });
     const checked = await this.deps.prisma.mcpServer.findFirst({
-      where: { id: row.id, enabled: true, ...availableInSpace(actor) },
+      where: { id: row.id, ...(await ownMcpServerIn(this.deps.prisma, actor)) },
     });
     if (checked && this.profileOf(checked)) await this.changed(actor);
   }

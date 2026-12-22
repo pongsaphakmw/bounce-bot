@@ -62,7 +62,8 @@ export const PT_BR_MESSAGES: Record<string, string> = {
   "Join {organization}": "Participar de {organization}",
   "This invitation expires in 7 days. Sign in with this email address to accept it.":
     "Este convite expira em 7 dias. Entre com este endereço de e-mail para aceitá-lo.",
-  "{inviter} invited you to {space} on Bounce Bot": "{inviter} convidou você para {space} no Bounce Bot",
+  "{inviter} invited you to {space} on Bounce Bot":
+    "{inviter} convidou você para {space} no Bounce Bot",
   "{inviter} invited you to join {space} on Bounce Bot.":
     "{inviter} convidou você para participar de {space} no Bounce Bot.",
   "Join {space}": "Participar de {space}",

@@ -1,9 +1,11 @@
 import type { RouterContext } from "../routes/context.js";
 
-/** The calendar page. The service checks, saves and signals; these only hand it the actor. */
-export function calendarRoutes(ctx: RouterContext) {
-  const { deps, labEnabled } = ctx;
-  const calendarEnabled = labEnabled("calendar");
+/**
+ * Each member's own calendar page. The service checks, saves and signals; these only hand it the
+ * actor. The Space calendar's procedures sit beside them in the same namespace.
+ */
+export function memberCalendarRoutes(ctx: RouterContext) {
+  const { deps, calendarEnabled } = ctx;
   return {
     calendar: {
       sources: calendarEnabled.calendar.sources.handler(({ context, input }) =>

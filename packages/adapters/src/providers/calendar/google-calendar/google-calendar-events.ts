@@ -10,7 +10,7 @@ const Day = z.iso.date();
 const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T/;
 
 /** The zones an event is read in, tried in order: its own, then the calendar's, then the caller's. */
-export interface EventZones {
+interface EventZones {
   calendar?: string | undefined;
   fallback: string;
 }

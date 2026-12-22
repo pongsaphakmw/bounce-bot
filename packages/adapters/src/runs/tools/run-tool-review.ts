@@ -48,7 +48,7 @@ export type ToolReview = {
 /** Runs whose task is the product's own prompt: a new bot's intro, and the wrap-up after a call. */
 const PRODUCT_PROMPT_TRIGGERS = new Set(["created", "call_end"]);
 
-export type ToolReviewVerdict = {
+type ToolReviewVerdict = {
   reason: string | undefined;
   decision: "ask" | "allow";
   /**

@@ -54,16 +54,18 @@ type Where = {
     allSpaces?: boolean;
     availableIn?: { some: { spaceId: string } };
   }>;
+  AND?: Array<{ OR?: Array<{ id?: { in: string[] }; installId?: { in: string[] } }> }>;
 };
 
-/** Applies the filter `availableInSpace` builds, so a call that asks for too much finds nothing. */
+/** Applies the filter `ownMcpServerIn` builds, so a call that asks for too much finds nothing. */
 function matches(row: ServerRow, where: Where): boolean {
-  const { id, enabled, userId, OR, ...rest } = where;
+  const { id, enabled, userId, OR, AND = [], ...rest } = where;
   if (Object.keys(rest).length > 0) throw new Error("unsupported filter");
   return (
     (id === undefined || row.id === id) &&
     (enabled === undefined || row.enabled === enabled) &&
     (userId === undefined || row.userId === userId) &&
+    AND.every((policy) => !policy.OR || policy.OR.some((tool) => tool.id?.in.includes(row.id))) &&
     (OR === undefined ||
       OR.some(
         (clause) =>
@@ -77,6 +79,7 @@ function matches(row: ServerRow, where: Where): boolean {
 function fakePrisma(row: ServerRow, options: { assigned?: boolean } = {}) {
   const updateMany = vi.fn(async (_args: unknown) => ({ count: 1 }));
   const prisma = {
+    spacePolicy: { findUnique: async () => null },
     mcpServer: {
       findFirst: vi.fn(async ({ where }: { where: Where }) => (matches(row, where) ? row : null)),
       findMany: async () => [],

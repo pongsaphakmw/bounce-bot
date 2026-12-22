@@ -7,7 +7,7 @@ import { errorCode, errorText } from "../../lib/query/user-error";
 import { useSourceSignIn } from "./use-source-sign-in";
 
 /** A refused calendar write in a sentence, by its stable code; anything else as the app says it. */
-export function useCalendarErrorText() {
+function useCalendarErrorText() {
   const { t } = useLingui();
   return (error: Error): string => {
     switch (errorCode(error)) {

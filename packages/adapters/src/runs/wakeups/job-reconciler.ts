@@ -128,6 +128,7 @@ export function createJobReconciler(
     reconcileAuditLog?: () => Promise<void>;
     reconcileChatHistoryRetention?: () => Promise<void>;
     reconcileNativeCalendarRetention?: () => Promise<void>;
+    reconcileRoutineItemRetention?: () => Promise<void>;
     reconcileHomeStorage?: () => Promise<void>;
     reconcileIdleComputers?: () => Promise<void>;
     reconcileDeadJobs?: () => Promise<void>;
@@ -177,6 +178,7 @@ export function createJobReconciler(
     deps.reconcileAuditLog,
     deps.reconcileChatHistoryRetention,
     deps.reconcileNativeCalendarRetention,
+    deps.reconcileRoutineItemRetention,
     deps.reconcileHomeStorage,
     deps.reconcileIdleComputers,
     deps.reconcileDeadJobs,
@@ -255,7 +257,8 @@ export function createJobReconciler(
           updatedAt: true,
           botId: true,
           trigger: true,
-          bot: { select: { computerId: true } },
+          bot: { select: { computerId: true, conversationMode: true } },
+          thread: { select: { memberUserId: true } },
         },
       });
 
@@ -319,7 +322,10 @@ export function createJobReconciler(
               { id: run.botId, name: run.bot.name },
               text,
               intent,
-              { forceUnread: run.status === "failed" || stuckCancel || loopGuardStop },
+              {
+                forceUnread: run.status === "failed" || stuckCancel || loopGuardStop,
+                ...(run.status === "failed" ? { failed: true } : {}),
+              },
             ).catch((error) => {
               report("bot message outcome reconciliation", error);
               return false;

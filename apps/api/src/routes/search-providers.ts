@@ -1,10 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
 import { resolveWebProviderKind, serializeSearchSecret } from "@rakazo/adapters";
-import type {
-  SearchProviderChoiceId,
-  SearchProviderSettingsView,
-} from "@rakazo/contracts";
+import type { SearchProviderChoiceId, SearchProviderSettingsView } from "@rakazo/contracts";
 import { SEARCH_PROVIDER_CHOICE_IDS } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
@@ -33,7 +30,11 @@ function normalizeOptionalUrl(raw?: string): string | null {
   } catch {
     throw new ClientError("BAD_REQUEST", "Base URL must be a valid http or https URL.");
   }
-  if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.username || parsed.password) {
+  if (
+    (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+    parsed.username ||
+    parsed.password
+  ) {
     throw new ClientError("BAD_REQUEST", "Base URL must be a valid http or https URL.");
   }
   return trimmed.replace(/\/+$/, "");

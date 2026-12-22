@@ -109,7 +109,7 @@ export function agendaDayLabel(day: DayKey, today: DayKey, locale: string): stri
  * When an event happens on one day, in the display zone. A multi-day event reads "From" on its
  * first day, "All day" in between and "Until" on its last.
  */
-export function agendaTimeLabel(
+function agendaTimeLabel(
   { event, continuesBefore, continuesAfter }: AgendaItem<AppCalendarEvent>,
   zone: string,
   locale: string,

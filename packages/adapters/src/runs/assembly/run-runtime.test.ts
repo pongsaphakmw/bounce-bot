@@ -30,6 +30,7 @@ function previousWorkerValues(source: NodeJS.ProcessEnv) {
       .filter(Boolean),
     mcpStdio: mcpStdioOptionsFromEnv(source),
     mcpAllowPrivateEndpoint: source.MCP_ALLOW_PRIVATE_ENDPOINT === "true",
+    mcpOAuthDefaultClients: {},
     pipedreamClientId: source.PIPEDREAM_CLIENT_ID,
     pipedreamClientSecret: source.PIPEDREAM_CLIENT_SECRET,
     pipedreamProjectId: source.PIPEDREAM_PROJECT_ID,
@@ -73,27 +74,8 @@ describe("runRuntimeEnvFromProcess", () => {
     },
     { NODE_ENV: "test", INBOUND_EMAIL_DOMAIN: "  ", PIPEDREAM_ENVIRONMENT: "staging" },
   ])("reads the values the worker read before (%#)", (source) => {
-    const {
-      maxAttachmentsPerMessage: _,
-      mcpOAuthDefaultClients: _mcpOAuthDefaultClients,
-      ...env
-    } = runRuntimeEnvFromProcess(source);
+    const { maxAttachmentsPerMessage: _, ...env } = runRuntimeEnvFromProcess(source);
     expect(env).toEqual(previousWorkerValues(source));
-  });
-
-  it("reads MCP_OAUTH_DEFAULT_CLIENTS for the worker and rejects invalid JSON", () => {
-    const env = runRuntimeEnvFromProcess({
-      NODE_ENV: "test",
-      MCP_OAUTH_DEFAULT_CLIENTS: JSON.stringify({
-        "https://auth.example.test": { clientId: "worker-client" },
-      }),
-    });
-    expect(env.mcpOAuthDefaultClients.get("https://auth.example.test")?.client_id).toBe(
-      "worker-client",
-    );
-    expect(() =>
-      runRuntimeEnvFromProcess({ NODE_ENV: "test", MCP_OAUTH_DEFAULT_CLIENTS: "not-json" }),
-    ).toThrow("MCP_OAUTH_DEFAULT_CLIENTS");
   });
 
   it("reads the configured attachment count for the worker", () => {
@@ -101,6 +83,22 @@ describe("runRuntimeEnvFromProcess", () => {
       runRuntimeEnvFromProcess({ NODE_ENV: "test", MAX_ATTACHMENTS_PER_MESSAGE: "7" })
         .maxAttachmentsPerMessage,
     ).toBe(7);
+  });
+
+  it("reads the default MCP OAuth clients and rejects a malformed value", () => {
+    const env = (MCP_OAUTH_DEFAULT_CLIENTS?: string) =>
+      runRuntimeEnvFromProcess({ NODE_ENV: "test", MCP_OAUTH_DEFAULT_CLIENTS });
+    expect(
+      env(
+        '{"https://issuer.example":{"client_id":"fake-client","servers":["https://mcp.example.test"]}}',
+      ).mcpOAuthDefaultClients,
+    ).toEqual({
+      "https://issuer.example/": {
+        client_id: "fake-client",
+        servers: ["https://mcp.example.test"],
+      },
+    });
+    expect(() => env("{oops")).toThrow("MCP_OAUTH_DEFAULT_CLIENTS");
   });
 
   it("reads the computer save limit and rejects a bad one", () => {

@@ -6,15 +6,16 @@ import type {
   SecretStore,
 } from "@rakazo/adapter-kit";
 import { disabledBuiltinToolSet } from "@rakazo/contracts";
-import { redactSecrets } from "@rakazo/core";
+import { isAbortError, isTimeoutError, redactSecrets } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
-import { parseComputerMode } from "@rakazo/db";
+import { ComputerLimitError, PrivateChatComputerOffError, parseComputerMode } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { loadLoginPasswordRedactions, shellCommandEnvironment } from "../secrets/bot-secrets.js";
 import { recordVaultItemUse } from "../secrets/vault/vault-activity.js";
 import { scheduleComputerSleep } from "./computer-idle.js";
 import { ComputerBusyError, provisionComputer } from "./computer-lifecycle.js";
 import { nativeShellCommandArgv } from "./host/native-shell.js";
+import { memberComputerFor } from "./member-computers.js";
 import { sandboxKindCapabilities } from "./sandbox/sandbox-kind-capabilities.js";
 import { resolveBotWorkspaceCwd } from "./screens/computer-support.js";
 
@@ -38,6 +39,20 @@ export class CheckCommandUnavailable extends Error {}
 /** The computer is busy or still starting: try again shortly. */
 export class CheckCommandRetry extends Error {}
 
+async function botOnTargetComputer<T extends Parameters<typeof memberComputerFor>[1]>(
+  prisma: PrismaClient,
+  bot: T,
+  userId: string,
+): Promise<T> {
+  try {
+    return await memberComputerFor(prisma, bot, userId, { create: true });
+  } catch (error) {
+    if (error instanceof PrivateChatComputerOffError || error instanceof ComputerLimitError)
+      throw new CheckCommandUnavailable(error.message);
+    throw error;
+  }
+}
+
 /**
  * Runs one shell command on a bot's computer, in the bot's folder, outside any run: equivalent
  * to the bot running it itself, with its command variables and with saved secrets hidden in the
@@ -49,12 +64,14 @@ export async function runCheckCommand(
   command: string,
   options: { timeoutMs: number; operation: string },
 ): Promise<{ code: number; stdout: string; stderr: string }> {
-  const bot = await deps.prisma.bot.findUnique({
+  const found = await deps.prisma.bot.findUnique({
     where: { id: target.botId },
     include: { computer: true },
   });
+  // A private bot works for each member on their own computer; the one it had is off.
+  const bot = found && (await botOnTargetComputer(deps.prisma, found, target.userId));
   if (!bot?.computer) throw new CheckCommandUnavailable("This bot has no computer.");
-  // The bot could not run it itself. A strict login bot relies on this: nothing may run there.
+  // The bot could not run it itself.
   if (disabledBuiltinToolSet(bot.disabledBuiltinTools).has("shell"))
     throw new CheckCommandUnavailable("The bot's shell is turned off in its settings.");
   // The guard reads bash, so it protects the Linux desktop and never a native shell.
@@ -92,10 +109,7 @@ export async function runCheckCommand(
       provisionComputer(deps, computerId, ctx),
     );
   } catch (error) {
-    if (
-      error instanceof ComputerBusyError ||
-      (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name))
-    )
+    if (error instanceof ComputerBusyError || isAbortError(error) || isTimeoutError(error))
       throw new CheckCommandRetry();
     throw new CheckCommandUnavailable(
       `Could not start the bot's computer: ${error instanceof Error ? error.message : String(error)}`,

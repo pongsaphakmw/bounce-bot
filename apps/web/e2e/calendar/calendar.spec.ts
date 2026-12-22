@@ -71,15 +71,8 @@ test("calendar shows own and connected events and creates one", async ({ page },
   await settings.getByRole("button", { name: "Close user settings" }).click();
   await expect(settings).toBeHidden();
 
-  const rail = page.getByTestId("app-rail");
-  await expect(rail.getByRole("link", { name: "Board" })).toHaveCount(0);
-  await expect(rail.getByRole("link", { name: "Chats" })).toHaveAttribute("aria-current", "page");
-  await rail.getByRole("link", { name: "Calendar" }).click();
-  await expect(page).toHaveURL(/\/app\/calendar$/);
-  await expect(rail.getByRole("link", { name: "Calendar" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  // The rail opens the Space calendar; a member's own calendar page has no link yet.
+  await page.goto("/app/my-calendar");
   const month = page.getByTestId("calendar-month");
   await expect(month).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect a calendar" })).toBeVisible();

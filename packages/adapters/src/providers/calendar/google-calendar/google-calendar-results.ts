@@ -44,7 +44,7 @@ export const EventsPage = z.object({
 });
 
 const WireCalendar = z.object({ id: z.string().min(1), summary: optionalText });
-export type WireCalendar = z.infer<typeof WireCalendar>;
+type WireCalendar = z.infer<typeof WireCalendar>;
 
 export const CalendarsPage = z.object({
   calendars: z.array(z.unknown()).catch([]),
@@ -126,7 +126,7 @@ function refusalIn(payload: unknown): RefusalReason | undefined {
  * Why a tool answered with an error. Only a status or code field in structured or JSON content
  * counts: the wording of the message is never read, and anything else is a plain failure.
  */
-export function toolErrorFailure(result: McpToolResult): CalendarToolFailure {
+function toolErrorFailure(result: McpToolResult): CalendarToolFailure {
   for (const payload of payloads(result)) {
     const reason = refusalIn(payload);
     if (reason) return { reason };

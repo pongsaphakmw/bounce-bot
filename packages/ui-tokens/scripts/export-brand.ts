@@ -101,7 +101,9 @@ await png(rounded, "apps/mobile/assets/favicon.png", 128);
 await png(square, "apps/mobile/assets/icon.png", 1024);
 await png(square, "apps/mobile/assets/app-mark.png", 192);
 await png(square, "apps/mobile/ios-widgets/Assets.xcassets/AppMark.imageset/app-mark.png", 192);
-await sharp({ create: { width: 1024, height: 1024, channels: 4, background: darkTokens.background } })
+await sharp({
+  create: { width: 1024, height: 1024, channels: 4, background: darkTokens.background },
+})
   .png()
   .toFile(path("apps/mobile/assets/icon-background.png"));
 
@@ -133,7 +135,10 @@ const monochromeSvg = Buffer.from(`
     <path d="M 204 170 C 228 186 284 186 308 170 C 362 178 384 226 384 298 C 384 388 354 426 256 426 C 158 426 128 388 128 298 C 128 226 150 178 204 170 Z" />
   </g>
 </svg>`);
-await sharp(monochromeSvg).resize(1024, 1024).png().toFile(path("apps/mobile/assets/monochrome-icon.png"));
+await sharp(monochromeSvg)
+  .resize(1024, 1024)
+  .png()
+  .toFile(path("apps/mobile/assets/monochrome-icon.png"));
 
 // Android notification icons must be white alpha silhouettes, with transparent eyes.
 const silhouette = await sharp(path("apps/mobile/assets/monochrome-icon.png"))

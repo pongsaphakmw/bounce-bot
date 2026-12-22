@@ -15,7 +15,7 @@ type JsonType = "string" | "integer" | "boolean";
  * `matches` and the argument builders read this table, so a server is accepted only when it takes
  * what the profile sends.
  */
-export const TOOL_INPUTS = {
+const TOOL_INPUTS = {
   list_calendars: { pageSize: "integer", pageToken: "string" },
   list_events: {
     calendarId: "string",
@@ -52,7 +52,7 @@ export const TOOL_INPUTS = {
   delete_event: { eventId: "string", calendarId: "string", notificationLevel: "string" },
 } as const satisfies Record<string, Record<string, JsonType>>;
 
-export type ToolName = keyof typeof TOOL_INPUTS;
+type ToolName = keyof typeof TOOL_INPUTS;
 
 type ToolArguments<T extends ToolName> = { [K in keyof (typeof TOOL_INPUTS)[T]]?: unknown };
 

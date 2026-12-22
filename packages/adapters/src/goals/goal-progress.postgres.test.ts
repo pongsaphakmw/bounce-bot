@@ -17,6 +17,7 @@ import type { RunContext } from "../runs/assembly/run-context.js";
 import type { ToolCall } from "../runs/tools/run-tool-gate.js";
 import { planTools } from "../runs/tools/run-tools-plan.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
+import { loadGoalActivity } from "./goal-activity.js";
 import { listGoalProgress } from "./goal-progress.js";
 
 const url = process.env.DATABASE_URL;
@@ -151,6 +152,48 @@ describePostgres("the goals a bot's panel lists (PostgreSQL)", () => {
 
     expect(await list(owner.botId, later())).toEqual([]);
     expect(await list(stranger.botId, later())).toEqual([]);
+  });
+
+  it("shows a goal set in a private chat to that member alone", async () => {
+    const chat = await system.thread.create({
+      data: {
+        spaceId: owner.spaceId,
+        memberBotId: owner.botId,
+        memberUserId: owner.userId,
+        userId: owner.userId,
+      },
+    });
+    await system.bot.update({
+      where: { id: owner.botId },
+      data: { conversationMode: "private" },
+    });
+    try {
+      const shared = await goal(owner);
+      const own = await goal({ ...chatOf(owner), threadId: chat.id });
+      const other = { spaceId: owner.spaceId, userId: stranger.userId };
+      // Read past row security, as a query that forgot the member filter would be.
+      const listed = async (reader: typeof other) =>
+        (await listGoalProgress(system, reader, owner.botId)).map((row) => row.id);
+      expect(await listed(owner)).toEqual([own.id]);
+      expect(await listed(other)).toEqual([]);
+      await expect(loadGoalActivity(system, owner, { goalId: own.id })).resolves.toMatchObject({
+        goal: { id: own.id },
+      });
+      for (const goalId of [own.id, shared.id])
+        await expect(loadGoalActivity(system, other, { goalId })).rejects.toMatchObject({
+          kind: "NOT_FOUND",
+        });
+    } finally {
+      await system.bot.update({
+        where: { id: owner.botId },
+        data: { conversationMode: "shared" },
+      });
+      await system.thread.delete({ where: { id: chat.id } });
+    }
+    // This login owns the tables, which row security does not bind, so the policy is read.
+    const [policy] = await system.$queryRaw<Array<{ qual: string }>>`
+      SELECT qual FROM pg_policies WHERE tablename = 'goals' AND policyname = 'goals_tenant'`;
+    expect(policy?.qual).toContain("memberUserId");
   });
 
   it("keeps a work plan's progress on the chat's active goal", async () => {

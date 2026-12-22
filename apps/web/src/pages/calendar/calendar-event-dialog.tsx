@@ -29,7 +29,7 @@ import { mayHaveSaved, useWriteFailed, WriteError } from "./calendar-errors";
 import { calendarKey } from "./calendar-prefs";
 import type { CalendarEntry } from "./use-calendar-data";
 
-export type EventDialogTarget =
+type EventDialogTarget =
   | { kind: "new"; form: EventForm }
   | { kind: "edit"; event: AppCalendarEvent };
 

@@ -26,7 +26,8 @@ export const HE_MESSAGES: Record<string, string> = {
   Unsubscribe: "ביטול המינוי",
   "Open Bounce Bot": "פתיחת Bounce Bot",
   "We received your Bounce Bot plugin": "קיבלנו את הפלאגין שלך ל-Bounce Bot",
-  "Thanks for submitting a plugin to the Bounce Bot marketplace.": "תודה ששלחת פלאגין לחנות של Bounce Bot.",
+  "Thanks for submitting a plugin to the Bounce Bot marketplace.":
+    "תודה ששלחת פלאגין לחנות של Bounce Bot.",
   "We review every submission and will email you when it's done.":
     "אנחנו בודקים כל הגשה ונשלח לך אימייל כשנסיים.",
   "If you did not submit a plugin, ignore this email.":

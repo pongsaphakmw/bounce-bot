@@ -71,11 +71,14 @@ describePostgres("calendar app wiring", () => {
       ] as const;
       for (const [procedure, input] of calls) {
         const response = await call(procedure, input);
-        expect(response.status, procedure).toBe(404);
-        expect(await response.json()).toMatchObject({ json: { code: "NOT_FOUND" } });
+        expect(response.status, procedure).toBe(403);
+        expect(await response.json()).toMatchObject({ json: { code: "FORBIDDEN" } });
       }
 
-      expect((await call("preferences/update", { labs: ["calendar"] })).status).toBe(200);
+      const enabled = await call("preferences/update", {
+        labToggle: { feature: "calendar", enabled: true },
+      });
+      expect(enabled.status).toBe(200);
       const sources = await call("calendar/sources");
       expect(sources.status).toBe(200);
       expect(await sources.json()).toMatchObject({

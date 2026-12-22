@@ -13,7 +13,7 @@ import { act, createElement, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import CalendarScreen from "../../app/calendar";
+import CalendarScreen from "../../app/my-calendar";
 import { queryClient } from "../query/query";
 
 const state = vi.hoisted(() => ({
@@ -60,6 +60,7 @@ vi.mock("react-native", () => {
 });
 vi.mock("../native/native", () => ({
   native: {},
+  useMobileTokens: () => ({}),
   useThemedStyles: <T,>(factory: () => T) => factory(),
 }));
 vi.mock("../appearance/appearance", () => ({ mobileTokens: () => ({}) }));

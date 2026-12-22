@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Bounce Bot menggunakan kamera agar Anda dapat melampirkan foto ke pesan untuk bot.",
+    "NSPhotoLibraryUsageDescription": "Bounce Bot menggunakan perpustakaan foto Anda agar Anda dapat melampirkan gambar ke pesan untuk bot.",
+    "NSPhotoLibraryAddUsageDescription": "Bounce Bot menyimpan foto dan video yang Anda unduh dari Artefak ke perpustakaan foto Anda.",
+    "NSLocalNetworkUsageDescription": "Bounce Bot terhubung ke server Bounce Bot yang di-host sendiri di jaringan lokal Anda.",
+    "NSMicrophoneUsageDescription": "Bounce Bot menggunakan mikrofon untuk panggilan suara dengan bot Anda.",
+    "NSSpeechRecognitionUsageDescription": "Bounce Bot mengubah ucapan Anda menjadi pesan selama panggilan suara.",
+    "NSFaceIDUsageDescription": "Izinkan Bounce Bot mengakses data biometrik Face ID Anda."
+  }
+}

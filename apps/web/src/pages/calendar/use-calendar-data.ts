@@ -8,13 +8,13 @@ import { CALENDAR_EVENTS_MAX_CALENDARS } from "@rakazo/contracts";
 import type { DayKey } from "@rakazo/core";
 import {
   calendarEventKey,
+  followStream,
   localTimezone,
   placeCalendarEvents,
   validTimezoneOrUtc,
 } from "@rakazo/core";
 import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { followStream } from "../../lib/query/follow-stream";
 import { useQueryUserId, useSpaceQueries } from "../../lib/query/query";
 import { spaceChanged } from "../../lib/query/space-changes";
 import type { VisibilityChoices } from "./calendar-prefs";

@@ -11,6 +11,8 @@ export const KO_MESSAGES: Record<string, string> = {
   "Show All": "모두 보기",
   "Quick Ask": "빠른 질문",
   "Open Bounce Bot": "Bounce Bot 열기",
+  "Recent Bots": "최근 봇",
+  "{name}, unread": "{name}, 읽지 않음",
   "1 unread chat": "읽지 않은 채팅 1개",
   "{count} unread chats": "읽지 않은 채팅 {count}개",
   "Quit {name}": "{name} 종료",
@@ -52,7 +54,7 @@ export const KO_MESSAGES: Record<string, string> = {
   Later: "나중에",
   "Could not install the update.": "업데이트를 설치할 수 없습니다.",
   "Could not check for updates.": "업데이트를 확인할 수 없습니다.",
-  "Bounce Bot is up to date.": "Bounce Bot가 최신 버전입니다.",
+  "Bounce Bot is up to date.": "Bounce Bot이 최신 버전입니다.",
   "Version {version}": "버전 {version}",
   "Automatic updates are turned off for this install.":
     "이 설치에서는 자동 업데이트가 꺼져 있습니다.",
@@ -61,21 +63,23 @@ export const KO_MESSAGES: Record<string, string> = {
   "No desktop releases are published for this build yet.":
     "이 빌드용 데스크톱 릴리스가 아직 게시되지 않았습니다.",
   "Move Bounce Bot to Applications to install updates.":
-    "업데이트를 설치하려면 Bounce Bot를 응용 프로그램 폴더로 옮기세요.",
+    "업데이트를 설치하려면 Bounce Bot을 응용 프로그램 폴더로 옮기세요.",
   "Free up disk space to install updates.": "업데이트를 설치하려면 디스크 공간을 확보하세요.",
   "This update could not be verified. Reinstall Bounce Bot from a trusted download.":
-    "이 업데이트를 확인할 수 없습니다. 신뢰할 수 있는 다운로드에서 Bounce Bot를 다시 설치하세요.",
+    "이 업데이트를 확인할 수 없습니다. 신뢰할 수 있는 다운로드에서 Bounce Bot을 다시 설치하세요.",
   "The update could not be completed. Try again later.":
     "업데이트를 완료할 수 없습니다. 나중에 다시 시도하세요.",
   "Could not reach the update server.": "업데이트 서버에 연결할 수 없습니다.",
   "Allow local computer access?": "로컬 컴퓨터 접근을 허용할까요?",
   "Allow bots to use this computer?": "봇이 이 컴퓨터를 사용하도록 허용할까요?",
+  "Let a bot browse through this computer?": "봇이 이 컴퓨터를 통해 웹을 탐색하도록 허용할까요?",
+  "Approved sites": "승인된 사이트",
   Cancel: "취소",
   Allow: "허용",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":
     "{host}의 봇이 계정 권한으로 명령을 실행하고, 파일을 읽고 변경하고, 앱을 실행할 수 있습니다. 설정에서 접근을 취소할 수 있습니다.",
-  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access from the app menu.":
-    "이 로컬 인스턴스의 봇이 계정 권한으로 명령을 실행하고, 파일을 읽고 변경하고, 앱을 실행할 수 있습니다. 앱 메뉴에서 접근을 취소할 수 있습니다.",
+  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can turn it off in Settings.":
+    "이 로컬 인스턴스의 봇이 계정 권한으로 명령을 실행하고, 파일을 읽고 변경하고, 앱을 실행할 수 있습니다. 설정에서 끌 수 있습니다.",
   "Local computer access requires an app-managed local instance.":
     "로컬 컴퓨터 접근에는 앱에서 관리하는 로컬 인스턴스가 필요합니다.",
   "Local server is unavailable": "로컬 서버를 사용할 수 없습니다",
@@ -84,12 +88,12 @@ export const KO_MESSAGES: Record<string, string> = {
   "Could not open browser sign-in. Close other sign-in attempts and retry.":
     "브라우저 로그인을 열 수 없습니다. 다른 로그인 시도를 닫고 다시 시도하세요.",
   "Sign-in callback rejected. Return to Bounce Bot to retry.":
-    "로그인 응답이 거부되었습니다. Bounce Bot로 돌아가 다시 시도하세요.",
-  "You can close this tab and return to Bounce Bot.": "이 탭을 닫고 Bounce Bot로 돌아가세요.",
+    "로그인 응답이 거부되었습니다. Bounce Bot으로 돌아가 다시 시도하세요.",
+  "You can close this tab and return to Bounce Bot.": "이 탭을 닫고 Bounce Bot으로 돌아가세요.",
   "Set up Bounce Bot": "Bounce Bot 설정",
   "Quit Bounce Bot": "Bounce Bot 종료",
   "Welcome to Bounce Bot": "Bounce Bot에 오신 것을 환영합니다",
-  "Choose where Bounce Bot runs.": "Bounce Bot를 실행할 위치를 선택하세요.",
+  "Choose where Bounce Bot runs.": "Bounce Bot을 실행할 위치를 선택하세요.",
   Instance: "인스턴스",
   "This computer": "이 컴퓨터",
   "Existing instance": "기존 인스턴스",
@@ -105,12 +109,12 @@ export const KO_MESSAGES: Record<string, string> = {
   "Downloading Bounce Bot…": "Bounce Bot 다운로드 중…",
   "Starting Bounce Bot…": "Bounce Bot 시작 중…",
   "Almost ready…": "거의 완료…",
-  "Bounce Bot is ready.": "Bounce Bot가 준비되었습니다.",
+  "Bounce Bot is ready.": "Bounce Bot이 준비되었습니다.",
   "{size} downloaded": "{size} 다운로드됨",
   "{done} of {total}": "{total} 중 {done}",
   "Connecting…": "연결 중…",
   "Checking…": "확인 중…",
-  "Bounce Bot answered at {url}.": "Bounce Bot가 {url}에서 응답했습니다.",
+  "Bounce Bot answered at {url}.": "Bounce Bot이 {url}에서 응답했습니다.",
   "Enter a server address first.": "먼저 서버 주소를 입력하세요.",
   "Could not save that address.": "해당 주소를 저장할 수 없습니다.",
   "Could not save that address. Try again.": "해당 주소를 저장할 수 없습니다. 다시 시도하세요.",
@@ -120,7 +124,7 @@ export const KO_MESSAGES: Record<string, string> = {
   "Could not run the connection check. Try again.": "연결을 확인할 수 없습니다. 다시 시도하세요.",
   "Setup bridge unavailable.": "설정 브리지를 사용할 수 없습니다.",
   "Setup could not start. Quit Bounce Bot and try again.":
-    "설정을 시작할 수 없습니다. Bounce Bot를 종료하고 다시 시도하세요.",
+    "설정을 시작할 수 없습니다. Bounce Bot을 종료하고 다시 시도하세요.",
   "Enter a server address.": "서버 주소를 입력하세요.",
   "Enter a valid http:// or https:// address.": "올바른 http:// 또는 https:// 주소를 입력하세요.",
   "Enter a valid server address. Public servers require HTTPS; a new local instance must use localhost.":
@@ -182,6 +186,8 @@ export const KO_MESSAGES: Record<string, string> = {
     "Bounce Bot 서비스가 시작되지 않았습니다. 아래 출력을 확인한 후 다시 시도하세요.",
   "The stack started but the web app did not answer. Retry, and check the output below.":
     "스택은 시작되었지만 웹 앱이 응답하지 않았습니다. 다시 시도하고 아래 출력을 확인하세요.",
+  "Check that the desktop stack’s .env file is readable and no larger than 4 MiB, then retry.":
+    "데스크톱 앱의 로컬 스택에서 .env 파일을 읽을 수 있고 파일 크기가 4 MiB 이하인지 확인한 후 다시 시도하세요.",
   "Could not prepare the local stack. Retry.": "로컬 스택을 준비할 수 없습니다. 다시 시도하세요.",
   "Could not stop the local stack. Check that Docker is running, then try again.":
     "로컬 스택을 중지할 수 없습니다. Docker가 실행 중인지 확인한 후 다시 시도하세요.",
@@ -203,14 +209,14 @@ export const KO_MESSAGES: Record<string, string> = {
   Help: "도움말",
   "Keyboard Shortcuts": "키보드 단축키",
   "Downloading Bounce Bot failed. Check the internet connection, then retry.":
-    "Bounce Bot를 다운로드하지 못했습니다. 인터넷 연결을 확인한 다음 다시 시도하세요.",
+    "Bounce Bot을 다운로드하지 못했습니다. 인터넷 연결을 확인한 다음 다시 시도하세요.",
   "Could not move your data from Docker. Check the output below, then retry.":
     "Docker에서 데이터를 옮기지 못했습니다. 아래 출력을 확인한 다음 다시 시도하세요.",
   "The computer runtime already running is too old. Update or quit it, then retry.":
     "이미 실행 중인 컴퓨터 런타임이 너무 오래되었습니다. 업데이트하거나 종료한 다음 다시 시도하세요.",
   "Your Bounce Bot data is in a different computer runtime. Quit the one running, then retry.":
     "Bounce Bot 데이터가 다른 컴퓨터 런타임에 있습니다. 실행 중인 런타임을 종료한 다음 다시 시도하세요.",
-  "Run Bounce Bot without Docker?": "Docker 없이 Bounce Bot를 실행할까요?",
+  "Run Bounce Bot without Docker?": "Docker 없이 Bounce Bot을 실행할까요?",
   "Your bots and data move over. Docker is stopped, not removed.":
     "봇과 데이터가 함께 옮겨집니다. Docker는 삭제되지 않고 중지됩니다.",
   Move: "옮기기",
@@ -220,11 +226,11 @@ export const KO_MESSAGES: Record<string, string> = {
   "Connect to a server you or your team already run.":
     "나 또는 팀이 이미 운영 중인 서버에 연결합니다.",
   "Bounce Bot needs Docker Desktop to run on this computer.":
-    "이 컴퓨터에서 Bounce Bot를 실행하려면 Docker Desktop이 필요합니다.",
+    "이 컴퓨터에서 Bounce Bot을 실행하려면 Docker Desktop이 필요합니다.",
   "Bounce Bot needs Docker to run on this computer.":
-    "이 컴퓨터에서 Bounce Bot를 실행하려면 Docker가 필요합니다.",
+    "이 컴퓨터에서 Bounce Bot을 실행하려면 Docker가 필요합니다.",
   "Docker Desktop is a free app that runs Bounce Bot in the background. Install it and open it once.":
-    "Docker Desktop은 Bounce Bot를 백그라운드에서 실행하는 무료 앱입니다. 설치하고 한 번 여세요.",
+    "Docker Desktop은 Bounce Bot을 백그라운드에서 실행하는 무료 앱입니다. 설치하고 한 번 여세요.",
   "Install Docker Engine and start it.": "Docker Engine을 설치하고 시작하세요.",
   "Download Docker Desktop": "Docker Desktop 다운로드",
   "Install Docker": "Docker 설치",
@@ -233,16 +239,16 @@ export const KO_MESSAGES: Record<string, string> = {
   "Starting {app}…": "{app} 시작 중…",
   "Docker is installed but not running. Start the Docker service to continue.":
     "Docker가 설치되어 있지만 실행 중이 아닙니다. 계속하려면 Docker 서비스를 시작하세요.",
-  "Bounce Bot stopped unexpectedly.": "Bounce Bot가 예기치 않게 중단되었습니다.",
+  "Bounce Bot stopped unexpectedly.": "Bounce Bot이 예기치 않게 중단되었습니다.",
   Reload: "다시 로드",
   "Mac app control": "Mac 앱 제어",
   "Set up Mac app control": "Mac 앱 제어 설정",
   "Commands already work. To use apps, allow Accessibility and Screen Recording for Bounce Bot in System Settings, then restart Bounce Bot.":
-    "명령은 이미 사용할 수 있습니다. 앱을 사용하려면 시스템 설정에서 Bounce Bot의 손쉬운 사용 및 화면 기록을 허용한 다음 Bounce Bot를 재시동하세요.",
+    "명령은 이미 사용할 수 있습니다. 앱을 사용하려면 시스템 설정에서 Bounce Bot의 손쉬운 사용 및 화면 기록을 허용한 다음 Bounce Bot을 재시동하세요.",
   "Open System Settings": "시스템 설정 열기",
   "Restart Bounce Bot": "Bounce Bot 재시동",
   "Not Now": "나중에",
-  "Restart Bounce Bot to finish setup": "Bounce Bot를 재시동하여 설정 완료",
+  "Restart Bounce Bot to finish setup": "Bounce Bot을 재시동하여 설정 완료",
   // Page apps
   "Keep on Top": "항상 위에 표시",
   "Open in Bounce Bot": "Bounce Bot에서 열기",

@@ -44,9 +44,6 @@ Run it on your own machine or server, with your own model.
 - **Charts everywhere.** A chart a bot renders is also stored as a picture, so connected messaging
   apps and the mobile app show it. A built-in Visuals skill tells bots when a diagram, a chart, or a
   page fits best.
-- **Default MCP OAuth clients.** `MCP_OAUTH_DEFAULT_CLIENTS` sets pre-registered OAuth clients for
-  the whole deployment, so users can sign in to MCP servers whose provider has no dynamic client
-  registration without entering client credentials per server.
 - **Completion evals.** A new eval suite measures whether a bot finishes every doable part of a
   multi-part request and says which part it could not do. Eval judges can be decision models. See
   [Agent verification](./docs/agent-verification.md).
@@ -146,8 +143,8 @@ Web, desktop, iPhone, iPad, and Android clients, all talking to the same server.
 
 ### Local development (source checkout)
 
-You need Node.js 24.15.0 or newer in the 24.x line, or Node.js 26+; pnpm 12; and Docker.
-Node.js 25.x is not supported.
+You need Node.js 24.24.0 or newer in the 24.x line, or Node.js 26.15.0 or newer; pnpm 12; and
+Docker. Node.js 25.x is not supported.
 
 ```bash
 git clone https://github.com/pongsaphakmw/bounce-bot.git
@@ -219,13 +216,10 @@ Optional overrides are `BRAVE_SEARCH_BASE_URL`, `FIRECRAWL_BASE_URL` (default
 `https://api.firecrawl.dev`), and `SERPAPI_ENGINE` (default `google`). A user who connects their own
 keys under **Settings → Tools** uses their own chain; everyone else uses the deployment's.
 
-**Default MCP OAuth clients.** A JSON object keyed by each authorization server's issuer URL:
-
-```bash
-MCP_OAUTH_DEFAULT_CLIENTS={"https://auth.example.com":{"clientId":"your-client-id","clientSecret":"your-client-secret","authorizationParams":"access_type=offline&prompt=consent"}}
-```
-
-A server that sets its own client under **Advanced** keeps it.
+**Default MCP OAuth clients.** An admin sets these under **Admin → Server defaults**. Until one is
+saved there, `MCP_OAUTH_DEFAULT_CLIENTS` applies. Values written for earlier Bounce Bot versions
+(`clientId`, `clientSecret`, `authorizationParams`) stop the API and worker at startup with a message
+that says what to rename. See [Tools and integrations](./docs/self-host-integrations.md).
 
 **Goals, work plans, and approvals** need no extra configuration. Set approvals to **Auto** under
 **Settings → Approvals**, and choose the **Approval model** with your other models.
@@ -286,6 +280,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for the development workflow and test m
 - [Sign-in and accounts](./docs/self-host-accounts.md)
 - [Self-hosted models](./docs/self-host-models.md)
 - [Tools and integrations](./docs/self-host-integrations.md)
+- [Credential proxy for bot shells](./docs/self-host-credential-proxy.md)
 - [Computer providers](./docs/self-host-sandbox-providers.md)
 - [Docker computers](./docs/self-host-docker-computers.md)
 - [Storage and encryption](./docs/self-host-storage.md)

@@ -12,9 +12,11 @@ import {
   approvalRuleApplies,
   approvalRuleChoices,
   approvalRuleEffectChoices,
-  approvalRuleLabel,
+  approvalRulePath,
+  withSavedApprovalRule,
 } from "@rakazo/core";
 import { writeSaved } from "@rakazo/core/query";
+import { approvalRuleTitle } from "@rakazo/i18n/approval-action";
 import {
   Button,
   Command,
@@ -104,15 +106,7 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
       matchKind: rule.matchKind,
       matchValue: rule.matchValue,
     });
-    // Saving replaces any other effect on the same match.
-    await setRules((current) => [
-      ...current.filter(
-        (other) =>
-          other.matchKind !== saved.matchKind ||
-          other.matchValue.toLowerCase() !== saved.matchValue.toLowerCase(),
-      ),
-      saved,
-    ]);
+    await setRules((current) => withSavedApprovalRule(current, saved));
   }
 
   const modeDetail =
@@ -196,22 +190,29 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
                 className={unused ? "opacity-50" : undefined}
               >
                 <SettingsGroup title={title} data-testid={`approval-rules-${effect}`}>
-                  {matching.map((rule) => (
-                    <SettingsRow
-                      key={rule.id}
-                      label={approvalRuleLabel(rule)}
-                      control={
-                        <RuleControls
-                          rule={rule}
-                          disabled={saving}
-                          onEffect={(effect) =>
-                            change.run({ kind: "rule", rule: { ...rule, effect } })
-                          }
-                          onRemove={() => change.run({ kind: "remove", rule })}
-                        />
-                      }
-                    />
-                  ))}
+                  {matching.map((rule) => {
+                    const path = approvalRulePath(rule);
+                    return (
+                      <SettingsRow
+                        key={rule.id}
+                        label={approvalRuleTitle(rule)}
+                        control={
+                          <RuleControls
+                            rule={rule}
+                            disabled={saving}
+                            onEffect={(effect) =>
+                              change.run({ kind: "rule", rule: { ...rule, effect } })
+                            }
+                            onRemove={() => change.run({ kind: "remove", rule })}
+                          />
+                        }
+                      >
+                        {path ? (
+                          <p className="break-all text-body-sm text-muted-foreground">{path}</p>
+                        ) : null}
+                      </SettingsRow>
+                    );
+                  })}
                 </SettingsGroup>
               </div>
             );
@@ -306,7 +307,7 @@ function RuleControls({
   onRemove: () => void;
 }) {
   const { t } = useLingui();
-  const label = approvalRuleLabel(rule);
+  const label = approvalRuleTitle(rule);
   const effects = approvalRuleEffectChoices(rule);
   const options: Record<ActionApprovalRule["effect"], string> = {
     always_allow: t`Allow`,
@@ -336,10 +337,9 @@ function RuleControls({
         </ToggleGroup>
       )}
       <Button
-        variant="ghost"
+        variant="destructive-ghost"
         size="icon"
         aria-label={t`Remove ${label}`}
-        className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive active:bg-destructive/20 dark:hover:bg-destructive/20 dark:active:bg-destructive/30"
         disabled={disabled}
         onClick={onRemove}
       >

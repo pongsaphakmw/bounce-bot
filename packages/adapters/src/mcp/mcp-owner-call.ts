@@ -10,14 +10,14 @@ import {
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { McpOwnerCallOutcome } from "@rakazo/adapter-kit";
 import { sanitizeConnectorError } from "../integrations/connector-safety.js";
-import { McpReauthorizationRequiredError } from "./mcp-oauth.js";
+import { McpReauthorizationRequiredError } from "./mcp-oauth-errors.js";
 import { needsMcpOAuthClient } from "./mcp-server-health.js";
 import { RemoteRequestSentError } from "./remote-mcp.js";
 
 /** The owner must sign in again; `httpStatus` is set when the server answered with one. */
 export type McpSignIn = { httpStatus?: 401 | 403 };
 
-export type McpOwnerCallFailure = Exclude<McpOwnerCallOutcome, { status: "ok" | "missing" }>;
+type McpOwnerCallFailure = Exclude<McpOwnerCallOutcome, { status: "ok" | "missing" }>;
 
 const MAX_CAUSE_DEPTH = 5;
 
@@ -75,7 +75,7 @@ function outcomeUnknown(error: unknown, depth = 0): boolean {
 }
 
 /** What the connector knows about a call that did not return a result. */
-export type McpOwnerCallEnd = {
+type McpOwnerCallEnd = {
   /** The tool call was handed to the server; before that nothing could have run. */
   sent: boolean;
   /** The caller's own signal ended it. */

@@ -28,14 +28,6 @@ vi.mock("../../lib/query/rpc", () => ({
   selectedSpaceId: () => null,
 }));
 vi.mock("../../components/WindowChrome", () => ({ WindowChrome: () => null }));
-vi.mock("@lingui/react/macro", () => {
-  const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
-    parts.reduce((text, part, index) => text + part + String(values[index] ?? ""), "");
-  return {
-    useLingui: () => ({ t, i18n: { locale: "en-US" } }),
-    Trans: ({ children }: { children: ReactNode }) => children,
-  };
-});
 vi.mock("@rakazo/ui-web", async (importOriginal) => {
   const actual = await importOriginal<typeof UiWeb>();
   const { createContext, use } = await import("react");
@@ -205,7 +197,7 @@ async function renderCalendar() {
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={["/app/calendar"]}>
+        <MemoryRouter initialEntries={["/app/my-calendar"]}>
           <CalendarPage />
         </MemoryRouter>
       </QueryClientProvider>,

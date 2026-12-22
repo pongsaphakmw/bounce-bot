@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Bounce Bot використовує камеру, щоб ви могли додавати фото до повідомлень ботові.",
+    "NSPhotoLibraryUsageDescription": "Bounce Bot використовує бібліотеку фото, щоб ви могли додавати фото до повідомлень ботові.",
+    "NSPhotoLibraryAddUsageDescription": "Bounce Bot зберігає фото й відео, які ви завантажуєте з артефактів, у вашу бібліотеку фото.",
+    "NSLocalNetworkUsageDescription": "Bounce Bot з'єднується з вашим власним сервером Bounce Bot у локальній мережі.",
+    "NSMicrophoneUsageDescription": "Bounce Bot використовує мікрофон, коли ви говорите з ботом голосом.",
+    "NSSpeechRecognitionUsageDescription": "Bounce Bot перетворює вашу мову на текст, коли ви говорите з ботом голосом.",
+    "NSFaceIDUsageDescription": "Дозвольте Bounce Bot використовувати Face ID"
+  }
+}

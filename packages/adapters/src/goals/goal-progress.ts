@@ -1,7 +1,7 @@
 import type { GoalPauseReason, GoalProgress, GoalState } from "@rakazo/contracts";
 import { WORKING_RUN_STATUSES } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
-import { conversationRunsWhere, readableBotWhere } from "@rakazo/db";
+import { conversationRunsWhere, readableBotWhere, readableGoalWhere } from "@rakazo/db";
 import { createdByWhere } from "../bots/child-bots.js";
 import type { WorkPlanResult } from "../tasks/work-plan.js";
 import { findStalledGoals, GOAL_STALLED_AFTER_MS, goalChatRunsWhere } from "./goal-sweep.js";
@@ -17,7 +17,7 @@ const STATE_ORDER: Record<GoalState, number> = { stalled: 0, working: 1, waiting
  */
 export async function listGoalProgress(
   prisma: PrismaClient,
-  reader: { spaceId: string },
+  reader: { spaceId: string; userId: string },
   botId: string,
   now = new Date(),
 ): Promise<GoalProgress[]> {
@@ -29,7 +29,7 @@ export async function listGoalProgress(
     select: { id: true, name: true },
   });
   const goals = await prisma.goal.findMany({
-    where: { thread: { botId: { in: bots.map((bot) => bot.id) } } },
+    where: { botId: { in: bots.map((bot) => bot.id) }, ...readableGoalWhere(reader.userId) },
     select: {
       id: true,
       botId: true,

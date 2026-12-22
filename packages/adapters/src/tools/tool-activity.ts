@@ -81,7 +81,10 @@ function builtinToolActivity(toolName: string, record: Record<string, unknown>):
   if (toolName === "read_file") return `Reading ${detail(record.path)}`;
   if (toolName === "write_file") return `Writing ${detail(record.path)}`;
   if (toolName === "list_files") return `Listing ${detail(record.path ?? ".")}`;
-  if (toolName === "attach_file") return `Attaching ${detail(record.path)}`;
+  if (toolName === "attach_file")
+    return record.screenshot === true
+      ? "Attaching a screenshot"
+      : `Attaching ${detail(record.path)}`;
   if (toolName === "open_path") return `Opening ${detail(record.path)}`;
   if (toolName === "render_plot") return "Rendering a chart";
   if (toolName === "show_products") return "Showing products";
@@ -112,6 +115,9 @@ function builtinToolActivity(toolName: string, record: Record<string, unknown>):
   if (toolName === "set_child_bot_model") return "Setting a bot's model";
   if (toolName === "create_child_routine") return `Scheduling routine: ${detail(record.name)}`;
   if (toolName === "remember") return "Saving a note to memory";
+  if (toolName === "read_memory_archive")
+    return record.query ? "Searching memory archive" : "Reading memory archive";
+  if (toolName === "suggest_team_learning") return "Suggesting a team learning";
   if (toolName === "delete_shared_memory") return `Deleting shared memory: ${detail(record.path)}`;
   if (toolName === "web_search") return `Searching the web: ${detail(record.query)}`;
   if (toolName === "web_fetch") return `Reading page: ${detail(redactActivityUrl(record.url))}`;

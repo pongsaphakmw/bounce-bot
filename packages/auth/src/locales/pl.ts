@@ -16,7 +16,8 @@ export const PL_MESSAGES: Record<string, string> = {
   "This link expires in one hour. If you did not request this, you can ignore this email.":
     "Ten link wygaśnie za godzinę. Jeśli to nie Ty prosisz o reset hasła, zignoruj tę wiadomość.",
   "Confirm Bounce Bot account deletion": "Potwierdź usunięcie konta Bounce Bot",
-  "Enter this code in Bounce Bot to delete your account:": "Wpisz ten kod w Bounce Bot, aby usunąć konto:",
+  "Enter this code in Bounce Bot to delete your account:":
+    "Wpisz ten kod w Bounce Bot, aby usunąć konto:",
   "This code expires in ten minutes. If you did not request deletion, ignore this email.":
     "Ten kod wygaśnie za dziesięć minut. Jeśli to nie Ty prosisz o usunięcie konta, zignoruj tę wiadomość.",
   "Your Bounce Bot confirmation code": "Twój kod potwierdzający Bounce Bot",
@@ -60,7 +61,8 @@ export const PL_MESSAGES: Record<string, string> = {
   "Join {organization}": "Dołącz do {organization}",
   "This invitation expires in 7 days. Sign in with this email address to accept it.":
     "To zaproszenie wygaśnie za 7 dni. Aby je przyjąć, zaloguj się tym adresem e-mail.",
-  "{inviter} invited you to {space} on Bounce Bot": "{inviter} zaprasza Cię do {space} w Bounce Bot",
+  "{inviter} invited you to {space} on Bounce Bot":
+    "{inviter} zaprasza Cię do {space} w Bounce Bot",
   "{inviter} invited you to join {space} on Bounce Bot.":
     "{inviter} zaprasza Cię do dołączenia do {space} w Bounce Bot.",
   "Join {space}": "Dołącz do {space}",

@@ -1,0 +1,275 @@
+export const ID_MESSAGES: Record<string, string> = {
+  // Menus
+  "About {name}": "Tentang {name}",
+  "Check for Updates…": "Periksa Pembaruan…",
+  "Computer Access…": "Akses Komputer…",
+  "Revoke Local Computer Access": "Cabut Akses Komputer Lokal",
+  "Change Bounce Bot Server…": "Ubah Server Bounce Bot…",
+  "Switch Server": "Ganti Server",
+  "Add Server…": "Tambah Server…",
+  "Hide {name}": "Sembunyikan {name}",
+  "Hide Others": "Sembunyikan Lainnya",
+  "Show All": "Tampilkan Semua",
+  "Quick Ask": "Tanya Cepat",
+  "Open Bounce Bot": "Buka Bounce Bot",
+  "Recent Bots": "Bot Terbaru",
+  "{name}, unread": "{name}, belum dibaca",
+  "1 unread chat": "1 obrolan belum dibaca",
+  "{count} unread chats": "{count} obrolan belum dibaca",
+  "Quit {name}": "Keluar dari {name}",
+  "Quit and Stop Bots": "Keluar dan Hentikan Bot",
+  File: "File",
+  Exit: "Keluar",
+  Quit: "Keluar",
+  Edit: "Edit",
+  Undo: "Urungkan",
+  Redo: "Ulangi",
+  Cut: "Potong",
+  Copy: "Salin",
+  "Copy Link Address": "Salin Alamat Tautan",
+  Paste: "Tempel",
+  "Paste and Match Style": "Tempel dan Sesuaikan Gaya",
+  Delete: "Hapus",
+  "Select All": "Pilih Semua",
+  Speech: "Ucapan",
+  "Start Speaking": "Mulai Membaca",
+  "Stop Speaking": "Hentikan Membaca",
+  View: "Tampilan",
+  "Actual Size": "Ukuran Sebenarnya",
+  "Zoom In": "Perbesar",
+  "Zoom Out": "Perkecil",
+  "Toggle Full Screen": "Layar Penuh",
+  Window: "Jendela",
+  Minimize: "Perkecil",
+  Zoom: "Zoom",
+  Close: "Tutup",
+  "Close Window": "Tutup Jendela",
+  "Bring All to Front": "Bawa Semua ke Depan",
+
+  // Updates
+  "Checking for Updates…": "Memeriksa Pembaruan…",
+  "Downloading Update…": "Mengunduh Pembaruan…",
+  "Restart to Update…": "Mulai Ulang untuk Memperbarui…",
+  "Downloading Bounce Bot {version}…": "Mengunduh Bounce Bot {version}…",
+  "Bounce Bot {version} is ready to install.": "Bounce Bot {version} siap dipasang.",
+  Restart: "Mulai ulang",
+  Later: "Nanti",
+  "Could not install the update.": "Tidak dapat memasang pembaruan.",
+  "Could not check for updates.": "Tidak dapat memeriksa pembaruan.",
+  "Bounce Bot is up to date.": "Bounce Bot sudah versi terbaru.",
+  "Version {version}": "Versi {version}",
+  "Automatic updates are turned off for this install.":
+    "Pembaruan otomatis dimatikan untuk pemasangan ini.",
+  "Automatic updates only run in an installed build.":
+    "Pembaruan otomatis hanya berjalan pada versi terpasang.",
+  "No desktop releases are published for this build yet.":
+    "Belum ada rilis desktop yang diterbitkan untuk build ini.",
+  "Move Bounce Bot to Applications to install updates.":
+    "Pindahkan Bounce Bot ke Applications untuk memasang pembaruan.",
+  "Free up disk space to install updates.": "Kosongkan ruang penyimpanan untuk memasang pembaruan.",
+  "This update could not be verified. Reinstall Bounce Bot from a trusted download.":
+    "Pembaruan ini tidak dapat diverifikasi. Pasang ulang Bounce Bot dari unduhan tepercaya.",
+  "The update could not be completed. Try again later.":
+    "Pembaruan tidak dapat diselesaikan. Coba lagi nanti.",
+  "Could not reach the update server.": "Tidak dapat menjangkau server pembaruan.",
+
+  // Computer access
+  "Allow local computer access?": "Izinkan akses komputer lokal?",
+  "Allow bots to use this computer?": "Izinkan bot menggunakan komputer ini?",
+  "Let a bot browse through this computer?": "Izinkan bot menjelajah web melalui komputer ini?",
+  "Approved sites": "Situs yang disetujui",
+  Cancel: "Batal",
+  Allow: "Izinkan",
+  "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":
+    "Bot di {host} dapat menjalankan perintah, membaca dan mengubah file, serta membuka aplikasi dengan izin akun Anda. Anda dapat mencabut akses di Pengaturan.",
+  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can turn it off in Settings.":
+    "Bot di instans lokal ini dapat menjalankan perintah, membaca dan mengubah file, serta membuka aplikasi dengan izin akun Anda. Anda dapat mematikannya di Pengaturan.",
+  "Local computer access requires an app-managed local instance.":
+    "Akses komputer lokal memerlukan instans lokal yang dikelola aplikasi.",
+  "Local server is unavailable": "Server lokal tidak tersedia",
+
+  // Browser sign-in
+  "A sign-in attempt is already active. Cancel it and retry.":
+    "Upaya masuk sudah berlangsung. Batalkan lalu coba lagi.",
+  "Could not open browser sign-in. Close other sign-in attempts and retry.":
+    "Tidak dapat membuka masuk lewat browser. Tutup upaya masuk lainnya lalu coba lagi.",
+  "Sign-in callback rejected. Return to Bounce Bot to retry.":
+    "Callback masuk ditolak. Kembali ke Bounce Bot untuk mencoba lagi.",
+  "You can close this tab and return to Bounce Bot.":
+    "Anda dapat menutup tab ini dan kembali ke Bounce Bot.",
+
+  // Setup window
+  "Set up Bounce Bot": "Siapkan Bounce Bot",
+  "Quit Bounce Bot": "Keluar dari Bounce Bot",
+  "Welcome to Bounce Bot": "Selamat datang di Bounce Bot",
+  "Choose where Bounce Bot runs.": "Pilih tempat Bounce Bot berjalan.",
+  Instance: "Instans",
+  "This computer": "Komputer ini",
+  "Existing instance": "Instans yang sudah ada",
+  "Technical details": "Detail teknis",
+  "Setup progress": "Progres penyiapan",
+  "Server address": "Alamat server",
+  Headers: "Header",
+  "Name: value": "Nama: nilai",
+  "Check connection": "Periksa koneksi",
+  Continue: "Lanjutkan",
+  Retry: "Coba lagi",
+  "Getting ready…": "Menyiapkan…",
+  "Downloading Bounce Bot…": "Mengunduh Bounce Bot…",
+  "Starting Bounce Bot…": "Memulai Bounce Bot…",
+  "Almost ready…": "Hampir siap…",
+  "Bounce Bot is ready.": "Bounce Bot siap digunakan.",
+  "{size} downloaded": "{size} diunduh",
+  "{done} of {total}": "{done} dari {total}",
+  "Connecting…": "Menghubungkan…",
+  "Checking…": "Memeriksa…",
+  "Bounce Bot answered at {url}.": "Bounce Bot merespons di {url}.",
+  "Enter a server address first.": "Masukkan alamat server terlebih dahulu.",
+  "Could not save that address.": "Tidak dapat menyimpan alamat tersebut.",
+  "Could not save that address. Try again.": "Tidak dapat menyimpan alamat tersebut. Coba lagi.",
+  "Could not follow the local stack. Try again.": "Tidak dapat mengikuti stack lokal. Coba lagi.",
+  "Could not start the local stack. Try again.": "Tidak dapat memulai stack lokal. Coba lagi.",
+  "Could not run the connection check. Try again.":
+    "Tidak dapat menjalankan pemeriksaan koneksi. Coba lagi.",
+  "Setup bridge unavailable.": "Bridge penyiapan tidak tersedia.",
+  "Setup could not start. Quit Bounce Bot and try again.":
+    "Penyiapan tidak dapat dimulai. Keluar dari Bounce Bot lalu coba lagi.",
+
+  // Connecting to a server
+  "Enter a server address.": "Masukkan alamat server.",
+  "Enter a valid http:// or https:// address.": "Masukkan alamat http:// atau https:// yang valid.",
+  "Enter a valid server address. Public servers require HTTPS; a new local instance must use localhost.":
+    "Masukkan alamat server yang valid. Server publik memerlukan HTTPS; instans lokal baru harus menggunakan localhost.",
+  "Invalid custom headers": "Header kustom tidak valid",
+  "That address redirects elsewhere. Enter the final Bounce Bot server address.":
+    "Alamat tersebut dialihkan ke tempat lain. Masukkan alamat akhir server Bounce Bot.",
+  "That address did not respond like a Bounce Bot server.":
+    "Alamat tersebut tidak merespons seperti server Bounce Bot.",
+  "The server answered with HTTP {status}.": "Server merespons dengan HTTP {status}.",
+  "Timed out reaching that address.": "Waktu habis saat menjangkau alamat tersebut.",
+  "Nothing is listening at that address yet.": "Belum ada layanan yang aktif di alamat tersebut.",
+  "That host could not be found.": "Host tersebut tidak dapat ditemukan.",
+  "The server's HTTPS certificate was rejected.": "Sertifikat HTTPS server ditolak.",
+  "Could not reach that address.": "Tidak dapat menjangkau alamat tersebut.",
+  "A connection attempt is already running.": "Upaya koneksi sudah berjalan.",
+  "Could not open that server. {detail}": "Tidak dapat membuka server tersebut. {detail}",
+  "Could not reconnect to the saved server. {detail}":
+    "Tidak dapat menyambung ulang ke server tersimpan. {detail}",
+  "The server page did not become ready.": "Halaman server tidak kunjung siap.",
+  "Page failed to load.": "Halaman gagal dimuat.",
+  "Renderer stopped ({reason}).": "Renderer berhenti ({reason}).",
+  "Renderer stopped after load.": "Renderer berhenti setelah dimuat.",
+  "Could not open that server. Renderer stopped.":
+    "Tidak dapat membuka server tersebut. Renderer berhenti.",
+  "Could not open that server. Renderer stopped. The previous instance was restored for the next launch.":
+    "Tidak dapat membuka server tersebut. Renderer berhenti. Instans sebelumnya dipulihkan untuk peluncuran berikutnya.",
+  "Could not open that server. The previous instance was left unchanged.":
+    "Tidak dapat membuka server tersebut. Instans sebelumnya tidak diubah.",
+  "Could not save setup. The previous instance was restored.":
+    "Tidak dapat menyimpan penyiapan. Instans sebelumnya dipulihkan.",
+  "Connected, but could not save setup for the next launch. Try Continue again.":
+    "Terhubung, tetapi tidak dapat menyimpan penyiapan untuk peluncuran berikutnya. Coba klik Lanjutkan lagi.",
+  "The app-managed Bounce Bot services are not ready. Retry setup.":
+    "Layanan Bounce Bot yang dikelola aplikasi belum siap. Coba ulangi penyiapan.",
+
+  // Docker
+  "Docker is installed, but Docker Compose is missing. Install Docker Desktop or the docker-compose-plugin.":
+    "Docker sudah terpasang, tetapi Docker Compose tidak ditemukan. Pasang Docker Desktop atau docker-compose-plugin.",
+  "Could not check Docker Compose. Check the output below, then retry.":
+    "Tidak dapat memeriksa Docker Compose. Periksa output di bawah, lalu coba lagi.",
+  "This user cannot access Docker. Add it to the docker group (sudo usermod -aG docker $USER), then sign out and back in.":
+    "Pengguna ini tidak dapat mengakses Docker. Tambahkan ke grup docker (sudo usermod -aG docker $USER), lalu keluar dan masuk kembali.",
+  "The start was interrupted. Retry to continue.":
+    "Proses mulai terganggu. Coba lagi untuk melanjutkan.",
+  "Images for {tag} are not published yet. Try again in a few minutes.":
+    "Image untuk {tag} belum diterbitkan. Coba lagi dalam beberapa menit.",
+  "Could not bind a local port after retrying. Retry to choose another port.":
+    "Tidak dapat mengikat port lokal setelah beberapa percobaan. Coba lagi untuk memilih port lain.",
+  "Docker has no free network address pools. Remove unused Docker networks or expand Docker’s address pools, then retry.":
+    "Docker tidak memiliki pool alamat jaringan yang tersedia. Hapus jaringan Docker yang tidak digunakan atau perluas pool alamat Docker, lalu coba lagi.",
+  "Could not reach the image registry. Check the internet connection, then retry.":
+    "Tidak dapat menjangkau registri image. Periksa koneksi internet, lalu coba lagi.",
+  "Docker stopped answering. Start Docker, then retry.":
+    "Docker berhenti merespons. Jalankan Docker, lalu coba lagi.",
+  "Docker Compose is missing. Install Docker Desktop or the docker-compose-plugin, then retry.":
+    "Docker Compose tidak ditemukan. Pasang Docker Desktop atau docker-compose-plugin, lalu coba lagi.",
+  "Downloading Bounce Bot images failed. Check the output below, then retry.":
+    "Gagal mengunduh image Bounce Bot. Periksa output di bawah, lalu coba lagi.",
+  "Bounce Bot services did not start. Check the output below, then retry.":
+    "Layanan Bounce Bot tidak dapat dimulai. Periksa output di bawah, lalu coba lagi.",
+  "The stack started but the web app did not answer. Retry, and check the output below.":
+    "Stack sudah dimulai tetapi aplikasi web tidak merespons. Coba lagi dan periksa output di bawah.",
+  "Check that the desktop stack’s .env file is readable and no larger than 4 MiB, then retry.":
+    "Pastikan file .env stack lokal aplikasi desktop dapat dibaca dan ukurannya tidak lebih dari 4 MiB, lalu coba lagi.",
+  "Could not prepare the local stack. Retry.": "Tidak dapat menyiapkan stack lokal. Coba lagi.",
+  "Could not stop the local stack. Check that Docker is running, then try again.":
+    "Tidak dapat menghentikan stack lokal. Pastikan Docker berjalan, lalu coba lagi.",
+  "Settings…": "Pengaturan…",
+  "New…": "Baru…",
+  Go: "Buka",
+  Back: "Kembali",
+  Forward: "Maju",
+  "Next Bot": "Bot Berikutnya",
+  "Previous Bot": "Bot Sebelumnya",
+  "Command Menu…": "Menu Perintah…",
+  "Toggle Sidebar": "Tampilkan/Sembunyikan Bilah Samping",
+  "Find…": "Cari…",
+  "Search Bots…": "Cari Bot…",
+  "The window closed before the app loaded.": "Jendela tertutup sebelum aplikasi selesai dimuat.",
+  "New Group Chat": "Obrolan Grup Baru",
+  "Connect Apps…": "Hubungkan Aplikasi…",
+  "Chat Details": "Detail Obrolan",
+  Help: "Bantuan",
+  "Keyboard Shortcuts": "Pintasan Keyboard",
+  "Downloading Bounce Bot failed. Check the internet connection, then retry.":
+    "Gagal mengunduh Bounce Bot. Periksa koneksi internet, lalu coba lagi.",
+  "Could not move your data from Docker. Check the output below, then retry.":
+    "Tidak dapat memindahkan data Anda dari Docker. Periksa output di bawah, lalu coba lagi.",
+  "The computer runtime already running is too old. Update or quit it, then retry.":
+    "Runtime komputer yang sedang berjalan terlalu lama. Perbarui atau tutup, lalu coba lagi.",
+  "Your Bounce Bot data is in a different computer runtime. Quit the one running, then retry.":
+    "Data Bounce Bot Anda berada di runtime komputer lain. Tutup yang sedang berjalan, lalu coba lagi.",
+  "Run Bounce Bot without Docker?": "Jalankan Bounce Bot tanpa Docker?",
+  "Your bots and data move over. Docker is stopped, not removed.":
+    "Bot dan data Anda akan dipindahkan. Docker dihentikan, bukan dihapus.",
+  Move: "Pindahkan",
+  "Keep Docker": "Pertahankan Docker",
+  "Nothing to install.": "Tidak ada yang perlu dipasang.",
+  "Your data stays on this computer.": "Data Anda tetap berada di komputer ini.",
+  "Connect to a server you or your team already run.":
+    "Hubungkan ke server yang sudah dijalankan oleh Anda atau tim Anda.",
+  "Bounce Bot needs Docker Desktop to run on this computer.":
+    "Bounce Bot memerlukan Docker Desktop untuk berjalan di komputer ini.",
+  "Bounce Bot needs Docker to run on this computer.":
+    "Bounce Bot memerlukan Docker untuk berjalan di komputer ini.",
+  "Docker Desktop is a free app that runs Bounce Bot in the background. Install it and open it once.":
+    "Docker Desktop adalah aplikasi gratis yang menjalankan Bounce Bot di latar belakang. Pasang lalu buka sekali.",
+  "Install Docker Engine and start it.": "Pasang Docker Engine lalu jalankan.",
+  "Download Docker Desktop": "Unduh Docker Desktop",
+  "Install Docker": "Pasang Docker",
+  "Docker is installed but not running. Open it to continue.":
+    "Docker sudah terpasang tetapi tidak berjalan. Buka untuk melanjutkan.",
+  "Starting {app}…": "Memulai {app}…",
+  "Docker is installed but not running. Start the Docker service to continue.":
+    "Docker sudah terpasang tetapi tidak berjalan. Jalankan layanan Docker untuk melanjutkan.",
+  "Bounce Bot stopped unexpectedly.": "Bounce Bot berhenti secara tidak terduga.",
+  Reload: "Muat ulang",
+  "Mac app control": "Kontrol aplikasi Mac",
+  "Set up Mac app control": "Siapkan kontrol aplikasi Mac",
+  "Commands already work. To use apps, allow Accessibility and Screen Recording for Bounce Bot in System Settings, then restart Bounce Bot.":
+    "Perintah sudah berfungsi. Untuk menggunakan aplikasi, izinkan Aksesibilitas dan Perekaman Layar untuk Bounce Bot di Pengaturan Sistem, lalu mulai ulang Bounce Bot.",
+  "Open System Settings": "Buka Pengaturan Sistem",
+  "Restart Bounce Bot": "Mulai Ulang Bounce Bot",
+  "Not Now": "Nanti Saja",
+  "Restart Bounce Bot to finish setup": "Mulai ulang Bounce Bot untuk menyelesaikan penyiapan",
+  // Page apps
+  "Keep on Top": "Tetap di Atas",
+  "Open in Bounce Bot": "Buka di Bounce Bot",
+  "Uninstall…": "Copot Pemasangan…",
+  "Uninstall {name}?": "Copot pemasangan {name}?",
+  Uninstall: "Copot Pemasangan",
+  "Allow {name} to ask its bot?": "Izinkan {name} bertanya kepada botnya?",
+  "Allow {name} to show notifications?": "Izinkan {name} menampilkan notifikasi?",
+  "{name} was removed.": "{name} telah dihapus.",
+  "Move to Trash": "Pindahkan ke Sampah",
+};

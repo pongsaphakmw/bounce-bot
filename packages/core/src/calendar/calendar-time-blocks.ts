@@ -5,7 +5,7 @@ import { compareByKey } from "./calendar-placement.js";
 const MINUTE_MS = 60_000;
 const DAY_MINUTES = 24 * 60;
 
-export type TimeBlock<T extends CalendarLayoutEvent> = {
+type TimeBlock<T extends CalendarLayoutEvent> = {
   event: T;
   /** Minutes from midnight on the display zone's wall clock, `start` before `end`, both within 0 to 1440. */
   start: number;

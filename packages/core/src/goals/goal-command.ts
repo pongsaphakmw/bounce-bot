@@ -11,11 +11,6 @@ const CLEAR_WORDS = new Set(["clear", "stop", "off", "reset", "none", "cancel"])
 const GOAL_PREFIX = /^\/goal(?:\s+|$)/i;
 const VERIFY_LINE = /^verify:\s*(.*)$/i;
 
-/** A message that starts with `/goal`, so it is the command and never a skill of that name. */
-export function isGoalCommandText(text: string): boolean {
-  return GOAL_PREFIX.test(text.trimStart());
-}
-
 /**
  * `/goal <condition>` sets a goal, with an optional last line `verify: <command>` whose exit
  * status must also be zero. `/goal` alone asks for its state; `/goal clear` (or stop, off, reset,

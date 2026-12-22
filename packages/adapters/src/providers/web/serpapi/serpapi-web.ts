@@ -7,7 +7,7 @@ import type {
   WebSearchHit,
   WebSearchRequest,
 } from "@rakazo/adapter-kit";
-import { parseRetryAfter } from "@rakazo/core";
+import { isTimeoutError, parseRetryAfter } from "@rakazo/core";
 import { z } from "zod";
 import { combineSignals, sanitizeConnectorError } from "../../../integrations/connector-safety.js";
 import { webProviderBusy } from "../../../web/web-fetch-fallback.js";
@@ -109,8 +109,7 @@ export class SerpApiWebProvider implements WebProvider {
       );
     } catch (error) {
       // A provider chain knows a timeout by its name; any other message may quote the keyed URL.
-      if (error instanceof Error && error.name === "TimeoutError")
-        throw new DOMException("SerpAPI search timed out", "TimeoutError");
+      if (isTimeoutError(error)) throw new DOMException("SerpAPI search timed out", "TimeoutError");
       throw new Error(
         `SerpAPI search failed: ${sanitizeConnectorError(error, [this.apiKey, encodeURIComponent(this.apiKey)])}`,
       );

@@ -3,7 +3,7 @@ import { addDays, compareDays, daysBetween, WEEK_DAYS } from "./calendar-days.js
 import type { CalendarLayoutEvent, PlacedEvent } from "./calendar-placement.js";
 import { compareByKey } from "./calendar-placement.js";
 
-export type LaneSegment<T extends CalendarLayoutEvent> = {
+type LaneSegment<T extends CalendarLayoutEvent> = {
   event: T;
   /** Columns within the week, 0 to 6, both included. */
   startColumn: number;
@@ -13,7 +13,7 @@ export type LaneSegment<T extends CalendarLayoutEvent> = {
   lane: number;
 };
 
-export type WeekLanes<T extends CalendarLayoutEvent> = {
+type WeekLanes<T extends CalendarLayoutEvent> = {
   segments: LaneSegment<T>[];
   laneCount: number;
 };

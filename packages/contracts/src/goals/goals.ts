@@ -75,7 +75,7 @@ export type GoalProgress = z.infer<typeof GoalProgressSchema>;
 export const GOAL_ACTIVITY_PAGE_SIZE = 30;
 
 /** The oldest run of the page read last; the next page starts just before it. */
-export const GoalActivityCursorSchema = z.object({ id: Id, createdAt: IsoDate });
+const GoalActivityCursorSchema = z.object({ id: Id, createdAt: IsoDate });
 export type GoalActivityCursor = z.infer<typeof GoalActivityCursorSchema>;
 
 export const ToolCallOutcome = z.enum(["succeeded", "failed", "stopped"]);
@@ -86,7 +86,7 @@ export type ToolCallOutcome = z.infer<typeof ToolCallOutcome>;
  * such line (their reply kept no record of them, or their run showed no activity) appear by
  * their tool's name alone, one entry for each way they ended, `count` calls each.
  */
-export const GoalActivityCallSchema = z.object({
+const GoalActivityCallSchema = z.object({
   name: z.string(),
   activity: z.string().nullable(),
   /** The command `activity` ends with, for a call that runs one. */
@@ -96,7 +96,7 @@ export const GoalActivityCallSchema = z.object({
 });
 export type GoalActivityCall = z.infer<typeof GoalActivityCallSchema>;
 
-export const GoalActivityEntrySchema = z.discriminatedUnion("kind", [
+const GoalActivityEntrySchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("event"),
     id: Id,

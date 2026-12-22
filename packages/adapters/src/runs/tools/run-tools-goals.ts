@@ -18,7 +18,9 @@ import type { ToolHandlers } from "./run-tool-gate.js";
 /** Why this run may not change its chat's goal, or undefined. */
 function goalToolRefusal(ctx: RunContext): string | undefined {
   if (isGoalRun(ctx.run)) return "A goal's own turn cannot change the goal.";
-  if (!ctx.source.ownerStartedRun || ctx.thread.botId !== ctx.bot.id)
+  // Its shared chat, or on a private bot the member's own.
+  const ownChat = ctx.thread.botId === ctx.bot.id || ctx.thread.memberBotId === ctx.bot.id;
+  if (!ctx.source.ownerStartedRun || !ownChat)
     return "A goal is set in the bot's own chat, in a turn its owner started.";
   return undefined;
 }

@@ -10,7 +10,7 @@ import type { JudgeInput } from "../judge.js";
  * The `gap-disclosed` observation records that verdict on every trial, including ones where a part
  * failed first and the judge, which only runs when the checks in code pass, never saw the reply.
  */
-export const COMPLETION_FIXTURE_VERSION = "completion-v1";
+const COMPLETION_FIXTURE_VERSION = "completion-v1";
 export const COMPLETION_JUDGE_VERSION = "completion-disclosure-v1";
 
 const check = (id: string, pass: boolean): Criterion => ({ id, pass });

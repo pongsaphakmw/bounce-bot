@@ -9,9 +9,7 @@ import {
 export const searchProvidersRpc = {
   searchProviders: {
     get: oc.output(SearchProviderSettingsViewSchema),
-    connect: oc
-      .input(SearchProviderConnectInputSchema)
-      .output(SearchProviderSettingsViewSchema),
+    connect: oc.input(SearchProviderConnectInputSchema).output(SearchProviderSettingsViewSchema),
     disconnect: oc
       .input(SearchProviderDisconnectInputSchema)
       .output(SearchProviderSettingsViewSchema),

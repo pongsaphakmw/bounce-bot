@@ -56,7 +56,7 @@ export class DecisionCatalogCache {
   }
 }
 
-export const decisionCatalogCache = new DecisionCatalogCache();
+const decisionCatalogCache = new DecisionCatalogCache();
 
 /** Approval picker entries for the decision models the member's own keys list; a curated entry wins. */
 export async function liveDecisionCatalog(

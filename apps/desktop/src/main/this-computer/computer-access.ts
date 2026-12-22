@@ -72,7 +72,10 @@ export function createComputerAccessHandler(deps: {
     if (requesting) return false;
     requesting = true;
     try {
-      if (!(await desktop.localStack.matchesDesiredStack()) || !isManagedComputerRequest(event))
+      if (
+        !(await desktop.localStack.matchesDesiredStack({ forComputerAccess: true })) ||
+        !isManagedComputerRequest(event)
+      )
         return false;
       if (desktop.hostComputer.isEnabled()) {
         await deps.persistHostChoice();
@@ -80,7 +83,7 @@ export function createComputerAccessHandler(deps: {
       }
       const allowed = await confirmComputerAccess(
         t(
-          "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access from the app menu.",
+          "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can turn it off in Settings.",
         ),
       );
       if (!allowed || !isManagedComputerRequest(event)) return false;

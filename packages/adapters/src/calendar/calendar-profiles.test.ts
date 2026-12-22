@@ -4,18 +4,13 @@ import toolsList from "../providers/calendar/google-calendar/fixtures/tools-list
   type: "json",
 };
 import { googleCalendarProfile } from "../providers/calendar/google-calendar/google-calendar-profile.js";
-import {
-  CALENDAR_PROFILES,
-  matchCalendarProfile,
-  matchedCalendarProfileId,
-} from "./calendar-profiles.js";
+import { matchCalendarProfile, matchedCalendarProfileId } from "./calendar-profiles.js";
 
 const profile = (id: string, fits: boolean) =>
   ({ id, matches: () => fits }) as unknown as CalendarToolProfile;
 
 describe("matchCalendarProfile", () => {
-  it("knows the kinds of server the providers add, and no other", () => {
-    expect(CALENDAR_PROFILES).toEqual([googleCalendarProfile]);
+  it("matches no server whose tools fit none of the providers", () => {
     expect(matchCalendarProfile([{ name: "list_events" }])).toBeUndefined();
   });
 

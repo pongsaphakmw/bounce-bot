@@ -22,7 +22,7 @@ const VerdictSchema = z.object({
 });
 export type GoalVerdict = z.infer<typeof VerdictSchema>;
 
-export type GoalJudgeDeps = Pick<ExecutorDeps, "prisma" | "runtime"> & {
+type GoalJudgeDeps = Pick<ExecutorDeps, "prisma" | "runtime"> & {
   resolveModel: (scope: {
     userId: string;
     spaceId: string;
@@ -38,7 +38,7 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
  * come only from the goal owner's own turns, as a run's own history does: in a shared Space
  * another member's turn may have read what is theirs alone.
  */
-export async function goalTranscript(prisma: PrismaClient, goal: GoalRow): Promise<string> {
+async function goalTranscript(prisma: PrismaClient, goal: GoalRow): Promise<string> {
   const messages = await prisma.message.findMany({
     where: { threadId: goal.threadId, createdAt: { gte: goal.createdAt } },
     orderBy: { seq: "desc" },

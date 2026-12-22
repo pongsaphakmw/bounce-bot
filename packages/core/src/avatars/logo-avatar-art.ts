@@ -1,4 +1,4 @@
-import { botEyeColor } from "@rakazo/ui-tokens";
+import { botEyeColor, lightTokens } from "@rakazo/ui-tokens";
 import type { AvatarEyes } from "./avatar-shape.js";
 import { contrastRatio } from "./bot-avatar-colors.js";
 
@@ -25,7 +25,7 @@ export const LOGO_AVATAR_EYES: AvatarEyes = {
 /** Dark eyes while they read on the body, otherwise whichever page color contrasts more. */
 export function logoAvatarEyeInk(
   bodyColor: string,
-  page: { background: string; foreground: string },
+  page: { background: string; foreground: string } = lightTokens,
 ): string {
   if (contrastRatio(bodyColor, botEyeColor) >= 3.5) return botEyeColor;
   return contrastRatio(bodyColor, page.foreground) >= contrastRatio(bodyColor, page.background)
@@ -36,8 +36,6 @@ export function logoAvatarEyeInk(
 /** Smooth C2-continuous cubic fit to the Kinetic Bouncy Bot capsule-dome; no raster image is embedded. */
 export const LOGO_BODY_PATH =
   "M50.0000 24.6667C58.5000 24.6667 67.0000 24.8333 72.0833 29.5833C77.1667 34.3333 78.8333 43.6667 78.6667 53.0833C78.5000 62.5000 76.5000 72.0000 71.4167 77.2500C66.3333 82.5000 58.1667 83.5000 50.0000 83.5000C41.8333 83.5000 33.6667 82.5000 28.5833 77.2500C23.5000 72.0000 21.5000 62.5000 21.3333 53.0833C21.1667 43.6667 22.8333 34.3333 27.9167 29.5833C33.0000 24.8333 41.5000 24.6667 50.0000 24.6667Z";
-export const LOGO_LEFT_HAND_PATH = "";
-export const LOGO_RIGHT_HAND_PATH = "";
 
 /** Shared vector paint palette for web SVG and react-native-svg. */
 export function logoAvatarPaint(hex: string, originalOrange = false) {

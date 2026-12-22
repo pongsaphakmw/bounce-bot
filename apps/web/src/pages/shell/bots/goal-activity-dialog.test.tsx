@@ -16,10 +16,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GoalActivityDialog } from "./goal-activity-dialog";
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
-vi.mock("@lingui/react/macro", () => ({
-  Trans: ({ children }: { children: ReactNode }) => children,
-  useLingui: () => ({ i18n: { locale: "en" }, t: String.raw }),
-}));
 vi.mock("../../../lib/query/query", () => ({
   useSpaceQueries: () => ({
     goals: {

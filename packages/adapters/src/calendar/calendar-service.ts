@@ -49,7 +49,7 @@ export class CalendarService {
 
   constructor(
     private readonly deps: {
-      prisma: Pick<PrismaClient, "calendarEvent" | "mcpServer">;
+      prisma: Pick<PrismaClient, "calendarEvent" | "mcpServer" | "spacePolicy">;
       events: Pick<ThreadEvents, "publishSpaceChange">;
       /** The member's own MCP servers as calendar sources. Without it only own events are served. */
       mcp?: Omit<ConnectedCalendarDeps, "prisma">;

@@ -10,12 +10,12 @@ export const SEARCH_PROVIDER_CHOICE_IDS = [
   "serpapi",
   "keyless-http",
 ] as const;
-export const SearchProviderChoiceIdSchema = z.enum(SEARCH_PROVIDER_CHOICE_IDS);
+const SearchProviderChoiceIdSchema = z.enum(SEARCH_PROVIDER_CHOICE_IDS);
 export type SearchProviderChoiceId = z.infer<typeof SearchProviderChoiceIdSchema>;
 
 export const MAX_SEARCH_PROVIDER_FALLBACKS = 3;
 
-export const SearchProviderConnectionSchema = z.object({
+const SearchProviderConnectionSchema = z.object({
   id: z.string(),
   provider: ConnectableSearchProviderIdSchema,
   baseUrl: z.string().nullable(),
@@ -38,15 +38,12 @@ export const SearchProviderConnectInputSchema = z.object({
   baseUrl: z.string().trim().optional(),
   engine: z.string().trim().optional(),
 });
-export type SearchProviderConnectInput = z.infer<typeof SearchProviderConnectInputSchema>;
 
 export const SearchProviderSetChoicesInputSchema = z.object({
   primary: SearchProviderChoiceIdSchema.nullable(),
   fallbacks: z.array(SearchProviderChoiceIdSchema).max(MAX_SEARCH_PROVIDER_FALLBACKS),
 });
-export type SearchProviderSetChoicesInput = z.infer<typeof SearchProviderSetChoicesInputSchema>;
 
 export const SearchProviderDisconnectInputSchema = z.object({
   provider: ConnectableSearchProviderIdSchema,
 });
-export type SearchProviderDisconnectInput = z.infer<typeof SearchProviderDisconnectInputSchema>;

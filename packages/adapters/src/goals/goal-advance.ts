@@ -11,7 +11,9 @@ import {
 import type { GoalRow, Prisma } from "@rakazo/db";
 import {
   accountDeactivated,
+  assertBotChatOpen,
   assertSpaceNotPaused,
+  ChatMovedError,
   endGoal,
   goalSelect,
   HOLDS_CHAT,
@@ -39,7 +41,6 @@ import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { notifyRun } from "../runs/lifecycle/run-notifications.js";
 import { isLoopGuardStopText } from "../runs/turn/tool-loop.js";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
-import { isToolCallLimitStopText } from "../runtime/pi/tools/pi-runtime-tools.js";
 import { WORK_PLAN_TOOL } from "../tasks/work-plan.js";
 import type { GoalCheckFailure } from "./goal.prompt.js";
 import { goalContinuationPrompt } from "./goal.prompt.js";
@@ -47,7 +48,7 @@ import type { GoalVerdict } from "./goal-judge.js";
 import { GOAL_JUDGE_TIMEOUT_MS, judgeGoal } from "./goal-judge.js";
 
 /** Long enough for a test suite; the routine watch's 60 seconds is not. */
-export const GOAL_CHECK_TIMEOUT_MS = 10 * 60_000;
+const GOAL_CHECK_TIMEOUT_MS = 10 * 60_000;
 /** Goal turns in a row that use no tools before the goal pauses: nothing is being done. */
 const IDLE_TURNS_BEFORE_PAUSE = 3;
 /** Checks in a row that fail the same way before the goal pauses: the turns change nothing. */
@@ -152,7 +153,7 @@ async function checkGoal(
 ): Promise<GoalOutcome> {
   const run = await deps.prisma.run.findUnique({
     where: { id: runId },
-    select: { status: true },
+    select: { status: true, endReason: true },
   });
   if (!run || run.status === "cancelled") return { kind: "wait" };
   if (run.status === "failed") return { kind: "pause", reason: "run_failed" };
@@ -164,7 +165,7 @@ async function checkGoal(
   const blocks = reply ? storedMessageBlocks(reply) : [];
   const text = messageBlocksText(blocks).trim();
   // The turn ended because the bot was stuck; another turn would start in the same place.
-  if (isLoopGuardStopText(text) || isToolCallLimitStopText(text))
+  if (run.endReason === "tool_cap" || isLoopGuardStopText(text))
     return { kind: "pause", reason: "no_progress" };
   // A helper still working reports back in a turn of its own, and the goal is checked then.
   const helper = await deps.prisma.run.findFirst({
@@ -300,7 +301,8 @@ async function settleGoal(
       where: { id: goal.botId },
       select: { archivedAt: true },
     });
-    if (!bot || bot.archivedAt || !takesWork) return paused("stopped");
+    if (!bot || bot.archivedAt || !takesWork || !(await chatOpen(tx, goal.threadId)))
+      return paused("stopped");
     const nextRunId = await startGoalTurn(tx, goal, turn, {
       note: verdict.reason,
       ...(check ? { check } : {}),
@@ -309,6 +311,17 @@ async function settleGoal(
     if (!nextRunId) return paused("stopped");
     return { seqs: [], changed: true, runId: nextRunId };
   }, THREAD_LOCK_TRANSACTION_OPTIONS);
+}
+
+/** False once a switch between one shared chat and private ones hid this chat from everyone. */
+async function chatOpen(tx: Prisma.TransactionClient, threadId: string): Promise<boolean> {
+  try {
+    await assertBotChatOpen(tx, threadId);
+    return true;
+  } catch (error) {
+    if (error instanceof ChatMovedError) return false;
+    throw error;
+  }
 }
 
 function checkFingerprint(check: GoalCheckFailure): string {

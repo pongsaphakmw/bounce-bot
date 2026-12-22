@@ -19,6 +19,8 @@ const SIGNED_IN: McpOAuthSummary = {
   clientId: null,
   credential: true,
   hasBearerToken: false,
+  authorizationServer: null,
+  defaultClient: false,
 };
 
 type Row = {
@@ -71,16 +73,18 @@ type Where = {
     allSpaces?: boolean;
     availableIn?: { some: { spaceId: string } };
   }>;
+  AND?: Array<{ OR?: Array<{ id?: { in: string[] }; installId?: { in: string[] } }> }>;
 };
 
-/** Applies the filter `availableInSpace` builds, so a read that asks for too much finds nothing. */
+/** Applies the filter `ownMcpServerIn` builds, so a read that asks for too much finds nothing. */
 function matches(row: Row, where: Where): boolean {
-  const { id, enabled, userId, OR, ...rest } = where;
+  const { id, enabled, userId, OR, AND = [], ...rest } = where;
   if (Object.keys(rest).length > 0) throw new Error("unsupported filter");
   return (
     (id === undefined || row.id === id) &&
     (enabled === undefined || row.enabled === enabled) &&
     (userId === undefined || row.userId === userId) &&
+    AND.every((policy) => !policy.OR || policy.OR.some((tool) => tool.id?.in.includes(row.id))) &&
     (OR === undefined ||
       OR.some(
         (clause) =>
@@ -152,6 +156,8 @@ function setup(
     respond?: Answer;
     oauth?: Record<string, McpOAuthSummary>;
     ownRows?: unknown[];
+    /** The Space policy's allowed tools; every tool is allowed without it. */
+    allowedTools?: string[];
   } = {},
 ) {
   const rows = options.rows ?? [server("server-1")];
@@ -180,10 +186,14 @@ function setup(
       async ({ where }: { where: Where }) => rows.find((row) => matches(row, where)) ?? null,
     ),
   };
+  const spacePolicy = {
+    findUnique: async () =>
+      options.allowedTools ? { restrictTools: true, allowedTools: options.allowedTools } : null,
+  };
   const calendarEvent = { findMany: vi.fn(async () => options.ownRows ?? []) };
   const publishSpaceChange = vi.fn(async () => {});
   const calendar = new CalendarService({
-    prisma: { calendarEvent, mcpServer } as never,
+    prisma: { calendarEvent, mcpServer, spacePolicy } as never,
     events: { publishSpaceChange },
     mcp: {
       connector: { callForOwner, probe } as never,
@@ -241,6 +251,16 @@ describe("connected calendar sources", () => {
       expect.objectContaining({ source: "own" }),
     ]);
     expect(callForOwner).not.toHaveBeenCalled();
+  });
+
+  it("shows only the servers the Space's policy allows", async () => {
+    const { calendar, callForOwner } = setup({
+      rows: [server("server-1"), server("server-2")],
+      allowedTools: ["mcp:server-2"],
+    });
+    const { sources } = await calendar.sources(actor);
+    expect(sources.slice(1)).toEqual([expect.objectContaining({ connectorId: "server-2" })]);
+    expect(callForOwner.mock.calls.map(([, call]) => call.serverId)).toEqual(["server-2"]);
   });
 
   it("checks a server at an old revision once, in the member's tenant, and signals once it serves calendars", async () => {

@@ -16,7 +16,8 @@ export const HI_MESSAGES: Record<string, string> = {
   "This link expires in one hour. If you did not request this, you can ignore this email.":
     "यह लिंक एक घंटे में खत्म हो जाएगा। अगर आपने इसका अनुरोध नहीं किया है, तो आप इस ईमेल को अनदेखा कर सकते हैं।",
   "Confirm Bounce Bot account deletion": "Bounce Bot खाता हटाने की पुष्टि करें",
-  "Enter this code in Bounce Bot to delete your account:": "अपना खाता हटाने के लिए Bounce Bot में यह कोड डालें:",
+  "Enter this code in Bounce Bot to delete your account:":
+    "अपना खाता हटाने के लिए Bounce Bot में यह कोड डालें:",
   "This code expires in ten minutes. If you did not request deletion, ignore this email.":
     "यह कोड दस मिनट में खत्म हो जाएगा। अगर आपने खाता हटाने का अनुरोध नहीं किया है, तो इस ईमेल को अनदेखा करें।",
   "Your Bounce Bot confirmation code": "आपका Bounce Bot पुष्टि कोड",
@@ -59,7 +60,8 @@ export const HI_MESSAGES: Record<string, string> = {
   "Join {organization}": "{organization} से जुड़ें",
   "This invitation expires in 7 days. Sign in with this email address to accept it.":
     "यह आमंत्रण 7 दिनों में समाप्त हो जाएगा। इसे स्वीकार करने के लिए इसी ईमेल पते से साइन इन करें।",
-  "{inviter} invited you to {space} on Bounce Bot": "{inviter} ने आपको Bounce Bot पर {space} में आमंत्रित किया",
+  "{inviter} invited you to {space} on Bounce Bot":
+    "{inviter} ने आपको Bounce Bot पर {space} में आमंत्रित किया",
   "{inviter} invited you to join {space} on Bounce Bot.":
     "{inviter} ने आपको Bounce Bot पर {space} से जुड़ने के लिए आमंत्रित किया है।",
   "Join {space}": "{space} से जुड़ें",

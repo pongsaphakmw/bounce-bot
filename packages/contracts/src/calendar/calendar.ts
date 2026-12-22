@@ -6,7 +6,7 @@ import { Day, EventTiming, EventTimingInput, Instant } from "./calendar-time.js"
 const key = z.string().min(1).max(512);
 const name = z.string().max(512);
 
-export const CALENDAR_EVENTS_MAX_DAYS = 42;
+const CALENDAR_EVENTS_MAX_DAYS = 42;
 export const CALENDAR_EVENTS_MAX_CALENDARS = 50;
 export const CALENDAR_TITLE_MAX_LENGTH = 300;
 export const CALENDAR_LOCATION_MAX_LENGTH = 500;
@@ -46,7 +46,7 @@ export const AppCalendarSummary = z.object({
 });
 export type AppCalendarSummary = z.infer<typeof AppCalendarSummary>;
 
-export const CALENDAR_SOURCE_STATUSES = ["ok", "needs_sign_in", "not_working", "checking"] as const;
+const CALENDAR_SOURCE_STATUSES = ["ok", "needs_sign_in", "not_working", "checking"] as const;
 const SourceStatus = z.enum(CALENDAR_SOURCE_STATUSES);
 export type CalendarSourceStatus = z.infer<typeof SourceStatus>;
 

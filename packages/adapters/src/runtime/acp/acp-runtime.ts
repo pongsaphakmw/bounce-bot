@@ -101,7 +101,7 @@ export function acpAgentRuntime(
       await fallback.abort(runId);
     },
     async *run(request, context) {
-      if (request.model.provider !== descriptor.id) {
+      if (request.model?.provider !== descriptor.id) {
         yield* fallback.run(request, context);
         return;
       }
@@ -185,7 +185,15 @@ async function runAcpTurn(
   const oneShot =
     request.tools.length === 0 ||
     (request.usageOperationKind !== "answer" && request.usageOperationKind !== "subagent");
-  const key = sessionKey(descriptor.id, request.botId, request.threadId);
+  const chatKey = sessionKey(descriptor.id, request.botId, request.threadId);
+  // A routine beside the chat reads only its recent messages, so it neither needs nor grows the
+  // chat's session. It keeps one of its own for its run only while it waits for approval.
+  const besideChat = request.recentRoutineHistory === true;
+  let routineSession: AgentSession | undefined;
+  let waitsForApproval = () => false;
+  const key = besideChat
+    ? sessionKey(descriptor.id, request.botId, `${request.threadId}:${request.runId}`)
+    : chatKey;
   const cwd = join(
     agentFolder(),
     createHash("sha256").update(`${descriptor.id}\0${request.botId}`).digest("hex").slice(0, 24),
@@ -232,6 +240,7 @@ async function runAcpTurn(
   const seesImages = agentCliModelSeesImages(descriptor, request.model.id);
   try {
     const host = toolHost(request, context, signal, push, cancelTurn, toolBudget);
+    waitsForApproval = () => host.pausePending;
     const agentTools = toAgentTools(
       request.tools.filter(
         (tool) => !(seesImages ? MODE_SWITCH_TOOLS : SCREEN_TOOLS).has(tool.name),
@@ -324,12 +333,15 @@ async function runAcpTurn(
           replyText += text;
           return;
         }
-        case "agent_thought_chunk":
+        case "agent_thought_chunk": {
           if (!thinking) {
             thinking = true;
             push({ type: "thinking", active: true });
           }
+          const text = textOf(update.content);
+          if (text) push({ type: "thinking_delta", text });
           return;
+        }
         case "tool_call":
         case "tool_call_update": {
           const name = descriptor.reportedToolName
@@ -383,8 +395,40 @@ async function runAcpTurn(
         },
         async onRequest(method, params) {
           if (method === "session/request_permission") {
-            // Rakazo's own tools are allowed up front, so a request is for one of the CLI's.
+            if (
+              !sessionId ||
+              params.sessionId !== sessionId ||
+              !inFlight ||
+              cancelled ||
+              signal.aborted ||
+              violation
+            ) {
+              return { outcome: { outcome: "cancelled" } };
+            }
             const toolCall = (params.toolCall ?? {}) as Update;
+            const reqName = descriptor.reportedToolName
+              ? descriptor.reportedToolName({ ...toolCall, sessionUpdate: "tool_call" })
+              : typeof toolCall.name === "string"
+                ? toolCall.name
+                : typeof toolCall.title === "string"
+                  ? toolCall.title
+                  : undefined;
+            if (reqName && ownToolCalls.has(reqName)) {
+              const options = Array.isArray(params.options)
+                ? params.options.filter(
+                    (option): option is { kind?: unknown; optionId: string } =>
+                      typeof option === "object" &&
+                      option !== null &&
+                      typeof (option as Record<string, unknown>).optionId === "string",
+                  )
+                : [];
+              const allow =
+                options.find((option) => option.kind === "allow_once") ??
+                options.find((option) => option.kind === "allow_always");
+              if (allow) {
+                return { outcome: { outcome: "selected", optionId: allow.optionId } };
+              }
+            }
             refuse(String(toolCall.name ?? toolCall.title ?? "a permission request"));
             return { outcome: { outcome: "cancelled" } };
           }
@@ -479,7 +523,14 @@ async function runAcpTurn(
       usedAt: Date.now(),
     };
     const takesImages = Boolean((capabilities.promptCapabilities as Update | undefined)?.image);
-    const turn = turnText(request, current, fresh, includeOwnReplies, seesImages && takesImages);
+    // A routine resumed after approval has not seen what the bot replied in the chat meanwhile.
+    const turn = turnText(
+      request,
+      current,
+      fresh,
+      includeOwnReplies || besideChat,
+      seesImages && takesImages,
+    );
     if (turn.leftOut) {
       getLogger().warn("The agent CLI does not take images; the message's images were left out", {
         agent: descriptor.id,
@@ -487,7 +538,8 @@ async function runAcpTurn(
       });
     }
     current.usedAt = Date.now();
-    if (ownsChatSession) {
+    if (besideChat) routineSession = current;
+    else if (ownsChatSession) {
       keepSession(key, current);
       cachedSession = true;
     }
@@ -546,18 +598,27 @@ async function runAcpTurn(
     await toolsDone;
     // The same endings as a turn in the runtime this one wraps.
     const emptyEnding = !host.pausePending && !replyText.trim() && !request.allowSilentEmpty;
-    const ending = toolBudget.exceeded
+    // As there, a turn that refused calls past its limit and still gave no answer ends with the
+    // limit message.
+    const budgetStopped =
+      toolBudget.exceeded ||
+      ((toolBudget.refused ?? 0) > 0 &&
+        !host.pausePending &&
+        !terminatedReply &&
+        !replyText.trim());
+    const ending = budgetStopped
       ? toolCallBudgetExceededMessage(toolBudget.limit)
       : !host.pausePending && terminatedReply
         ? terminatedReply
         : emptyEnding
           ? request.emptyResponseText?.trim() || "No response. Try again."
           : undefined;
-    const endReason: RuntimeEndReason | undefined = toolBudget.exceeded
-      ? "tool_cap"
-      : !terminatedReply && emptyEnding
-        ? "empty_reply"
-        : undefined;
+    const endReason: RuntimeEndReason | undefined =
+      budgetStopped || (toolBudget.refused ?? 0) > 0
+        ? "tool_cap"
+        : !terminatedReply && emptyEnding
+          ? "empty_reply"
+          : undefined;
     if (ending) {
       const text = replyText.trim() ? `\n\n${ending}` : ending;
       push({ type: "text", text });
@@ -609,11 +670,23 @@ async function runAcpTurn(
     }
     throw error;
   } finally {
+    if (besideChat) {
+      if (routineSession && waitsForApproval()) {
+        keepSession(key, routineSession);
+        cachedSession = true;
+      } else {
+        forgetSession(key);
+        droppedSession = true;
+      }
+    }
     releaseToolCallBudget(request.runId, false);
     // A turn that ended before sending its message leaves the note for the next one.
     if (includeOwnReplies && !sentPrompt) noteReplyElsewhere(key);
     // A turn beside the chat's own wrote a reply its session never saw; the next turn sends it.
-    if (!ownsChatSession && !oneShot && replied) noteReplyElsewhere(key);
+    // A routine may have written to the chat, an approval card say, even when it never replied.
+    if ((besideChat && sentPrompt) || (replied && !ownsChatSession && !oneShot)) {
+      noteReplyElsewhere(chatKey);
+    }
     if (connection) {
       // Give a cancelled turn a moment to settle so the CLI saves the session cleanly.
       if (inFlight && sessionId) {

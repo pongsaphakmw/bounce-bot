@@ -131,6 +131,7 @@ describe("MCP connector managed stdio launch", () => {
       server,
     });
     const prisma = {
+      spacePolicy: { findUnique: async () => null },
       botMcpServer: {
         findMany: vi.fn(async ({ where }: { where: { botId: string } }) => [
           assignment(where.botId),
@@ -664,6 +665,7 @@ describe("MCP connector managed stdio launch", () => {
           status: "ok",
           message: null,
           toolCount: 1,
+          tools: [{ name: "hello", description: "hello", approvalKey: "mcp__mail__hello" }],
           calendarProfile: null,
         });
         expect(close).toHaveBeenCalledTimes(1);

@@ -1,181 +1,294 @@
-import type { OAuthClientInformation } from "@modelcontextprotocol/sdk/shared/auth.js";
+import type { SecretStore } from "@rakazo/adapter-kit";
+import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
 import { parseMcpOAuthAuthorizationParams } from "@rakazo/contracts";
+import type { PrismaClient } from "@rakazo/db";
+import { getLogger } from "@rakazo/logging";
+import { z } from "zod";
 
-/** Pre-registered OAuth client defaults configured once at deployment level per issuer. */
-export type McpOAuthDefaultClient = {
-  client_id: string;
-  client_secret?: string;
-  scope?: string;
-  authorization_params?: string;
+const ENV_NAME = "MCP_OAUTH_DEFAULT_CLIENTS";
+
+/** The admin's defaults sit beside the integration providers' credentials, encrypted the same way. */
+export const MCP_OAUTH_DEFAULT_CLIENTS_ROW = "mcp-oauth-default-clients";
+/** The store record, named as the other rows of that table are. */
+export const MCP_OAUTH_DEFAULT_CLIENTS_RECORD = `integration-provider:${MCP_OAUTH_DEFAULT_CLIENTS_ROW}`;
+
+/** An https URL without credentials, query or fragment. */
+function plainHttpsUrl(value: string): URL | undefined {
+  if (!URL.canParse(value)) return undefined;
+  const url = new URL(value);
+  const plain = !url.username && !url.password && !url.search && !url.hash;
+  return url.protocol === "https:" && plain ? url : undefined;
+}
+
+/** One stored address that does not parse must not fail a whole list, so this never throws. */
+function originOf(value: string | null | undefined): string | undefined {
+  return value && URL.canParse(value) ? new URL(value).origin : undefined;
+}
+
+/** Short enough to be inside unrelated text, so it would corrupt every redacted result. */
+const MIN_CLIENT_SECRET_LENGTH = 8;
+
+const DefaultClient = z.strictObject({
+  client_id: z.string().trim().min(1),
+  client_secret: z.string().min(MIN_CLIENT_SECRET_LENGTH).optional(),
+  scope: z.string().trim().min(1).optional(),
+  authorization_params: z
+    .string()
+    .max(1000)
+    .refine((value) => {
+      try {
+        parseMcpOAuthAuthorizationParams(value);
+        return true;
+      } catch {
+        return false;
+      }
+    }, "must not set the OAuth flow's own parameters")
+    .optional(),
+  /** HTTPS origins of the MCP servers allowed to use this client. */
+  servers: z.array(z.string()).min(1),
+});
+
+/** How Bounce Bot named the fields before it took upstream's format, which also needs `servers`. */
+const RENAMED_FIELDS: Readonly<Record<string, string>> = {
+  clientId: "client_id",
+  clientSecret: "client_secret",
+  authorizationParams: "authorization_params",
 };
 
-/** Deployment-level default OAuth clients keyed by normalized authorization server issuer URL. */
-export type McpOAuthDefaultClients = ReadonlyMap<string, McpOAuthDefaultClient>;
+/** What to change in an entry written in the older format, naming fields and never a value. */
+function olderFormatProblem(entry: unknown): string | undefined {
+  if (typeof entry !== "object" || entry === null) return undefined;
+  const renamed = Object.entries(RENAMED_FIELDS).filter(([old]) => Object.hasOwn(entry, old));
+  if (renamed.length === 0) return undefined;
+  const servers = Object.hasOwn(entry, "servers")
+    ? ""
+    : ", and add servers: the https origins of the MCP servers that may use this client";
+  return `rename ${renamed.map(([old, name]) => `${old} to ${name}`).join(", ")}${servers}`;
+}
 
-const MAX_CLIENT_ID_LENGTH = 512;
-const MAX_CLIENT_SECRET_LENGTH = 4096;
-const MAX_SCOPE_LENGTH = 2000;
-const MAX_AUTHORIZATION_PARAMS_LENGTH = 1000;
+/** A client the operator registered with an authorization server for every user of the deployment. */
+export type McpOAuthDefaultClient = z.infer<typeof DefaultClient>;
+
+/** Default clients keyed by their authorization server's normalized issuer URL. */
+export type McpOAuthDefaultClients = Readonly<Record<string, McpOAuthDefaultClient>>;
 
 /**
- * Normalizes an OAuth authorization server issuer URL for map lookup so trailing
- * slashes match consistently across configuration and discovery metadata.
+ * Reads default clients from `MCP_OAUTH_DEFAULT_CLIENTS` or the admin's saved copy. Errors name
+ * the offending key and rule, never a value, because the JSON holds client secrets.
  */
-export function normalizeOAuthIssuer(raw: string): string | undefined {
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    return undefined;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
-  if (url.username || url.password || url.search || url.hash) return undefined;
-  return url.pathname === "/" ? url.origin : `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function parseEntry(rawEntry: unknown): McpOAuthDefaultClient {
-  if (!isPlainRecord(rawEntry)) {
-    throw new Error("MCP_OAUTH_DEFAULT_CLIENTS entries must be JSON objects");
-  }
-  const rawClientId = rawEntry.clientId;
-  if (typeof rawClientId !== "string") {
-    throw new Error("MCP_OAUTH_DEFAULT_CLIENTS entry is missing a clientId string");
-  }
-  const clientId = rawClientId.trim();
-  if (!clientId || clientId.length > MAX_CLIENT_ID_LENGTH) {
-    throw new Error(
-      `MCP_OAUTH_DEFAULT_CLIENTS clientId must be 1 to ${MAX_CLIENT_ID_LENGTH} characters`,
-    );
-  }
-
-  let clientSecret: string | undefined;
-  if (rawEntry.clientSecret !== undefined) {
-    if (typeof rawEntry.clientSecret !== "string") {
-      throw new Error("MCP_OAUTH_DEFAULT_CLIENTS clientSecret must be a string");
-    }
-    const trimmed = rawEntry.clientSecret.trim();
-    if (!trimmed || trimmed.length > MAX_CLIENT_SECRET_LENGTH) {
-      throw new Error(
-        `MCP_OAUTH_DEFAULT_CLIENTS clientSecret must be 1 to ${MAX_CLIENT_SECRET_LENGTH} characters`,
-      );
-    }
-    clientSecret = trimmed;
-  }
-
-  let scope: string | undefined;
-  if (rawEntry.scope !== undefined) {
-    if (typeof rawEntry.scope !== "string") {
-      throw new Error("MCP_OAUTH_DEFAULT_CLIENTS scope must be a string");
-    }
-    const trimmed = rawEntry.scope.trim();
-    if (trimmed.length > MAX_SCOPE_LENGTH) {
-      throw new Error(`MCP_OAUTH_DEFAULT_CLIENTS scope must be at most ${MAX_SCOPE_LENGTH} chars`);
-    }
-    if (trimmed) scope = trimmed;
-  }
-
-  let authorizationParams: string | undefined;
-  if (rawEntry.authorizationParams !== undefined) {
-    if (typeof rawEntry.authorizationParams !== "string") {
-      throw new Error("MCP_OAUTH_DEFAULT_CLIENTS authorizationParams must be a string");
-    }
-    const trimmed = rawEntry.authorizationParams.trim();
-    if (trimmed.length > MAX_AUTHORIZATION_PARAMS_LENGTH) {
-      throw new Error(
-        `MCP_OAUTH_DEFAULT_CLIENTS authorizationParams must be at most ${MAX_AUTHORIZATION_PARAMS_LENGTH} chars`,
-      );
-    }
-    if (trimmed) {
-      try {
-        parseMcpOAuthAuthorizationParams(trimmed);
-      } catch {
-        throw new Error(
-          "MCP_OAUTH_DEFAULT_CLIENTS authorizationParams cannot override OAuth flow parameters",
-        );
-      }
-      authorizationParams = trimmed;
-    }
-  }
-
-  return {
-    client_id: clientId,
-    ...(clientSecret ? { client_secret: clientSecret } : {}),
-    ...(scope ? { scope } : {}),
-    ...(authorizationParams ? { authorization_params: authorizationParams } : {}),
-  };
-}
-
-/**
- * Parses `MCP_OAUTH_DEFAULT_CLIENTS` from environment variables into an issuer-indexed map.
- * Never includes raw JSON or secret values in thrown errors.
- */
-export function mcpOAuthDefaultClientsFromEnv(
-  source: NodeJS.ProcessEnv = process.env,
+export function parseMcpOAuthDefaultClients(
+  raw: string | undefined,
+  source = ENV_NAME,
 ): McpOAuthDefaultClients {
-  const raw = source.MCP_OAUTH_DEFAULT_CLIENTS?.trim();
-  if (!raw) return new Map();
-  let parsed: unknown;
+  if (!raw?.trim()) return {};
+  const notAnObject = `${source} must be a JSON object keyed by authorization server issuer`;
+  let json: unknown;
   try {
-    parsed = JSON.parse(raw);
+    json = JSON.parse(raw);
   } catch {
-    throw new Error("MCP_OAUTH_DEFAULT_CLIENTS must be a JSON object keyed by issuer URL");
+    throw new Error(notAnObject);
   }
-  if (!isPlainRecord(parsed)) {
-    throw new Error("MCP_OAUTH_DEFAULT_CLIENTS must be a JSON object keyed by issuer URL");
-  }
-  const clients = new Map<string, McpOAuthDefaultClient>();
-  for (const [rawIssuer, rawEntry] of Object.entries(parsed)) {
-    const issuer = normalizeOAuthIssuer(rawIssuer);
-    if (!issuer) {
-      throw new Error("MCP_OAUTH_DEFAULT_CLIENTS contains an invalid issuer URL");
+  if (typeof json !== "object" || json === null || Array.isArray(json))
+    throw new Error(notAnObject);
+  const clients: Record<string, McpOAuthDefaultClient> = {};
+  for (const [key, value] of Object.entries(json)) {
+    const href = plainHttpsUrl(key)?.href;
+    if (!href)
+      throw new Error(
+        `${source} keys must be https issuer URLs without credentials, query or fragment`,
+      );
+    const older = olderFormatProblem(value);
+    if (older) throw new Error(`${source} entry ${JSON.stringify(href)}: ${older}`);
+    const client = DefaultClient.safeParse(value);
+    if (!client.success) {
+      const problem = client.error.issues
+        .map((issue) => [...issue.path, issue.message].join(": "))
+        .join("; ");
+      throw new Error(`${source} entry ${JSON.stringify(href)}: ${problem}`);
     }
-    if (clients.has(issuer)) {
-      throw new Error("MCP_OAUTH_DEFAULT_CLIENTS contains duplicate issuer URLs");
-    }
-    clients.set(issuer, parseEntry(rawEntry));
+    const origins = client.data.servers.map((server) => {
+      const url = plainHttpsUrl(server);
+      return url && url.pathname === "/" && !url.hostname.includes("*") ? url.origin : undefined;
+    });
+    // The offending value is left out: it may carry credentials.
+    if (origins.some((origin) => !origin))
+      throw new Error(
+        `${source} entry ${JSON.stringify(href)}: servers must be https origins without credentials, path, query or fragment`,
+      );
+    if (Object.hasOwn(clients, href))
+      throw new Error(`${source} lists ${JSON.stringify(href)} more than once`);
+    clients[href] = { ...client.data, servers: [...new Set(origins as string[])] };
   }
   return clients;
 }
 
-/** Finds a deployment default client matching the discovered authorization server URL. */
-export function lookupMcpOAuthDefaultClient(
-  defaults: McpOAuthDefaultClients | undefined,
-  authorizationServerUrl: string | undefined,
+type Discovery = {
+  authorizationServerUrl?: string;
+  authorizationServerMetadata?: { token_endpoint?: string };
+};
+
+type DefaultClientMaterial = {
+  oauthClient?: unknown;
+  oauth?: { clientInformation?: unknown; discoveryState?: Discovery };
+};
+
+/**
+ * The default keyed by exactly this issuer that lists this MCP server, so its secret goes nowhere
+ * else. A server that answered discovery for its own origin has not proved it speaks for another
+ * issuer: its token endpoint on that origin, with the issuer elsewhere, is where a compromised
+ * server would send the operator's secret.
+ */
+function matchingDefault(
+  clients: McpOAuthDefaultClients,
+  discovery: Discovery | undefined,
+  server: string,
 ): McpOAuthDefaultClient | undefined {
-  if (!defaults?.size || !authorizationServerUrl) return undefined;
-  const issuer = normalizeOAuthIssuer(authorizationServerUrl);
-  return issuer ? defaults.get(issuer) : undefined;
+  const issuer = discovery?.authorizationServerUrl;
+  if (!issuer || !URL.canParse(issuer)) return undefined;
+  const { href, origin } = new URL(issuer);
+  const client = Object.hasOwn(clients, href) ? clients[href] : undefined;
+  if (!client?.servers.includes(server)) return undefined;
+  const token = originOf(discovery?.authorizationServerMetadata?.token_endpoint);
+  return token === server && origin !== server ? undefined : client;
 }
 
 /**
- * Converts a deployment default client into SDK client information stamped with `issuer`
- * so the SDK does not re-persist deployment secrets into per-user server secret rows.
+ * The default that applies to a grant: only when the user entered no client and the server
+ * registered none, and only for a listed MCP server. A stdio server has no endpoint, so it
+ * never gets one.
  */
-export function defaultClientInformation(
-  client: McpOAuthDefaultClient,
-  issuer: string,
-): OAuthClientInformation & { issuer: string } {
+export function deploymentClient(
+  material: DefaultClientMaterial,
+  clients: McpOAuthDefaultClients,
+  mcpEndpoint: string | null | undefined,
+): McpOAuthDefaultClient | undefined {
+  if (material.oauthClient || material.oauth?.clientInformation) return undefined;
+  const server = originOf(mcpEndpoint);
+  return server ? matchingDefault(clients, material.oauth?.discoveryState, server) : undefined;
+}
+
+/**
+ * Whether a default can supply the client for this server: its issuer too once discovery has
+ * found it, and until then any default that lists the server's origin.
+ */
+export function defaultClientApplies(
+  clients: McpOAuthDefaultClients,
+  material: DefaultClientMaterial,
+  mcpEndpoint: string | null | undefined,
+): boolean {
+  const server = originOf(mcpEndpoint);
+  if (!server) return false;
+  const discovery = material.oauth?.discoveryState;
+  if (discovery?.authorizationServerUrl)
+    return matchingDefault(clients, discovery, server) !== undefined;
+  return defaultListsServer(clients, mcpEndpoint);
+}
+
+/**
+ * Whether any default lists this MCP server. Its discovery must then come from the authorization
+ * server itself: metadata the MCP server serves for its own origin, even saved earlier, could
+ * name any token endpoint and receive the shared secret.
+ */
+export function defaultListsServer(
+  clients: McpOAuthDefaultClients,
+  mcpEndpoint: string | null | undefined,
+): boolean {
+  const server = originOf(mcpEndpoint);
+  return (
+    Boolean(server) && Object.values(clients).some((client) => client.servers.includes(server!))
+  );
+}
+
+/** Every configured secret, for redaction wherever one could surface. */
+export function defaultClientSecrets(clients: McpOAuthDefaultClients): string[] {
+  return Object.values(clients).flatMap((client) =>
+    client.client_secret ? [client.client_secret] : [],
+  );
+}
+
+/** Where the broker reads the deployment's default clients. */
+export interface McpOAuthDefaultClientSource {
+  load(): Promise<McpOAuthDefaultClients>;
+  /** The secrets of the defaults read so far, for redaction where no read can wait. */
+  secrets(): string[];
+  /** Whether the last read saw every saved default, so a missing one was really removed. */
+  intact(): boolean;
+}
+
+export function fixedMcpOAuthDefaultClients(
+  clients: McpOAuthDefaultClients = {},
+): McpOAuthDefaultClientSource {
   return {
-    client_id: client.client_id,
-    ...(client.client_secret ? { client_secret: client.client_secret } : {}),
-    issuer,
+    load: async () => clients,
+    secrets: () => defaultClientSecrets(clients),
+    intact: () => true,
   };
 }
 
-/** Returns deduplicated client secrets from configured default clients for log/error redaction. */
-export function mcpOAuthDefaultClientSecrets(
-  defaults: McpOAuthDefaultClients | undefined,
-): string[] {
-  if (!defaults?.size) return [];
-  const secrets = new Set<string>();
-  for (const client of defaults.values()) {
-    if (client.client_secret) secrets.add(client.client_secret);
+/**
+ * The defaults an admin saved in Settings, or the environment's while none are saved. Read on
+ * every use, so the API and workers apply a change without a restart.
+ */
+export class McpOAuthDefaultClientSettings implements McpOAuthDefaultClientSource {
+  /** Every saved secret read here, so one rotated while in use stays redacted. */
+  private readonly seen = new Set<string>();
+  private unreadable = false;
+  private reading?: Promise<McpOAuthDefaultClients>;
+
+  constructor(
+    private readonly prisma: Pick<PrismaClient, "integrationProviderConfig">,
+    private readonly store: Pick<SecretStore, "load">,
+    private readonly fallback: McpOAuthDefaultClients = {},
+  ) {}
+
+  /** The admin's saved defaults, or undefined when none are saved. */
+  async saved(): Promise<{ ciphertext: string; clients: McpOAuthDefaultClients } | undefined> {
+    const row = await this.prisma.integrationProviderConfig.findUnique({
+      where: { id: MCP_OAUTH_DEFAULT_CLIENTS_ROW },
+      select: { ciphertext: true },
+    });
+    if (!row) return undefined;
+    let clients: McpOAuthDefaultClients = {};
+    this.unreadable = false;
+    try {
+      clients = parseMcpOAuthDefaultClients(
+        await this.store.load(row.ciphertext, MCP_OAUTH_DEFAULT_CLIENTS_RECORD),
+        "Saved default clients",
+      );
+    } catch (error) {
+      // A store that is down may still hold the clients, so an admin save must not build on none.
+      if (error instanceof SecretStoreUnavailableError) throw error;
+      // Every user's servers read this, so a copy that can never be read means no defaults rather
+      // than failing them all, and an admin can still save over it. Only the class is logged.
+      this.unreadable = true;
+      getLogger().warn("mcp_default_clients.unreadable", {
+        "error.name": error instanceof Error ? error.name : typeof error,
+      });
+    }
+    for (const secret of defaultClientSecrets(clients)) this.seen.add(secret);
+    return { ciphertext: row.ciphertext, clients };
   }
-  return [...secrets];
+
+  /** Concurrent reads, such as one per server in a list, share one query. */
+  load(): Promise<McpOAuthDefaultClients> {
+    this.reading ??= this.saved()
+      .then((saved) => saved?.clients ?? this.fallback)
+      .finally(() => {
+        this.reading = undefined;
+      });
+    return this.reading;
+  }
+
+  intact(): boolean {
+    return !this.unreadable;
+  }
+
+  secrets(): string[] {
+    return [...defaultClientSecrets(this.fallback), ...this.seen];
+  }
+
+  /** Whether the environment's defaults are the ones in use. */
+  async usesFallback(): Promise<boolean> {
+    return Object.keys(this.fallback).length > 0 && !(await this.saved());
+  }
 }

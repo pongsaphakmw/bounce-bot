@@ -1,10 +1,11 @@
-import { ACTIVE_RUN_STATUSES, BACKGROUND_HELPER_TRIGGER } from "@rakazo/core";
+import { BACKGROUND_HELPER_TRIGGER, runStatusSources } from "@rakazo/core";
 import type { Prisma } from "../database/client.js";
 import { clearEndedRunState } from "./run-secrets.js";
 
 /**
  * The caller selects authorized runs and owns the surrounding transaction and cleanup. Returns
- * the runs this cancelled: one that finished after the caller's read keeps its outcome.
+ * the runs this cancelled: one that finished after the caller's read keeps its outcome. A caller
+ * that settles the chat's goal itself passes `keepsGoals`.
  */
 export async function cancelRunsInTransaction<
   Run extends { id: string; taskId: string; userId: string; spaceId: string },
@@ -15,12 +16,13 @@ export async function cancelRunsInTransaction<
   >,
   runs: ReadonlyArray<Run>,
   cancelledAt: Date,
+  { keepsGoals = false }: { keepsGoals?: boolean } = {},
 ): Promise<Run[]> {
   if (runs.length === 0) return [];
   const cancelledIds = new Set(
     (
       await tx.run.updateManyAndReturn({
-        where: { id: { in: runs.map((run) => run.id) }, status: { in: [...ACTIVE_RUN_STATUSES] } },
+        where: { id: { in: runs.map((run) => run.id) }, status: runStatusSources("cancelled") },
         data: {
           status: "cancelled",
           completedAt: cancelledAt,
@@ -43,7 +45,7 @@ export async function cancelRunsInTransaction<
     where: { id: { in: cancelled.map((run) => run.taskId) } },
     data: { status: "cancelled" },
   });
-  await pauseGoalsOfCancelledRuns(tx, runIds, { helpersStopped: true });
+  if (!keepsGoals) await pauseGoalsOfCancelledRuns(tx, runIds, { helpersStopped: true });
   return cancelled;
 }
 

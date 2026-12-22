@@ -41,7 +41,7 @@ it("refuses every calendar route after reading only the account's labs", async (
     () => client.calendar.updateEvent({ ref: own, scope: "this", changes: { title: "Dentist" } }),
     () => client.calendar.removeEvent({ ref: own, scope: "this" }),
   ];
-  for (const call of calls) await expect(call()).rejects.toMatchObject({ code: "NOT_FOUND" });
+  for (const call of calls) await expect(call()).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(findUnique).toHaveBeenCalledWith({ where: { id: actor.userId }, select: { labs: true } });
   expect(query).not.toHaveBeenCalled();
 });

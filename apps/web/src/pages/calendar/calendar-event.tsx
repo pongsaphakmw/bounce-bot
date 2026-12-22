@@ -7,7 +7,7 @@ import { createContext, use, useRef, useState } from "react";
 import { IconTooltip } from "../../components/IconTooltip";
 import { eventOwnZone, eventWhen } from "./calendar-format";
 
-export type EventAction = (event: AppCalendarEvent, trigger: HTMLElement | null) => void;
+type EventAction = (event: AppCalendarEvent, trigger: HTMLElement | null) => void;
 
 /** What every event on the page needs to describe itself and offer its actions. */
 export type CalendarEventsContext = {

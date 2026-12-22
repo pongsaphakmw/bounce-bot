@@ -1,7 +1,7 @@
 import type { WebSearchHit } from "@rakazo/adapter-kit";
 
 export const WEB_TOOLS_USER_AGENT = "Rakazo/0.1 (+https://github.com/elie222/rakazo; web tools)";
-export const MAX_WEB_SNIPPET_CHARS = 8_000;
+const MAX_WEB_SNIPPET_CHARS = 8_000;
 export const MAX_WEB_TITLE_CHARS = 1_000;
 
 /** Keep citations public HTTP(S) URLs without embedded credentials. */

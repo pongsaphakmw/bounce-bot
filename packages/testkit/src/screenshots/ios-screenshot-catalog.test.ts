@@ -12,14 +12,23 @@ const catalogDir = path.join(mobileDir, "e2e", "ios-screenshots");
 
 /** Screens the catalog cannot reach yet, and why. Capture one and remove it here. */
 const UNCOVERED: Record<string, string> = {
-  calendar: "the catalog fixtures do not turn the Calendar lab on",
-  "goal-activity": "the catalog fixtures set no goal",
+  "calendar/index": "behind the calendar Labs toggle; the catalog fixtures do not enable it",
+  "collections/index": "behind the collections Labs toggle; the catalog fixtures do not enable it",
+  "feedback/index": "opens only on billing deployments; the catalog fixtures run without billing",
+  "goal-activity/index": "the catalog fixtures set no goal",
   "integration-setup": "redirects to Integrations",
+  "mail/index": "behind the mail Labs toggle; the catalog fixtures do not enable it",
   "meeting-calendar": "the catalog fixtures do not enable a meeting calendar",
   "meeting-transcript": "the catalog fixtures produce no meeting transcripts",
+  "my-calendar/index": "behind the calendar Labs toggle; the catalog fixtures do not enable it",
   meetings: "the catalog fixtures do not enable a meeting provider",
   "model-settings": "opens only for a model the catalog cannot describe; the fixtures connect none",
+  "new-section":
+    "opens on Android or when the account has multiple spaces; single-space iOS uses the native prompt",
+  pair: "requires a desktop This computer pairing code; the catalog fixtures run without a desktop host",
   share: "Android only: iOS has no share extension yet",
+  "bot-templates/share":
+    "opens from a bot's own menu with its id; the catalog flow does not open one yet",
   "this-phone": "Android only: iOS has no app usage action yet",
 };
 

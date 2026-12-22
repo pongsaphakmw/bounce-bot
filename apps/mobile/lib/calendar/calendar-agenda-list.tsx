@@ -17,7 +17,7 @@ import { native, useThemedStyles } from "../native/native";
 import type { SourceNotice } from "./calendar";
 import { agendaDayLabel, agendaRowText, calendarLoadFailure, sourceNoticeLabel } from "./calendar";
 
-export type CalendarAgendaListProps = {
+type CalendarAgendaListProps = {
   groups: AgendaGroup<AppCalendarEvent>[];
   today: DayKey;
   zone: string;

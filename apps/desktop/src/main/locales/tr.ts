@@ -10,7 +10,9 @@ export const TR_MESSAGES: Record<string, string> = {
   "Hide Others": "Diğerlerini Gizle",
   "Show All": "Tümünü Göster",
   "Quick Ask": "Hızlı soru",
-  "Open Bounce Bot": "Bounce Bot’yu aç",
+  "Open Bounce Bot": "Bounce Bot’u aç",
+  "Recent Bots": "Son Botlar",
+  "{name}, unread": "{name}, okunmadı",
   "1 unread chat": "Okunmamış 1 sohbet",
   "{count} unread chats": "Okunmamış {count} sohbet",
   "Quit {name}": "{name} Uygulamasından Çık",
@@ -60,21 +62,24 @@ export const TR_MESSAGES: Record<string, string> = {
   "No desktop releases are published for this build yet.":
     "Bu derleme için henüz yayımlanmış masaüstü sürümü yok.",
   "Move Bounce Bot to Applications to install updates.":
-    "Güncellemeleri yüklemek için Bounce Bot’yu Uygulamalar klasörüne taşıyın.",
+    "Güncellemeleri yüklemek için Bounce Bot’u Uygulamalar klasörüne taşıyın.",
   "Free up disk space to install updates.": "Güncellemeleri yüklemek için diskte yer açın.",
   "This update could not be verified. Reinstall Bounce Bot from a trusted download.":
-    "Bu güncelleme doğrulanamadı. Bounce Bot’yu güvenilir bir indirmeden yeniden yükleyin.",
+    "Bu güncelleme doğrulanamadı. Bounce Bot’u güvenilir bir indirmeden yeniden yükleyin.",
   "The update could not be completed. Try again later.":
     "Güncelleme tamamlanamadı. Daha sonra yeniden deneyin.",
   "Could not reach the update server.": "Güncelleme sunucusuna ulaşılamadı.",
   "Allow local computer access?": "Yerel bilgisayara erişime izin verilsin mi?",
   "Allow bots to use this computer?": "Botların bu bilgisayarı kullanmasına izin verilsin mi?",
+  "Let a bot browse through this computer?":
+    "Bir botun bu bilgisayar üzerinden internette gezinmesine izin verilsin mi?",
+  "Approved sites": "Onaylanan siteler",
   Cancel: "Vazgeç",
   Allow: "İzin Ver",
   "Bots on {host} can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access in Settings.":
     "{host} üzerindeki botlar hesabınızın izinleriyle komut çalıştırabilir, dosyaları okuyup değiştirebilir ve uygulama açabilir. Erişimi Ayarlar’dan iptal edebilirsiniz.",
-  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can revoke access from the app menu.":
-    "Bu yerel örnekteki botlar hesabınızın izinleriyle komut çalıştırabilir, dosyaları okuyup değiştirebilir ve uygulama açabilir. Erişimi uygulama menüsünden iptal edebilirsiniz.",
+  "Bots on this local instance can run commands, read and change files, and launch apps with your account’s permissions. You can turn it off in Settings.":
+    "Bu yerel örnekteki botlar hesabınızın izinleriyle komut çalıştırabilir, dosyaları okuyup değiştirebilir ve uygulama açabilir. Bunu Ayarlar'dan kapatabilirsiniz.",
   "Local computer access requires an app-managed local instance.":
     "Yerel bilgisayar erişimi, uygulamanın yönettiği bir yerel örnek gerektirir.",
   "Local server is unavailable": "Yerel sunucu kullanılamıyor",
@@ -83,13 +88,13 @@ export const TR_MESSAGES: Record<string, string> = {
   "Could not open browser sign-in. Close other sign-in attempts and retry.":
     "Tarayıcıda oturum açma başlatılamadı. Diğer oturum açma denemelerini kapatıp yeniden deneyin.",
   "Sign-in callback rejected. Return to Bounce Bot to retry.":
-    "Oturum açma yanıtı reddedildi. Yeniden denemek için Bounce Bot’ya dönün.",
+    "Oturum açma yanıtı reddedildi. Yeniden denemek için Bounce Bot’a dönün.",
   "You can close this tab and return to Bounce Bot.":
-    "Bu sekmeyi kapatıp Bounce Bot’ya dönebilirsiniz.",
-  "Set up Bounce Bot": "Bounce Bot’yu Kur",
-  "Quit Bounce Bot": "Bounce Bot’dan Çık",
-  "Welcome to Bounce Bot": "Bounce Bot’ya hoş geldiniz",
-  "Choose where Bounce Bot runs.": "Bounce Bot'nun nerede çalışacağını seçin.",
+    "Bu sekmeyi kapatıp Bounce Bot’a dönebilirsiniz.",
+  "Set up Bounce Bot": "Bounce Bot’u Kur",
+  "Quit Bounce Bot": "Bounce Bot’tan Çık",
+  "Welcome to Bounce Bot": "Bounce Bot’a hoş geldiniz",
+  "Choose where Bounce Bot runs.": "Bounce Bot'un nerede çalışacağını seçin.",
   Instance: "Örnek",
   "This computer": "Bu bilgisayar",
   "Existing instance": "Mevcut örnek",
@@ -120,7 +125,7 @@ export const TR_MESSAGES: Record<string, string> = {
     "Bağlantı denetimi çalıştırılamadı. Yeniden deneyin.",
   "Setup bridge unavailable.": "Kurulum köprüsü kullanılamıyor.",
   "Setup could not start. Quit Bounce Bot and try again.":
-    "Kurulum başlatılamadı. Bounce Bot’dan çıkıp yeniden deneyin.",
+    "Kurulum başlatılamadı. Bounce Bot’tan çıkıp yeniden deneyin.",
   "Enter a server address.": "Bir sunucu adresi girin.",
   "Enter a valid http:// or https:// address.": "Geçerli bir http:// veya https:// adresi girin.",
   "Enter a valid server address. Public servers require HTTPS; a new local instance must use localhost.":
@@ -181,6 +186,8 @@ export const TR_MESSAGES: Record<string, string> = {
     "Bounce Bot hizmetleri başlamadı. Aşağıdaki çıktıyı inceleyip yeniden deneyin.",
   "The stack started but the web app did not answer. Retry, and check the output below.":
     "Yığın başladı ancak web uygulaması yanıt vermedi. Yeniden deneyin ve aşağıdaki çıktıyı inceleyin.",
+  "Check that the desktop stack’s .env file is readable and no larger than 4 MiB, then retry.":
+    "Masaüstü uygulamasının yerel yığınındaki .env dosyasının okunabilir olduğunu ve boyutunun 4 MiB’ı aşmadığını kontrol edip yeniden deneyin.",
   "Could not prepare the local stack. Retry.": "Yerel yığın hazırlanamadı. Yeniden deneyin.",
   "Could not stop the local stack. Check that Docker is running, then try again.":
     "Yerel yığın durdurulamadı. Docker’ın çalıştığını denetleyip yeniden deneyin.",
@@ -219,11 +226,11 @@ export const TR_MESSAGES: Record<string, string> = {
   "Connect to a server you or your team already run.":
     "Sizin veya ekibinizin zaten çalıştırdığı bir sunucuya bağlanın.",
   "Bounce Bot needs Docker Desktop to run on this computer.":
-    "Bounce Bot'nun bu bilgisayarda çalışması için Docker Desktop gerekir.",
+    "Bounce Bot'un bu bilgisayarda çalışması için Docker Desktop gerekir.",
   "Bounce Bot needs Docker to run on this computer.":
-    "Bounce Bot'nun bu bilgisayarda çalışması için Docker gerekir.",
+    "Bounce Bot'un bu bilgisayarda çalışması için Docker gerekir.",
   "Docker Desktop is a free app that runs Bounce Bot in the background. Install it and open it once.":
-    "Docker Desktop, Bounce Bot'yu arka planda çalıştıran ücretsiz bir uygulamadır. Yükleyip bir kez açın.",
+    "Docker Desktop, Bounce Bot'u arka planda çalıştıran ücretsiz bir uygulamadır. Yükleyip bir kez açın.",
   "Install Docker Engine and start it.": "Docker Engine'i yükleyip başlatın.",
   "Download Docker Desktop": "Docker Desktop'ı indir",
   "Install Docker": "Docker'ı yükle",
@@ -237,14 +244,14 @@ export const TR_MESSAGES: Record<string, string> = {
   "Mac app control": "Mac uygulama kontrolü",
   "Set up Mac app control": "Mac uygulama kontrolünü ayarla",
   "Commands already work. To use apps, allow Accessibility and Screen Recording for Bounce Bot in System Settings, then restart Bounce Bot.":
-    "Komutlar zaten çalışıyor. Uygulamaları kullanmak için Sistem Ayarları’nda Bounce Bot için Erişilebilirlik ve Ekran Kaydı izinlerini verin, ardından Bounce Bot’yu yeniden başlatın.",
+    "Komutlar zaten çalışıyor. Uygulamaları kullanmak için Sistem Ayarları’nda Bounce Bot için Erişilebilirlik ve Ekran Kaydı izinlerini verin, ardından Bounce Bot’u yeniden başlatın.",
   "Open System Settings": "Sistem Ayarları’nı aç",
-  "Restart Bounce Bot": "Bounce Bot’yu yeniden başlat",
+  "Restart Bounce Bot": "Bounce Bot’u yeniden başlat",
   "Not Now": "Şimdi değil",
-  "Restart Bounce Bot to finish setup": "Kurulumu tamamlamak için Bounce Bot’yu yeniden başlatın",
+  "Restart Bounce Bot to finish setup": "Kurulumu tamamlamak için Bounce Bot’u yeniden başlatın",
   // Page apps
   "Keep on Top": "Hep Üstte",
-  "Open in Bounce Bot": "Bounce Bot'da Aç",
+  "Open in Bounce Bot": "Bounce Bot'ta Aç",
   "Uninstall…": "Kaldır…",
   "Uninstall {name}?": "{name} kaldırılsın mı?",
   Uninstall: "Kaldır",

@@ -7,18 +7,21 @@ import type { SpaceChangeKind } from "@rakazo/contracts";
  */
 const SPACE_CHANGE_PROCEDURES: Record<string, readonly SpaceChangeKind[]> = {
   "artifacts.create": ["artifacts"],
+  "artifacts.markUp": ["artifacts"],
   "artifacts.remove": ["artifacts"],
   "routines.create": ["routines"],
   "routines.update": ["routines"],
   "routines.remove": ["routines"],
   "routines.testRun": ["runs"],
+  "routines.runFromPage": ["runs"],
   "goals.resume": ["goals"],
   "goals.clear": ["goals"],
-  // A cleared chat loses its goal.
-  "threads.clear": ["goals"],
   // These can queue a run.
   "threads.sendWithRoutines": ["runs"],
   "threads.react": ["runs"],
+  "threads.setPin": ["messagePins"],
+  // A cleared chat loses its goal and its pins.
+  "threads.clear": ["goals", "messagePins"],
   "threads.endCall": ["runs"],
   "threads.followUp": ["runs"],
   "skills.testRun": ["runs"],

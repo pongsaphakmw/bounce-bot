@@ -38,6 +38,7 @@ import {
   toolResultFingerprint,
 } from "./tool-loop.js";
 import type { ToolRefusal } from "./tool-refusal.js";
+import { refusalCode } from "./tool-refusal.js";
 import {
   keepToolStepResult,
   keptToolArguments,
@@ -87,6 +88,7 @@ export async function onToolCalled(ctx: RunContext, event: RuntimeEvent<"tool">)
   // A step without a note of its own replaces the earlier one in the live view, so its status
   // lines show again.
   if (!heldNote) reply.narrationStatusShowing = false;
+  reply.assistantTurnText = "";
   reply.textSinceLastStep = "";
   reply.assistantTurnBreakPending = true;
   await deps.events.append({
@@ -147,7 +149,9 @@ export async function onToolCalled(ctx: RunContext, event: RuntimeEvent<"tool">)
     const outcome = toolCompletionOutcome(completion);
     if (outcome) reply.toolOutcomes.set(event.executionId, outcome);
     keepToolStepResult(reply, completion, ctx.secrets);
-    await appendToolCompletionAudit(deps, audit, completion, ctx.secrets);
+    await appendToolCompletionAudit(deps, audit, completion, ctx.secrets, {
+      refused: refusalCode(result) !== undefined,
+    });
     return isToolPauseResult(result);
   } catch (error) {
     reply.toolOutcomes.set(event.executionId, "failed");

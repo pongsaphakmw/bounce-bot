@@ -10,7 +10,7 @@ export function analyticsScreen(pathname: string): AnalyticsScreen | undefined {
   )
     return "artifacts";
   if (pathname === "/app/board") return "board";
-  if (pathname === "/app/calendar") return "calendar";
+  if (pathname === "/app/calendar" || pathname === "/app/my-calendar") return "calendar";
   if (/^\/app\/(?:g\/)?[^/]+$/.test(pathname) || ["/thread", "/group-thread"].includes(pathname))
     return "chat";
   if (pathname === "/computer") return "computer";

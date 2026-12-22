@@ -1,8 +1,5 @@
 import { automated } from "../messaging/automated-messages.prompt.js";
 
-/** Counts toward the goal's check version; bump it when the judge's rubric changes. */
-export const GOAL_JUDGE_PROMPT_VERSION = 1;
-
 /** The check's note reaches the bot as a hint, so it is kept short. */
 export const GOAL_NOTE_MAX_LENGTH = 300;
 const CHECK_OUTPUT_MAX_LENGTH = 1_500;

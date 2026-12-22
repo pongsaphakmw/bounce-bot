@@ -27,6 +27,19 @@ export const goalSelect = {
 } as const;
 export type GoalRow = Prisma.GoalGetPayload<{ select: typeof goalSelect }>;
 
+/**
+ * Goals in a chat the reader can open now: a shared bot's own chat, or their own chat with a
+ * private one. A goal left in a chat its bot's mode hides is nobody's to read until it is shown.
+ */
+export function readableGoalWhere(readerUserId: string): Prisma.GoalWhereInput {
+  return {
+    OR: [
+      { thread: { memberUserId: null }, bot: { conversationMode: { not: "private" } } },
+      { thread: { memberUserId: readerUserId }, bot: { conversationMode: "private" } },
+    ],
+  };
+}
+
 type GoalChat = Pick<GoalRow, "spaceId" | "botId" | "threadId">;
 
 /** The goal as a client reads it; `mine` says whether the reader may resume, replace or clear it. */
@@ -47,7 +60,7 @@ export function threadGoal(goal: GoalRow, readerUserId: string): ThreadGoal {
  * The small row a goal change leaves in its chat: a system message with one `goal_event` block.
  * It has no text, so the model never reads it. Returns the event seq to notify clients with.
  */
-export async function postGoalEvent(
+async function postGoalEvent(
   tx: Prisma.TransactionClient,
   chat: GoalChat,
   event: { change: GoalEventChange; turns?: number; pauseReason?: GoalPauseReason },

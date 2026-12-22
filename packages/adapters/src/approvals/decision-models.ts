@@ -1,11 +1,8 @@
 import type { DecisionProvider, DecisionProviderOptions } from "@rakazo/adapter-kit";
 import type { ModelCatalogEntry } from "@rakazo/contracts";
-import {
-  openRouterDecisionHost,
-  openRouterDecisionModel,
-  openRouterMicrosoftDecisionModel,
-} from "../providers/decision/openrouter/decision-model.js";
-import { typesafeDecisionModel } from "../providers/decision/typesafe/decision-model.js";
+import { openRouterDecisionHost } from "../providers/decision/openrouter/decision-host.js";
+import { DECISION_MODEL_SPECS, decisionInputCost } from "./decision-specs.js";
+import { HttpDecisionProvider } from "./http-decisions.js";
 import type {
   DecisionCalibration,
   DecisionHostDescriptor,
@@ -13,11 +10,12 @@ import type {
   DecisionPricing,
 } from "./model-descriptor.js";
 
-const models: readonly DecisionModelDescriptor[] = [
-  openRouterDecisionModel,
-  openRouterMicrosoftDecisionModel,
-  typesafeDecisionModel,
-];
+export { decisionInputCost };
+
+const models: readonly DecisionModelDescriptor[] = DECISION_MODEL_SPECS.map((spec) => ({
+  ...spec,
+  create: (options) => new HttpDecisionProvider(spec.provider, options),
+}));
 
 const hosts: readonly DecisionHostDescriptor[] = [openRouterDecisionHost];
 
@@ -37,13 +35,13 @@ export function decisionHost(provider: string) {
  * The floor for a listed model nobody calibrated: it passes only when very sure. Guidance on
  * letting a classifier approve permission prompts by itself puts that at 0.9 or above.
  */
-export const UNCALIBRATED_DECISION_CALIBRATION: DecisionCalibration = {
+const UNCALIBRATED_DECISION_CALIBRATION: DecisionCalibration = {
   confidenceScale: "linear",
   minPassProbability: 0.9,
 };
 
 /** How a saved checker runs as a decision model. */
-export type CheckerDecisionModel = Pick<
+type CheckerDecisionModel = Pick<
   DecisionModelDescriptor,
   "provider" | "id" | "calibration" | "dataRetentionControl" | "deploymentApiKey"
 > & {
@@ -94,13 +92,6 @@ export function decisionModelCatalog(): ModelCatalogEntry[] {
 export function includedDecisionModel(env: NodeJS.ProcessEnv = process.env) {
   const defaults = models.filter((model) => model.includedByDefault && model.deploymentApiKey(env));
   return defaults.length === 1 ? defaults[0] : undefined;
-}
-
-export function decisionInputCost(
-  pricing: Pick<DecisionPricing, "inputUsdPerMillion">,
-  tokens: number,
-) {
-  return (tokens * pricing.inputUsdPerMillion) / 1_000_000;
 }
 
 /** Each scale's confidence for a chosen answer of probability p among n options; a new scale must add its own. */
