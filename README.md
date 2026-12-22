@@ -52,7 +52,7 @@ Run it on your own machine or server, with your own model.
   `/terms`.
 - **Calendar (Labs).** Turn on Calendar under **Settings → Labs** for a page with dated records,
   routines, and meetings. This fork also has a calendar for your own events and the calendars your
-  MCP servers offer, at `/app/my-calendar`; no menu links to it yet.
+  MCP servers offer, under **My calendar**.
 
 ## Features from Rakazo
 

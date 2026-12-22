@@ -142,7 +142,7 @@ export function CalendarPage() {
         <div className="flex min-w-fit flex-1 items-center gap-1">
           <IconTooltip label={t`Back`}>
             <Link
-              to="/app"
+              to="/app/calendar"
               aria-label={t`Back`}
               className={buttonVariants({
                 variant: "ghost",

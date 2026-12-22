@@ -5,7 +5,7 @@ import { Button, buttonVariants, cn, TooltipProvider } from "@rakazo/ui-web";
 import { Calendar, Mail, MessagesSquare, SquareKanban, Table2 } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, Suspense, use, useLayoutEffect, useMemo, useRef } from "react";
-import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { IconTooltip } from "../../components/IconTooltip";
 import { PageLoading } from "../../components/PageLoading";
 import { WindowChrome } from "../../components/WindowChrome";
@@ -13,6 +13,7 @@ import { desktopBridge, windowChromeKind } from "../../lib/platform/desktop";
 import { useQueryUserId } from "../../lib/query/query";
 import type { Organization } from "../../lib/spaces/organizations";
 import { switchOrganization, useOrganizations } from "../../lib/spaces/organizations";
+import { workspaceAppAt } from "../../lib/workspace-app-at";
 
 type OpenSpaceChat = (spaceId: string, path: string) => void;
 
@@ -107,8 +108,7 @@ function AppRail({
     board: { label: workspaceAppLabel("board"), icon: <SquareKanban strokeWidth={1.75} /> },
     collections: { label: workspaceAppLabel("collections"), icon: <Table2 strokeWidth={1.75} /> },
   };
-  const activeAppId =
-    apps.find((app) => matchPath({ path: app.webPath, end: false }, pathname) !== null)?.id ?? null;
+  const activeAppId = workspaceAppAt(apps, pathname)?.id ?? null;
   const railSizing = isWideAppRail(desktop)
     ? "w-18 pt-5"
     : hasWindowChrome

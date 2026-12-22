@@ -579,17 +579,17 @@ describe("another page under /app whose code is still loading", () => {
 });
 
 describe("an enabled workspace app whose page is opening", () => {
-  async function openCalendarHoldingFirstLoad() {
+  async function openCalendarHoldingFirstLoad(page = "calendar") {
     const firstLoad = deferred<AppBootstrap>();
     state.take.mockReturnValueOnce(firstLoad.promise);
     // While Labs loads, /app/calendar matches /app/:botId and opens the shell on a bot named calendar.
-    await open("/app/calendar");
-    expect(state.take).toHaveBeenCalledWith("calendar", undefined);
+    await open(`/app/${page}`);
+    expect(state.take).toHaveBeenCalledWith(page, undefined);
     // Bootstrap applies the account's Labs before its promise resolves.
     state.labs = ["calendar"];
     return () =>
       act(async () => {
-        firstLoad.resolve(bootstrapOf("personal", "calendar"));
+        firstLoad.resolve(bootstrapOf("personal", page));
         await vi.advanceTimersByTimeAsync(50);
       });
   }
@@ -598,6 +598,12 @@ describe("an enabled workspace app whose page is opening", () => {
     const answerFirstLoad = await openCalendarHoldingFirstLoad();
     await answerFirstLoad();
     expect(window.location.pathname).toBe("/app/calendar");
+  });
+
+  it("stays on the member's own calendar, whose address is not under Calendar's", async () => {
+    const answerFirstLoad = await openCalendarHoldingFirstLoad("my-calendar");
+    await answerFirstLoad();
+    expect(window.location.pathname).toBe("/app/my-calendar");
   });
 
   it("stays on Calendar when a roster re-read answers before the first load", async () => {

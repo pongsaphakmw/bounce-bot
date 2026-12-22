@@ -71,8 +71,21 @@ test("calendar shows own and connected events and creates one", async ({ page },
   await settings.getByRole("button", { name: "Close user settings" }).click();
   await expect(settings).toBeHidden();
 
-  // The rail opens the Space calendar; a member's own calendar page has no link yet.
-  await page.goto("/app/my-calendar");
+  // The rail opens the Space calendar, which links to the member's own.
+  await page.getByTestId("app-rail").getByRole("link", { name: "Calendar" }).click();
+  const myCalendar = page.getByRole("link", { name: "My calendar" });
+  await expect(myCalendar).toBeVisible();
+  await captureScreenshot(page, testInfo, "calendar-space");
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(myCalendar).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "New", exact: true })).toBeInViewport({ ratio: 1 });
+  await captureScreenshot(page, testInfo, "calendar-space-phone");
+  if (wide) await page.setViewportSize(wide);
+  await myCalendar.click();
+  await expect(page).toHaveURL(/\/app\/my-calendar$/);
+  // Opening its address directly stays there too.
+  await page.reload();
   const month = page.getByTestId("calendar-month");
   await expect(month).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect a calendar" })).toBeVisible();
@@ -180,4 +193,6 @@ test("calendar shows own and connected events and creates one", async ({ page },
   );
   await expect(page.getByRole("button", { name: "New event", exact: true })).toBeInViewport();
   await captureScreenshot(page, testInfo, "calendar-week-phone");
+  // A calendar read may still be on its way through a route above.
+  await page.unrouteAll({ behavior: "wait" });
 });

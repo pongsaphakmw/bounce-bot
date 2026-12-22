@@ -19,7 +19,7 @@ import { bestEffort } from "@rakazo/logging/best-effort";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { matchPath, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { linkedPlanSearch } from "../../../lib/billing/plan-selection";
 import {
   applyAccountCapabilities,
@@ -45,6 +45,7 @@ import { rpcForSpace } from "../../../lib/query/rpc";
 import { errorText } from "../../../lib/query/user-error";
 import { useEventListener } from "../../../lib/use-event-listener";
 import { readLabSnapshot } from "../../../lib/use-lab";
+import { workspaceAppAt } from "../../../lib/workspace-app-at";
 import type { ThreadState } from "../chat/use-thread-state";
 import type { useShellNavigation } from "../use-shell-navigation";
 import { firstThreadRoute } from "../use-shell-navigation";
@@ -57,10 +58,6 @@ function routeChatListed(route: ChatRoute, bots: readonly Bot[], groups: readonl
   return route.groupId
     ? groups.some((group) => group.id === route.groupId)
     : bots.some((bot) => bot.id === route.botId);
-}
-
-function workspaceAppAt(pathname: string) {
-  return WORKSPACE_APPS.find((app) => matchPath({ path: app.webPath, end: false }, pathname));
 }
 
 /** Start a revisited Space with its last roster while fresh bootstrap data loads. */
@@ -193,7 +190,7 @@ export function useSpaceRoster({
   const liveRoute = useCallback((): ChatRoute | null => {
     const { pathname } = window.location;
     // Bootstrap can enable a workspace route before the router replaces the chat shell.
-    const app = workspaceAppAt(pathname);
+    const app = workspaceAppAt(WORKSPACE_APPS, pathname);
     if (app && readLabSnapshot(app.id)) return null;
     const route = initialBootstrapTarget(pathname, false);
     if (!route || route.botId || route.groupId) return route;
@@ -286,7 +283,7 @@ export function useSpaceRoster({
         }
       };
       const pathname = window.location.pathname;
-      if (meMissingRef.current && workspaceAppAt(pathname)) {
+      if (meMissingRef.current && workspaceAppAt(WORKSPACE_APPS, pathname)) {
         // The account read may enable this workspace app, so wait for it before moving off.
         pendingRouteDecisionRef.current = () => {
           if (window.location.pathname !== pathname) return;

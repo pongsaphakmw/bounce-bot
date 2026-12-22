@@ -59,13 +59,20 @@ export default function CalendarScreen() {
   const focused = useIsFocused();
 
   useScreenHeader({
-    action: {
-      kind: "icon",
-      label: t`New event`,
-      symbol: "plus",
-      onPress: () => setCreating(true),
-      Fallback: HeaderAddButtonFallback,
-    },
+    actions: [
+      {
+        label: t`My calendar`,
+        prominence: "secondary",
+        onPress: () => router.push("/my-calendar"),
+      },
+      {
+        kind: "icon",
+        label: t`New event`,
+        symbol: "plus",
+        onPress: () => setCreating(true),
+        Fallback: HeaderAddButtonFallback,
+      },
+    ],
   });
 
   useEffect(() => {

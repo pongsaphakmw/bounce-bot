@@ -229,6 +229,13 @@ export function CalendarPage() {
           <span className="ms-2 text-body-sm text-muted-foreground">{headerRangeLabel}</span>
         </div>
 
+        <Link
+          to="/app/my-calendar"
+          className={buttonVariants({ variant: "ghost", size: "sm", className: "app-no-drag" })}
+        >
+          <Trans>My calendar</Trans>
+        </Link>
+
         <div className="app-no-drag flex items-center gap-2">
           <div className="flex items-center gap-1">
             <Button

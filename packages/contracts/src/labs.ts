@@ -43,13 +43,20 @@ export function toggleStoredLab(
 export type WorkspaceAppDescriptor = {
   readonly id: LabFeature;
   readonly webPath: `/app/${string}`;
+  /** The app's other pages that are not under `webPath`. */
+  readonly otherWebPaths?: readonly `/app/${string}`[];
   readonly mobilePath: `/${string}`;
 };
 
 /** Workspace apps in their fixed rail and menu order. */
 export const WORKSPACE_APPS = [
   { id: "mail", webPath: "/app/mail", mobilePath: "/mail" },
-  { id: "calendar", webPath: "/app/calendar", mobilePath: "/calendar" },
+  {
+    id: "calendar",
+    webPath: "/app/calendar",
+    otherWebPaths: ["/app/my-calendar"],
+    mobilePath: "/calendar",
+  },
   { id: "board", webPath: "/app/board", mobilePath: "/board" },
   { id: "collections", webPath: "/app/collections", mobilePath: "/collections" },
 ] as const satisfies readonly WorkspaceAppDescriptor[];
