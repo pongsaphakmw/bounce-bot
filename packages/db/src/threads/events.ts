@@ -362,8 +362,8 @@ export async function clearThread(
             ? { memberBotId: input.botId, memberUserId: input.memberUserId }
             : { botId: input.botId }),
       },
-      // Takes the thread's row lock, as every message writer does; nothing in it changes.
-      data: { nextMessageSeq: { increment: 0 } },
+      // Takes the thread's row lock, as every message writer does; its goal is cleared below.
+      data: { nextMessageSeq: { increment: 0 }, limitedGoalId: null },
       select: { nextMessageSeq: true, historyCompactionGeneration: true, userId: true },
     });
     await clearThreadReads(tx, input.threadId);

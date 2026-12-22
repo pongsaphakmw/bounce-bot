@@ -240,6 +240,7 @@ function modelTurnRequest(
       ? { compactSession: true }
       : {}),
     usageOperationKind: run.trigger === BACKGROUND_HELPER_TRIGGER ? "subagent" : "answer",
+    spendLimit: ctx.spendLimit,
     routineId: run.routineId,
     // Runtimes replay the original request because the new prompt only announces the connection.
     sourceMessageId: isAppConnectionFollowUp(run) ? null : run.sourceMessageId,

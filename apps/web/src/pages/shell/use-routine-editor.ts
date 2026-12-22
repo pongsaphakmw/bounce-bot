@@ -207,7 +207,7 @@ export function useRoutineEditor({
   }
   const editorProps = active
     ? ({
-        bot: { id: active.id, name: active.name },
+        bot: { id: active.id, name: active.name, canEdit: active.canEdit },
         draft: routineDraft,
         onChange: setRoutineDraft,
         editing: editingRoutine,
@@ -383,6 +383,7 @@ export function useRoutineEditor({
                 inChat: routineDraft.inChat,
                 sendToMessagingApp: routineDraft.sendToMessagingApp,
                 rememberItems: routineDraft.rememberItems,
+                runLimitCents: routineDraft.runLimitCents,
                 endsAt: routineDraftEndsAt(routineDraft.endsOn, repeats, createTimezone),
                 ...routineModel,
               });

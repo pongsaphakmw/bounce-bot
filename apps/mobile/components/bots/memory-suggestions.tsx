@@ -14,7 +14,9 @@ export function MemorySuggestions({ botId }: { botId: string }) {
   const { t } = useLingui();
   const tokens = useMobileTokens();
   const { canReview, suggestions, failure, pending, review } = useMemorySuggestions(botId);
-  const edit = useTextEditDialog(t`Edit suggestion`, MEMORY_SUGGESTION_MAX_LENGTH, t`Approve`);
+  const edit = useTextEditDialog(t`Edit suggestion`, MEMORY_SUGGESTION_MAX_LENGTH, {
+    saveLabel: t`Approve`,
+  });
 
   function act(suggestion: MemorySuggestion, action: string) {
     if (action === "edit") {

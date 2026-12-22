@@ -40,6 +40,33 @@ command needs a bot that has a [computer](./computer.md) and its shell turned on
 turned off the goal pauses instead of running the command. Only people who can edit the bot can set
 one ([who can use a bot](./spaces.md)).
 
+### A spending limit
+
+A last line starting with `limit:` sets the most the whole goal may spend, in US dollars. It can
+stand before or after a `verify:` line:
+
+```text
+/goal The checkout tests pass.
+verify: pnpm test checkout
+limit: 5
+```
+
+Every turn since the goal was set counts, with its helpers and the checks after it, and so do your
+own messages in the chat while the goal is active. Each turn also keeps the bot's
+[limit for one run](./bots-and-chats.md#spending-limit); reaching that one ends the turn, not the
+goal. The bot can change a goal's wording but not its limit.
+
+When the limit is reached, the turn ends with a short reply and the goal pauses. It resumes only
+with a higher limit. **Resume goal** asks for one, or type it. What is already spent still counts:
+
+```text
+/goal resume
+limit: 10
+```
+
+You can add a limit to any paused goal this way; it counts from then on. A turn already running when
+a limit is set counts toward it but is not stopped by it.
+
 ## See, stop, resume and clear it
 
 A bar above the message box shows the goal and the turn it is on.
@@ -67,6 +94,7 @@ chat showed them while it worked, but never what they returned. **Open chat** th
 A goal pauses, and the chat says why, when:
 
 - it reaches 50 turns. Resuming gives it 50 more.
+- it reaches its [spending limit](#a-spending-limit).
 - three turns in a row use no tools besides updating the bot's plan, or a turn stops because the
   bot was stuck.
 - the check command fails the same way three turns in a row.
@@ -88,6 +116,6 @@ A goal pauses, and the chat says why, when:
   or replace it, because its turns act with their connected accounts.
 - When a model reaches its usage limit and says when it resets, the goal's turn waits for the reset
   or for you to choose another model, instead of pausing the goal.
-- Each turn and each check is a model call billed like any other. The turn limit, the pause on no
-  progress and Stop are what bound a goal.
+- Each turn and each check is a model call billed like any other. The turn limit, a
+  [spending limit](#a-spending-limit), the pause on no progress and Stop are what bound a goal.
 - Turns follow your [approval](./approvals.md) mode: a turn that needs your approval waits for it.

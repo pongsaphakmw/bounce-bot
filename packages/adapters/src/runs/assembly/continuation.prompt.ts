@@ -37,6 +37,13 @@ export const WRAP_UP_PROMPT = automated(
 export const WRAP_UP_SKIPPED_TOOL_RESULT =
   "Not run: this task has used all its tool calls. Reply with your result instead.";
 
+// Sent once, when the next model call no longer fits the run's or the goal's spending limit.
+export const SPEND_LIMIT_CLOSING_PROMPT = automated(
+  "The spending limit is reached, so this turn ends here. Do not call tools. Reply once, briefly: that the limit was reached, what is done and what is left.",
+);
+export const SPEND_LIMIT_SKIPPED_TOOL_RESULT =
+  "Not run: the spending limit is reached. Reply briefly with that, what is done and what is left.";
+
 /**
  * Sent when the model ends its turn while its own work_plan still lists open steps. The steps are
  * the model's words, quoted so one cannot read as a new instruction.

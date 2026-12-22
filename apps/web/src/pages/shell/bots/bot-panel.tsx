@@ -46,6 +46,7 @@ import {
   DescriptionGroup,
   ModelRow,
   PanelSection,
+  RunLimitRow,
   SettingsCard,
   SwitchRow,
   ToolsGroup,
@@ -129,6 +130,7 @@ export function BotSettings({
     modelId?: string | null;
     thinkingLevel?: ThinkingLevel | null;
     disabledBuiltinTools?: string[];
+    runLimitCents?: number | null;
   }) => Promise<void>;
   onExport: () => Promise<void>;
   onClear: () => void;
@@ -346,30 +348,16 @@ export function BotSettings({
       conversationMode?: ConversationMode;
       disabledBuiltinTools?: string[];
       baseDisabledBuiltinTools?: string[];
+      runLimitCents?: number | null;
     },
     revisions?: { color: number; avatarSet: number; notifyOnFinish: number },
   ) {
     try {
       setSaving(true);
       setError(null);
-      if (patchOverrides?.crossSpaceCommunication !== undefined) {
-        await onSave({ crossSpaceCommunication: patchOverrides.crossSpaceCommunication });
-        return;
-      }
-      if (patchOverrides?.dailyCheckIns !== undefined) {
-        await onSave({ dailyCheckIns: patchOverrides.dailyCheckIns });
-        return;
-      }
-      if (patchOverrides?.fleetManagement !== undefined) {
-        await onSave({ fleetManagement: patchOverrides.fleetManagement });
-        return;
-      }
-      if (patchOverrides?.replyMode !== undefined) {
-        await onSave({ replyMode: patchOverrides.replyMode });
-        return;
-      }
-      if (patchOverrides?.conversationMode !== undefined) {
-        await onSave({ conversationMode: patchOverrides.conversationMode });
+      for (const key of SAVED_ALONE) {
+        if (patchOverrides?.[key] === undefined) continue;
+        await onSave({ [key]: patchOverrides[key] });
         return;
       }
       const selected = selectedModel;
@@ -529,6 +517,7 @@ export function BotSettings({
     replyMode?: ReplyMode;
     conversationMode?: ConversationMode;
     disabledBuiltinTools?: string[];
+    runLimitCents?: number | null;
   }) {
     // Serialize full-object auto-saves so an older in-flight request cannot
     // finish after a newer one and clobber fields. Always call through a ref so
@@ -764,6 +753,12 @@ export function BotSettings({
                 }
                 disabled={saving || !canEdit}
               />
+              <RunLimitRow
+                ids={ids}
+                cents={bot.runLimitCents}
+                disabled={saving || !canEdit}
+                onChange={(runLimitCents) => enqueueSave({ runLimitCents })}
+              />
               <SwitchRow
                 id={`${ids}-notify-finish`}
                 label={<Trans>Notifications</Trans>}
@@ -914,6 +909,15 @@ export function BotSettings({
   );
 }
 
+/** Settings that save the moment they change, without the rest of the form. */
+const SAVED_ALONE = [
+  "crossSpaceCommunication",
+  "dailyCheckIns",
+  "fleetManagement",
+  "replyMode",
+  "conversationMode",
+  "runLimitCents",
+] as const;
 const NO_CREDENTIALS: never[] = [];
 const NO_CATALOG: ModelCatalogEntry[] = [];
 

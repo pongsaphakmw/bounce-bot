@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { SpendLimitCentsSchema } from "../billing/spend-limit.js";
 import { ConversationModeSchema, Id, ReplyModeSchema, ThinkingLevelSchema } from "../ids.js";
 import { TEAM_CHAT_RULES_MAX_LENGTH } from "../threads/external-conversations.js";
 import { BotSettingsValuesSchema } from "../threads/message-blocks.js";
@@ -49,6 +50,8 @@ export const UpdateBotInput = z
     dailyCheckIns: z.boolean().optional(),
     fleetManagement: z.boolean().optional(),
     replyMode: ReplyModeSchema.optional(),
+    /** Null removes the limit. */
+    runLimitCents: SpendLimitCentsSchema.nullable().optional(),
     conversationMode: ConversationModeSchema.optional(),
     disabledBuiltinTools: DisabledBuiltinToolsSchema.optional(),
     /** Replace the disabled tools only while this set still holds. */

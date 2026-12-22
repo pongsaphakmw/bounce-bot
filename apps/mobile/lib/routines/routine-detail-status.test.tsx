@@ -98,6 +98,7 @@ vi.mock("../../components/ui/menu-picker", () => ({
 vi.mock("../../components/thread/routine-event-row", () => ({
   WebhookKeyButton: () => createElement("span", null, "Show webhook key"),
 }));
+vi.mock("../../components/settings/spend-limit-row", () => ({ SpendLimitRow: () => null }));
 vi.mock("../../components/ui/growing-text-input", () => ({ GrowingTextInput: () => null }));
 vi.mock("../../components/routines/routine-end-date", () => ({ RoutineEndDate: () => null }));
 vi.mock("../../components/routines/routine-email-trigger", () => ({

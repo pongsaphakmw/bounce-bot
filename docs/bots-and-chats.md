@@ -92,6 +92,7 @@ tap the bot's name to open its profile, then tap **Edit** to open **Chat setting
 Under **Advanced**:
 
 - **Model** and **Thinking**: override the [model](./models.md) for this bot.
+- **Spending limit per run**: the most one run may spend. See [Spending limit](#spending-limit).
 - **Computer**: **Team** or **Private**. See [The bot's computer](./computer.md).
 - **Voice**: **Read replies aloud** and the bot's voice.
 - **Permissions**: **Allow cross-space bot communication** (for bots linked to chat apps only) and
@@ -107,6 +108,28 @@ Under **Advanced**:
 - **Export** downloads the bot's setup as a file, which [Import an agent](./import-an-agent.md#from-rakazo)
   can read; a space's settings export several bots as one `.zip`. **Clear conversation** empties
   the chat.
+
+### Spending limit
+
+**Spending limit per run** is an amount in US dollars. Leave it blank for no limit. Only people who
+can edit the bot can change it, and the bot cannot. A bot it creates starts with the same limit. A
+[routine](./routines.md#create-or-edit-one-yourself) can have its own limit, and a
+[goal](./goals.md#a-spending-limit) can have one for all its turns together.
+
+Everything the run uses counts: the model, helpers, approval checks, retries and backup models.
+Images and video made with your own key count once they are done. The limit is checked before each
+model call, and a call that does not fit is not made, so model calls pass the limit by at most one.
+The run then starts no new work and ends with a short reply that says what is done and what is left.
+Your next message starts a new run with the full amount.
+
+Some models have no known price, and a subscription is not paid by the call. For these, 500,000
+tokens count as $1. The reply says so when a run stops there, because the real cost is not known.
+
+A bot that runs an agent CLI makes its model calls itself and reports what they used only when it
+ends its reply. Rakazo checks the limit before each message to the CLI and each time the CLI uses
+one of Rakazo's tools, so one long reply can pass the limit by more than one call.
+
+This limit is about model usage. [What a bot may buy](./approvals.md#spending-limit) has its own.
 
 ## Organize the sidebar
 

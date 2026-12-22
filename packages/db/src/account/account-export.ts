@@ -192,6 +192,7 @@ async function* spaceRecords(
       dailyCheckIns: bot.dailyCheckIns,
       fleetManagement: bot.fleetManagement,
       replyMode: bot.replyMode === "messages" ? "messages" : "chat",
+      runLimitCents: bot.runLimitCents,
       conversationMode: conversationModeOf(bot),
       createdAt: iso(bot.createdAt),
     };
@@ -503,6 +504,7 @@ async function* spaceRecords(
       active: routine.active,
       notify: routine.notify,
       sendToMessagingApp: routine.sendToMessagingApp,
+      runLimitCents: routine.runLimitCents,
       inChat: routine.inChat,
       messageProvider: routine.messageProvider,
       // An import brings routines in paused, so a condition that cannot be read is left for the

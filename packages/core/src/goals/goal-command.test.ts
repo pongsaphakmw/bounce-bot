@@ -19,6 +19,18 @@ describe("parseGoalCommand", () => {
     });
   });
 
+  it.each(["verify: pnpm test\nlimit: $2.50", "Limit: 2,50\nverify: pnpm test"])(
+    "takes a check command and a spending limit from the last lines: %j",
+    (lines) => {
+      expect(parseGoalCommand(`/goal all tests pass\n${lines}`)).toEqual({
+        kind: "set",
+        condition: "all tests pass",
+        verifyCommand: "pnpm test",
+        limitCents: 250,
+      });
+    },
+  );
+
   it.each([
     ["/goal", { kind: "status" }],
     ["  /GOAL  ", { kind: "status" }],
@@ -26,6 +38,7 @@ describe("parseGoalCommand", () => {
     ["/goal stop", { kind: "clear" }],
     ["/goal Off", { kind: "clear" }],
     ["/goal resume", { kind: "resume" }],
+    ["/goal resume\nlimit: 10", { kind: "resume", limitCents: 1000 }],
   ])("reads %j as a command about the goal already set", (text, command) => {
     expect(parseGoalCommand(text)).toEqual(command);
   });
@@ -33,6 +46,9 @@ describe("parseGoalCommand", () => {
   it.each([
     ["/goal verify: pnpm test", "no_condition"],
     [`/goal ${"x".repeat(GOAL_CONDITION_MAX_LENGTH + 1)}`, "condition_too_long"],
+    ["/goal all tests pass\nlimit: a little", "limit_invalid"],
+    ["/goal all tests pass\nlimit: 0", "limit_invalid"],
+    ["/goal resume\nlimit:", "limit_invalid"],
   ])("refuses a goal it cannot set", (text, reason) => {
     expect(parseGoalCommand(text)).toEqual({ kind: "invalid", reason });
   });

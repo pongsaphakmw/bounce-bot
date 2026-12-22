@@ -29,11 +29,13 @@ import type { ToolHost } from "../pi/tools/pi-runtime-tools.js";
 import {
   createQueue,
   releaseToolCallBudget,
+  TOOL_CALL_BUDGET_MAX_REFUSALS,
   toAgentTools,
   toolCallBudgetExceededMessage,
   toolCallBudgetFor,
 } from "../pi/tools/pi-runtime-tools.js";
 import { fallbackSystemPrompt } from "../runtime.prompt.js";
+import { spendLimitNote } from "../spend-limit-note.js";
 import type { AcpAgentDescriptor } from "./acp-agent.js";
 import type { AcpConnection } from "./acp-connection.js";
 import { AcpRequestError, startAcpAgent } from "./acp-connection.js";
@@ -57,6 +59,7 @@ import {
 } from "./acp-sessions.js";
 import { contentHash, prepareTurn } from "./acp-turn.js";
 import { unknownToolText } from "./acp-turn.prompt.js";
+import { acpUsage } from "./acp-usage.js";
 
 /** The MCP server name the CLI sees Rakazo's tools under. */
 export const ACP_TOOL_SERVER = "rakazo";
@@ -212,6 +215,8 @@ async function runAcpTurn(
   const files = await mkdtemp(join(tmpdir(), "rakazo-agent-cli-turn-"));
 
   const toolBudget = toolCallBudgetFor(request.runId, 0);
+  const limit = request.spendLimit;
+  const usage = acpUsage(request, descriptor, push);
   let connection: AcpConnection | undefined;
   let closeToolServer: (() => Promise<void>) | undefined;
   let sessionId: string | undefined;
@@ -260,6 +265,7 @@ async function runAcpTurn(
       agentTools.map((tool) => descriptor.toolCallName(ACP_TOOL_SERVER, tool.name)),
     );
     let toolsRunning = 0;
+    let refusedAtLimit = 0;
     let quietSince = Date.now();
     let afterTool = false;
     let thinking = false;
@@ -284,6 +290,10 @@ async function runAcpTurn(
       toolsRunning += 1;
       afterTool = true;
       try {
+        // Between its tool calls is the only place a CLI's turn can be stopped at a spending limit:
+        // the call is refused, and what the CLI says next closes the turn.
+        if ((await limit?.check()) && ++refusedAtLimit > TOOL_CALL_BUDGET_MAX_REFUSALS)
+          cancelTurn();
         const id = randomUUID();
         const prepared = tool.prepareArguments ? tool.prepareArguments(args) : args;
         const validated = validateToolArguments(tool as never, {
@@ -583,7 +593,14 @@ async function runAcpTurn(
       retention = "cached";
     }
 
+    /** Undefined when a spending limit leaves no room for the prompt, which is then not sent. */
     const send = async (prompt: Update[]) => {
+      try {
+        await usage.begin();
+      } catch (error) {
+        if (limit?.reached) return undefined;
+        throw error;
+      }
       const prompting = agent.request<Update>("session/prompt", {
         sessionId: activeSessionId,
         prompt,
@@ -601,8 +618,13 @@ async function runAcpTurn(
       }
     };
     let response = await send(turn.blocks);
+    if (!response) {
+      // The CLI never got the message, so its session no longer matches the chat.
+      if (claimed) forgetSession(key);
+      retention = "dropped";
+    }
     // Shell commands still running when the CLI ended its turn report back, as between steps.
-    while (!violation && !cancelled && host.pendingShells.length) {
+    while (response && !violation && !cancelled && host.pendingShells.length) {
       let finished: string | undefined;
       await deliverFinishedShells(
         (text) => {
@@ -613,14 +635,19 @@ async function runAcpTurn(
         signal,
       );
       if (!finished) break;
-      await reportUsage(request, descriptor, response.usage, push);
+      await usage.report(response.usage);
       afterTool = true;
-      response = await send([{ type: "text", text: finished }]);
+      const next = await send([{ type: "text", text: finished }]);
+      if (!next) {
+        response = { stopReason: response.stopReason };
+        break;
+      }
+      response = next;
     }
     if (violation) throw violation;
-    const stopReason = response.stopReason;
+    const stopReason = response ? response.stopReason : "end_turn";
     // The CLI did the model work whatever the stop, so its usage is recorded first.
-    await reportUsage(request, descriptor, response.usage, push);
+    await usage.report(response?.usage);
     if (stopReason === "refusal") throw new Error(`${descriptor.label} refused to answer.`);
     if (stopReason === "max_tokens") {
       throw new Error(`${descriptor.label} reached its output limit before it finished.`);
@@ -646,21 +673,25 @@ async function runAcpTurn(
         !host.pausePending &&
         !terminatedReply &&
         !replyText.trim());
-    const ending = budgetStopped
-      ? toolCallBudgetExceededMessage(toolBudget.limit)
-      : !host.pausePending && terminatedReply
-        ? terminatedReply
-        : emptyEnding
-          ? compact
-            ? "Compaction finished."
-            : request.emptyResponseText?.trim() || "No response. Try again."
-          : undefined;
+    const reachedLimit = !host.pausePending && !terminatedReply ? limit?.reached : undefined;
+    const ending = reachedLimit
+      ? spendLimitNote(limit!, afterTool ? "" : replyText)
+      : budgetStopped
+        ? toolCallBudgetExceededMessage(toolBudget.limit)
+        : !host.pausePending && terminatedReply
+          ? terminatedReply
+          : emptyEnding
+            ? compact
+              ? "Compaction finished."
+              : request.emptyResponseText?.trim() || "No response. Try again."
+            : undefined;
     const endReason: RuntimeEndReason | undefined =
-      budgetStopped || (toolBudget.refused ?? 0) > 0
+      reachedLimit ??
+      (budgetStopped || (toolBudget.refused ?? 0) > 0
         ? "tool_cap"
         : !terminatedReply && emptyEnding && !compact
           ? "empty_reply"
-          : undefined;
+          : undefined);
     if (ending) {
       const text = replyText.trim() ? `\n\n${ending}` : ending;
       push({ type: "text", text });
@@ -744,7 +775,7 @@ async function runAcpTurn(
         // The CLI did the model work even when the turn ended at a pause or a stop.
         await bestEffort(
           "Record the agent CLI's usage",
-          reportUsage(request, descriptor, (settled as Update | undefined)?.usage, push),
+          usage.report((settled as Update | undefined)?.usage),
         );
       }
       // A helper's or a parallel turn's session, or one never kept, is removed however the turn ended.
@@ -882,46 +913,6 @@ async function selectThinkingLevel(
       value: target,
     }),
   );
-}
-
-/** Usage is reported only when the CLI gives it; the plan pays, so its cost is unknown. */
-async function reportUsage(
-  request: AgentRunRequest,
-  descriptor: AcpAgentDescriptor,
-  raw: unknown,
-  push: (event: AgentRuntimeEvent) => void,
-): Promise<void> {
-  if (!raw || typeof raw !== "object") return;
-  const usage = raw as Record<string, unknown>;
-  const count = (name: string) =>
-    typeof usage[name] === "number" ? (usage[name] as number) : null;
-  const event: Extract<AgentRuntimeEvent, { type: "usage" }> = {
-    type: "usage",
-    provider: descriptor.id,
-    model: request.model.id,
-    callId: randomUUID(),
-    operationKind: request.usageOperationKind ?? "answer",
-    ...(request.model.billing ? { billing: request.model.billing } : {}),
-    inputTokens: count("inputTokens"),
-    outputTokens: count("outputTokens"),
-    cacheReadTokens: count("cachedReadTokens"),
-    cacheWriteTokens: count("cachedWriteTokens"),
-    reasoningTokens: count("thoughtTokens"),
-    totalTokens: count("totalTokens"),
-    costUsd: null,
-  };
-  if (!request.onUsage) {
-    push(event);
-    return;
-  }
-  try {
-    await request.onUsage(event);
-  } catch (error) {
-    // As in the runtime this one wraps: the consumer records it instead, and the turn did run.
-    push(event);
-    throw error;
-  }
-  push({ ...event, accounted: true });
 }
 
 function toolHost(

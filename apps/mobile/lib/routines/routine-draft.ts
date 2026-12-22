@@ -189,6 +189,7 @@ export function routineSaveRequest(
         active: draft.active,
         sendToMessagingApp: draft.sendToMessagingApp,
         rememberItems: draft.rememberItems,
+        runLimitCents: draft.runLimitCents,
         ...(endsAt ? { endsAt } : {}),
         notify: kept?.notify ?? true,
         ...(draft.emailSenders ? { emailSenders: draft.emailSenders } : {}),

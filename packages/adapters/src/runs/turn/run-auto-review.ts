@@ -1,4 +1,4 @@
-import type { AgentRuntimeEvent, AutoReviewProvider } from "@rakazo/adapter-kit";
+import type { AgentRuntimeEvent, AutoReviewProvider, RunSpendLimit } from "@rakazo/adapter-kit";
 import { recordUsage } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import type { AutoReviewChecker } from "../../approvals/auto-review.js";
@@ -43,6 +43,8 @@ export async function autoReviewCheckerProvider(
     threadId: string;
     /** Names the reviewed action on the review's usage records. */
     operationId: string;
+    /** The run's spending limit, which its reviews count toward. */
+    spendLimit?: RunSpendLimit;
   },
   options: {
     injectedReview?: AutoReviewProvider;
@@ -51,7 +53,7 @@ export async function autoReviewCheckerProvider(
   },
   checker: AutoReviewChecker,
 ): Promise<AutoReviewProvider> {
-  const { runId, spaceId, userId, botId, threadId, operationId } = scope;
+  const { runId, spaceId, userId, botId, threadId, operationId, spendLimit } = scope;
   const { injectedReview, memberChecker, registerSecrets } = options;
   if (injectedReview) return injectedReview;
   const deploymentChoice = !memberChecker && !checker.credentialId && !checker.creditOfferingId;
@@ -106,7 +108,7 @@ export async function autoReviewCheckerProvider(
     });
   if (kind === "jev" || kind === "scripted") {
     return createAutoReviewProvider(kind, {
-      callObserver: operatorObserver,
+      callObserver: spendLimit?.observer(operatorObserver) ?? operatorObserver,
       onUsage: operatorFunded ? undefined : onUsage,
     });
   }
@@ -141,7 +143,8 @@ export async function autoReviewCheckerProvider(
           operatorFunded,
         },
       );
-  const callObserver = operatorObserver ?? judgeKey?.callObserver;
+  const creditObserver = operatorObserver ?? judgeKey?.callObserver;
+  const callObserver = spendLimit?.observer(creditObserver) ?? creditObserver;
   if (decision && judgeKey?.zeroDataRetention && !decision.dataRetentionControl) {
     throw new DataRetentionRefusedError("Selected checker cannot restrict data retention");
   }

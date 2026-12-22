@@ -1,4 +1,4 @@
-import type { AgentRunRequest, AutoReviewRequest } from "@rakazo/adapter-kit";
+import type { AgentRunRequest, AutoReviewRequest, RunSpendLimit } from "@rakazo/adapter-kit";
 import { createLogger, createTestSink, installLogger } from "@rakazo/logging";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AutoReviewCandidate } from "../../approvals/auto-review-backups.js";
@@ -47,6 +47,7 @@ it("keeps project routing from the saved checker connection through the runtime 
     secretStore: {},
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run },
   } as unknown as ExecutorDeps;
+  const observer = { beforeCall: vi.fn(), afterCall: vi.fn() };
   const provider = await autoReviewCheckerProvider(
     deps,
     {
@@ -56,6 +57,7 @@ it("keeps project routing from the saved checker connection through the runtime 
       botId: "bot-fixture",
       threadId: "thread-fixture",
       operationId: "auto-review:run-fixture:effect-fixture",
+      spendLimit: { observer: () => observer } as unknown as RunSpendLimit,
     },
     { memberChecker: true, registerSecrets: vi.fn() },
     { provider: "google-vertex", model: "gemini-4-hydrogen" },
@@ -84,6 +86,8 @@ it("keeps project routing from the saved checker connection through the runtime 
     region: "global",
     apiKey: "fixture-model-key",
   });
+  // The review's own model call counts toward the run's spending limit.
+  expect(run.mock.calls[0]?.[0].model.callObserver).toBe(observer);
 });
 
 it.each([false, true])(
@@ -229,7 +233,7 @@ it("retains direct self-hosted checker usage in the customer usage view", async 
       }),
     ),
   );
-  const createMany = vi.fn();
+  const createMany = vi.fn(async () => ({ count: 1 }));
   const tx = { usageRecord: { createMany }, modelCreditEntry: { findUnique: async () => null } };
   const deps = {
     billingEnabled: false,
@@ -333,7 +337,7 @@ it.each([
     });
     vi.stubGlobal("fetch", fetchMock);
     const registerSecrets = vi.fn();
-    const createUsage = vi.fn();
+    const createUsage = vi.fn(async () => ({ count: 1 }));
     const deps = {
       billingEnabled: included,
       prisma: {
@@ -448,7 +452,7 @@ it("gives a member with no connection and no credits a decision from the include
     prisma: {
       $transaction: async (work: (tx: unknown) => unknown) =>
         work({
-          usageRecord: { createMany: vi.fn(), updateMany: vi.fn() },
+          usageRecord: { createMany: vi.fn(async () => ({ count: 1 })), updateMany: vi.fn() },
           modelCreditEntry: { findUnique: async () => null },
         }),
     },
@@ -606,7 +610,7 @@ const listedDecider = {
 };
 const ownConnection = { id: "fixture-credential", secretId: "fixture-secret" };
 
-function usageDeps(createUsage = vi.fn()) {
+function usageDeps(createUsage = vi.fn(async () => ({ count: 1 }))) {
   return {
     ...checkerDeps,
     prisma: {
@@ -640,7 +644,7 @@ it("runs a marked listed decision model on the member's key at the uncalibrated 
     }),
   );
   vi.stubGlobal("fetch", fetchMock);
-  const createUsage = vi.fn();
+  const createUsage = vi.fn(async () => ({ count: 1 }));
   try {
     const provider = await autoReviewCheckerProvider(
       usageDeps(createUsage),

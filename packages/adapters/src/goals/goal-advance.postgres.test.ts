@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentRuntimeEvent, BackgroundJob } from "@rakazo/adapter-kit";
+import type { AgentRunRequest, AgentRuntimeEvent, BackgroundJob } from "@rakazo/adapter-kit";
 import { goalAdvanceJob, goalAdvanceJobKey } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
 import { BACKGROUND_HELPER_TRIGGER, humanizeToolName } from "@rakazo/core";
@@ -14,6 +14,7 @@ import {
   goalSelect,
   pauseGoal,
   provisionMessagingIdentity,
+  recordUsage,
   runAsSystem,
   runAsTenant,
   setGoal,
@@ -28,6 +29,7 @@ import { EncryptedSecretStore } from "../secrets/secrets.js";
 import { WORK_PLAN_TOOL } from "../tasks/work-plan.js";
 import type { GoalDeps } from "./goal-advance.js";
 import { advanceGoal, goalRunNonce } from "./goal-advance.js";
+import { applyGoalMessage } from "./goal-command.js";
 import { goalAwareFinalize } from "./goal-finalize.js";
 import { findStalledGoals } from "./goal-sweep.js";
 
@@ -127,7 +129,11 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     return created;
   }
 
-  async function goal(data: { turns?: number; idleTurns?: number } = {}, verifyCommand?: string) {
+  async function goal(
+    data: { turns?: number; idleTurns?: number } = {},
+    verifyCommand?: string,
+    limitCents?: number,
+  ) {
     const source = await message("user", [{ kind: "text", text: "/goal every page loads" }]);
     const { goal: set } = await system.$transaction((tx) =>
       setGoal(tx, {
@@ -135,6 +141,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
         sourceMessageId: source.id,
         condition: "every page loads",
         ...(verifyCommand ? { verifyCommand } : {}),
+        limitCents,
         setBy: "user",
         maxTurns: 50,
       }),
@@ -309,6 +316,75 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
       trigger: "follow_up",
       clientNonce: goalRunNonce(set.id, 1),
     });
+  });
+
+  it("pauses the goal when its own limit ended the turn, and goes on after the bot's", async () => {
+    const set = await goal({}, undefined, 500);
+    await advanceGoal(deps, set.id, (await endedRun({ endReason: "spend_limit" })).id);
+    expect(await stored(set.id)).toMatchObject({ status: "active", turns: 1 });
+
+    await advanceGoal(deps, set.id, (await endedRun({ endReason: "goal_spend_limit" })).id);
+    expect(await stored(set.id)).toMatchObject({ status: "paused", pauseReason: "spend_limit" });
+    expect(judged).toBe(1);
+  });
+
+  it("pauses the goal when its limit has no room for the check, until its owner raises it", async () => {
+    const set = await goal({}, undefined, 100);
+    const run = await endedRun();
+    await recordUsage(
+      system,
+      {
+        type: "usage",
+        provider: "scripted",
+        model: "scripted",
+        callId: randomUUID(),
+        inputTokens: 1,
+        outputTokens: 1,
+        costUsd: 1.01,
+      },
+      { ...identity, runId: run.id },
+    );
+    let asked = 0;
+    deps.runtime = {
+      async *run(request: AgentRunRequest): AsyncIterable<AgentRuntimeEvent> {
+        const call = { provider: "scripted", modelId: "scripted", operationKind: "setup" as const };
+        await request.model.callObserver?.beforeCall({
+          ...call,
+          inputTokensEstimate: 10,
+          maxOutputTokens: 10,
+          maxCostUsd: 0.01,
+        });
+        asked += 1;
+        yield { type: "done", text: await verdict };
+      },
+    } as unknown as GoalDeps["runtime"];
+
+    await advanceGoal(deps, set.id, run.id);
+    expect(asked).toBe(0);
+    expect(await stored(set.id)).toMatchObject({ status: "paused", pauseReason: "spend_limit" });
+
+    const say = async (text: string) => {
+      const { id } = await message("user", [{ kind: "text", text }]);
+      return system.$transaction((tx) =>
+        applyGoalMessage(tx, {
+          ...identity,
+          messageId: id,
+          text,
+          stopWord: false,
+          activeRuns: 0,
+          sideChat: false,
+        }),
+      );
+    };
+    for (const text of ["/goal resume", "/goal resume\nlimit: 1"]) {
+      expect(await say(text)).toContain("spending limit of $1");
+      expect(await stored(set.id)).toMatchObject({ status: "paused", limitCents: 100 });
+    }
+    await say("/goal resume\nlimit: 2");
+    expect(await stored(set.id)).toMatchObject({ status: "active", limitCents: 200 });
+    // What the goal spent before still counts, now against the higher limit.
+    await advanceGoal(deps, set.id, (await endedRun()).id);
+    expect(asked).toBe(1);
   });
 
   it("removes the goal and says so once it is met", async () => {

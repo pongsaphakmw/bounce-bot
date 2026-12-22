@@ -648,6 +648,7 @@ class AccountImporter implements ArchiveSink {
             active: false,
             notify: record.notify,
             sendToMessagingApp: record.sendToMessagingApp,
+            runLimitCents: record.runLimitCents,
             // What a watch read is not the owner's words, so it never runs as a turn in the chat.
             inChat: record.inChat && !record.watch,
             messageProvider: record.messageProvider,
@@ -789,6 +790,7 @@ class AccountImporter implements ArchiveSink {
             crossSpaceCommunication: record.crossSpaceCommunication,
             dailyCheckIns: record.dailyCheckIns,
             replyMode: record.replyMode,
+            runLimitCents: record.runLimitCents,
             createdAt: new Date(record.createdAt),
           },
         });

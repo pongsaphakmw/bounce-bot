@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { operatorReviewObserver } from "./operator-review-usage.js";
 
 it("records intent, request id and final evidence without touching purchased credits", async () => {
-  const createMany = vi.fn();
+  const createMany = vi.fn(async () => ({ count: 1 }));
   const updateMany = vi.fn();
   const debit = vi.fn(() => {
     throw new Error("must not debit");
@@ -64,7 +64,7 @@ it("records intent, request id and final evidence without touching purchased cre
 });
 
 it("estimates an unknown operator expense without changing provider usage or customer settlement", async () => {
-  const createMany = vi.fn();
+  const createMany = vi.fn(async () => ({ count: 1 }));
   const updateMany = vi.fn();
   const prisma = {
     $transaction: async (work: (tx: unknown) => unknown) =>

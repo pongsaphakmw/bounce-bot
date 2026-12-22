@@ -16,7 +16,7 @@ export interface OwnKeyMediaSpend {
 
 /**
  * Records the spend once per job. The row's operation kind names the media, which counts no
- * tokens; it is informational and never settles credits or limits.
+ * tokens; it counts toward the run's spending limit and settles no credits or plan limits.
  */
 export async function recordOwnKeyMediaSpend(
   tx: Prisma.TransactionClient,

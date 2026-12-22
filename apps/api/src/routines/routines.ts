@@ -87,6 +87,7 @@ export function routineRowData(
     inChat: input.inChat && !input.watch,
     sendToMessagingApp: input.sendToMessagingApp,
     rememberItems: input.rememberItems,
+    runLimitCents: input.runLimitCents,
     active: input.active,
     webhookEnabled: input.webhookEnabled,
     githubEnabled: input.githubEnabled,
@@ -126,6 +127,7 @@ export function mapRoutine(row: {
   inChat: boolean;
   sendToMessagingApp?: boolean;
   rememberItems?: boolean;
+  runLimitCents?: number | null;
   webhookEnabled: boolean;
   githubEnabled: boolean;
   messageProvider: string | null;
@@ -153,6 +155,7 @@ export function mapRoutine(row: {
     inChat: row.inChat,
     sendToMessagingApp: row.sendToMessagingApp ?? false,
     rememberItems: row.rememberItems ?? false,
+    runLimitCents: row.runLimitCents ?? null,
     webhookEnabled: row.webhookEnabled,
     githubEnabled: row.githubEnabled,
     messageProvider: row.messageProvider,

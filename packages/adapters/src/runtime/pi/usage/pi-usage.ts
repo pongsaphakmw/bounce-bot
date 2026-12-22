@@ -507,6 +507,15 @@ export function observedPiStream(
           ? estimateModelContextTokens(preparedContext, hooks?.imageTokens)
           : 0;
         const cacheWriteRetention = requestedPiCacheWriteRetention(model, cacheRetention);
+        const maximumCost = (outputTokens: number) =>
+          model.provider === LOCAL_PROVIDER_ID
+            ? 0
+            : maximumModelCallCost(
+                model.cost,
+                inputTokensEstimate,
+                outputTokens,
+                cacheWriteRetention,
+              );
         reservation = observer
           ? await observer.beforeCall({
               callId,
@@ -516,12 +525,9 @@ export function observedPiStream(
               modelId: model.id,
               inputTokensEstimate,
               maxOutputTokens: options?.maxTokens ?? model.maxTokens,
-              maxCostUsd: maximumModelCallCost(
-                model.cost,
-                inputTokensEstimate,
-                options?.maxTokens ?? model.maxTokens,
-                cacheWriteRetention,
-              ),
+              maxCostUsd: maximumCost(options?.maxTokens ?? model.maxTokens),
+              shortReplyCostUsd: maximumCost(CLOSING_REPLY_MAX_TOKENS),
+              billing: attribution.billing,
               cacheWriteRetention,
             })
           : undefined;
@@ -761,6 +767,9 @@ function receivedText(message: AssistantMessage): string {
     )
     .join("");
 }
+
+/** The longest reply that closes a turn stopped at its spending limit. */
+export const CLOSING_REPLY_MAX_TOKENS = 4096;
 
 /** Includes higher context tiers and long-lived cache writes before any request can spend. */
 export function maximumModelCallCost(

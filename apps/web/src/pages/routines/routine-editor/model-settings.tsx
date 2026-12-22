@@ -19,6 +19,7 @@ import {
 } from "@rakazo/ui-web";
 import { SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
+import { SpendLimitInput } from "../../../components/settings/SpendLimitInput";
 import { connectedModelOptions, parseModelOptionKey } from "../../../lib/models/model-catalog";
 import { rpc } from "../../../lib/query/rpc";
 import type { RoutineDraftState } from "../../../lib/routines/routine-draft";
@@ -31,6 +32,7 @@ export function RoutineModelSettings({
   fieldId,
   messagingApp,
   computerOffered = false,
+  limitOffered = false,
 }: {
   draft: RoutineDraftState;
   onChange: (next: RoutineDraftState) => void;
@@ -38,6 +40,8 @@ export function RoutineModelSettings({
   /** The viewer owns the routine and its bot and has a computer paired. */
   messagingApp?: string;
   computerOffered?: boolean;
+  /** The viewer can edit the bot, whose own limit this one replaces. */
+  limitOffered?: boolean;
 }) {
   const { t } = useLingui();
   const [credentials, setCredentials] = useState<ModelCredential[]>([]);
@@ -85,7 +89,9 @@ export function RoutineModelSettings({
         }
       >
         <SlidersHorizontal />
-        {draft.modelKey || (!draft.watch && (draft.inChat || draft.useComputer)) ? (
+        {draft.modelKey ||
+        draft.runLimitCents ||
+        (!draft.watch && (draft.inChat || draft.useComputer)) ? (
           <span
             aria-hidden
             className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-muted-foreground"
@@ -130,6 +136,20 @@ export function RoutineModelSettings({
                   label: thinkingLevelLabel(level),
                 })),
               ]}
+            />
+          </Field>
+        ) : null}
+
+        {limitOffered ? (
+          <Field>
+            <FieldLabel htmlFor={`${fieldId}-limit`} className="font-normal text-muted-foreground">
+              <Trans>Spending limit per run</Trans>
+            </FieldLabel>
+            <SpendLimitInput
+              id={`${fieldId}-limit`}
+              cents={draft.runLimitCents}
+              placeholder={t`Bot's limit`}
+              onChange={(runLimitCents) => onChange({ ...draft, runLimitCents })}
             />
           </Field>
         ) : null}

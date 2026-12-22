@@ -20,6 +20,8 @@ export function goalPauseReasonLabel(reason: GoalPauseReason): string {
       return t`check unavailable`;
     case "impossible":
       return t`not possible`;
+    case "spend_limit":
+      return t`spending limit`;
   }
 }
 

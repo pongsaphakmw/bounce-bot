@@ -2,6 +2,7 @@ import { oc } from "@orpc/contract";
 import * as z from "zod";
 import { TimeZoneSchema } from "../account/preferences.js";
 import { PageRoutineActionInput, PageRoutineActionRevision } from "../artifacts/page-abilities.js";
+import { SpendLimitCentsSchema } from "../billing/spend-limit.js";
 import { Id, IsoDate, ThinkingLevelSchema } from "../ids.js";
 import { botId } from "../rpc/inputs.js";
 import {
@@ -58,6 +59,8 @@ export const routinesRpc = {
             inChat: z.boolean().optional(),
             sendToMessagingApp: z.boolean().optional(),
             rememberItems: z.boolean().optional(),
+            /** Null runs the routine on the bot's own limit. */
+            runLimitCents: SpendLimitCentsSchema.nullable().optional(),
             /**
              * Only the owner of the routine and its bot, with a computer paired, may send it. Turning
              * it on approves `prompt`, the text the editor shows, so it must come with it.

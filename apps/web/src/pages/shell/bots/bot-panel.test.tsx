@@ -73,6 +73,10 @@ vi.mock("@rakazo/ui-web", async (importOriginal) => {
       <button type="button" {...props} />
     ),
     Input: (props: ComponentProps<"input">) => <input {...props} />,
+    InputGroup: original.InputGroup,
+    InputGroupAddon: original.InputGroupAddon,
+    InputGroupInput: original.InputGroupInput,
+    FieldError: original.FieldError,
     Label: original.Label,
     Textarea: (props: ComponentProps<"textarea">) => <textarea {...props} />,
     toast: { success: vi.fn(), error: vi.fn() },
@@ -371,7 +375,13 @@ it("shows the profile and folds the settings away", async () => {
     [...card.querySelectorAll('label, button[id$="-model"]')].map(
       (node) => node.firstChild?.textContent,
     ),
-  ).toEqual(["Model", "Notifications", "Own computer", "Manage other bots"]);
+  ).toEqual([
+    "Model",
+    "Spending limit per run",
+    "Notifications",
+    "Own computer",
+    "Manage other bots",
+  ]);
 });
 
 describe("BotSettings goals", () => {
@@ -665,6 +675,41 @@ describe("BotSettings model autosave", () => {
     await act(async () => toggle().click());
     expect(onSave.mock.lastCall?.[0]).toMatchObject({ computerMode: "team" });
     expect(toggle().getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("BotSettings spending limit", () => {
+  const field = () => container.querySelector<HTMLInputElement>('input[id$="-run-limit"]')!;
+  async function enter(text: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        field(),
+        text,
+      );
+      field().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      field().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+  }
+
+  it("saves an amount when the field is left, and a blank one as no limit", async () => {
+    await render("Billing", { runLimitCents: 500 });
+    expect(field().value).toBe("5");
+    await enter("2,50");
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ runLimitCents: 250 });
+    await enter("");
+    expect(onSave).toHaveBeenLastCalledWith({ runLimitCents: null });
+  });
+
+  it("saves nothing that is not an amount, and shows the saved limit after a refused save", async () => {
+    await render("Billing", { runLimitCents: 500 });
+    await enter("five");
+    expect(field().getAttribute("aria-invalid")).toBe("true");
+    expect(onSave).not.toHaveBeenCalled();
+    onSave.mockRejectedValueOnce(new Error("offline"));
+    await enter("9");
+    expect(field().value).toBe("5");
   });
 });
 

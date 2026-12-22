@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { TimeZoneSchema } from "../account/preferences.js";
+import { SpendLimitCentsSchema } from "../billing/spend-limit.js";
 import { Id, IsoDate, ThinkingLevelSchema } from "../ids.js";
 import { RoutineWatchSchema, RoutineWatchStateSchema } from "./routine-watch.js";
 
@@ -210,6 +211,8 @@ export const RoutineSchema = z.object({
   inChat: z.boolean().default(false),
   sendToMessagingApp: z.boolean().optional(),
   rememberItems: z.boolean().optional(),
+  /** The most one run may spend, in place of the bot's limit. Absent on older servers. */
+  runLimitCents: SpendLimitCentsSchema.nullable().optional(),
   webhookEnabled: z.boolean(),
   githubEnabled: z.boolean(),
   messageProvider: z
@@ -271,6 +274,7 @@ export const CreateRoutineInput = z
     inChat: z.boolean().default(false),
     sendToMessagingApp: z.boolean().optional(),
     rememberItems: z.boolean().optional(),
+    runLimitCents: SpendLimitCentsSchema.nullable().optional(),
     active: z.boolean().default(false),
     webhookEnabled: z.boolean().default(false),
     githubEnabled: z.boolean().default(false),

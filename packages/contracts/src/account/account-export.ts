@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { PageIconColorSchema, PageSourceSchema, PageTitleSchema } from "../artifacts/pages.js";
+import { SpendLimitCentsSchema } from "../billing/spend-limit.js";
 import { BotSchema } from "../bots/bot.js";
 import { BotAvatarSetSchema } from "../bots/bot-avatar.js";
 import { ConversationModeSchema, Id, IsoDate, ReplyModeSchema } from "../ids.js";
@@ -92,6 +93,8 @@ export const AccountExportRecordSchema = z.discriminatedUnion("type", [
     dailyCheckIns: z.boolean().default(true),
     fleetManagement: z.boolean(),
     replyMode: ReplyModeSchema.default("chat"),
+    /** Absent in exports from older servers. */
+    runLimitCents: SpendLimitCentsSchema.nullable().optional(),
     // Older archives have none: their bots were shared.
     conversationMode: ConversationModeSchema.optional(),
     createdAt: IsoDate,
@@ -234,6 +237,8 @@ export const AccountExportRecordSchema = z.discriminatedUnion("type", [
     messageProvider: z.string().nullable(),
     /** Absent in exports from older servers. */
     eventFilters: RoutineEventFiltersSchema.default({}),
+    /** Absent in exports from older servers. */
+    runLimitCents: SpendLimitCentsSchema.nullable().optional(),
     modelProvider: z.string().nullable(),
     modelId: z.string().nullable(),
     thinkingLevel: z.string().nullable(),

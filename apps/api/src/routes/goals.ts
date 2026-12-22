@@ -1,4 +1,10 @@
-import { listGoalProgress, loadGoalActivity, startGoalTurn, wakeRun } from "@rakazo/adapters";
+import {
+  goalResumeRefusal,
+  listGoalProgress,
+  loadGoalActivity,
+  startGoalTurn,
+  wakeRun,
+} from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import { GOAL_MAX_TURNS } from "@rakazo/contracts";
 import { ACTIVE_RUN_STATUSES, ClientError } from "@rakazo/core";
@@ -8,6 +14,7 @@ import {
   goalSelect,
   loadSpaceContentKeys,
   resumeGoal,
+  setGoalLimit,
   THREAD_LOCK_TRANSACTION_OPTIONS,
 } from "@rakazo/db";
 import { resolveThreadTarget } from "../threads/thread-target.js";
@@ -64,6 +71,9 @@ export function goalsRoutes(ctx: RouterContext) {
       }),
       resume: authed.goals.resume.handler(({ context, input }) =>
         changeOwnGoal(context.actor, input.botId, async (tx, goal) => {
+          const refusal = goalResumeRefusal(goal, input.limitCents);
+          if (refusal) throw new ClientError("CONFLICT", refusal);
+          if (input.limitCents) await setGoalLimit(tx, goal, input.limitCents);
           const seq = await resumeGoal(tx, goal);
           if (seq === null) return { seq };
           // A turn already under way here is checked against the goal when it ends.

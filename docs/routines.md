@@ -28,6 +28,11 @@ Under **Advanced** you can give a routine its own **Model** and **Thinking** lev
 cheaper model for a simple daily check, or turn on **Remember reported and skipped items** to track
 items over the past 30 days and avoid repeating them.
 
+**Spending limit per run**, also there, is the most each run may spend. It replaces the bot's own
+[limit](./bots-and-chats.md#spending-limit), so only people who can edit the bot can set it; blank
+keeps the bot's. A run that reaches it ends early, the schedule stays on, and the next run starts
+with the full amount.
+
 ### Where replies go
 
 Results stay in Rakazo. New routines also send the final reply to your linked messaging app

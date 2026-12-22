@@ -18,6 +18,8 @@ export function goalPausedLabel(reason: GoalPauseReason | null | undefined) {
       return t`Goal paused: check unavailable`;
     case "impossible":
       return t`Goal paused: not possible`;
+    case "spend_limit":
+      return t`Goal paused: spending limit`;
     case null:
     case undefined:
       return t`Goal paused`;
@@ -41,6 +43,8 @@ export function pausedLabel(reason: GoalPauseReason | null | undefined) {
       return t`Paused: check unavailable`;
     case "impossible":
       return t`Paused: not possible`;
+    case "spend_limit":
+      return t`Paused: spending limit`;
     case null:
     case undefined:
       return t`Paused`;

@@ -12,6 +12,7 @@ export function promptText(
     message?: string;
     value: string;
     saveLabel?: string;
+    keyboardType?: "decimal-pad";
     onSave: (value?: string) => void;
   },
 ) {
@@ -28,5 +29,6 @@ export function promptText(
     ],
     "plain-text",
     input.value,
+    ...(input.keyboardType ? ([input.keyboardType] as const) : []),
   );
 }

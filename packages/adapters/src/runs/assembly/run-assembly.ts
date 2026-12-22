@@ -1,4 +1,5 @@
 import { bestEffort } from "@rakazo/logging";
+import { loadRunSpendLimit } from "../../billing/run-spend-limit.js";
 import { resolveRunMediaSources } from "../../media/media-sources.js";
 import { hostedMediaWithinAllowance } from "../../media/media-usage.js";
 import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.js";
@@ -24,6 +25,7 @@ import { loadModelFallbacks } from "./run-model-fallbacks.js";
 export async function assembleRunTurn(services: RunExecutorServices, hold: RunHold) {
   const saved = await loadSavedTurn(services, hold);
   const records = await loadRunRecords(services, hold, { saved });
+  const spendLimit = await loadRunSpendLimit(hold.deps.prisma, hold.run, records);
   const connected = await connectRun(services, hold, { records });
   const thread = await readThreadHistory(hold, { records });
   const turnContext = await loadTurnContext(hold, { records, connected, thread });
@@ -80,6 +82,7 @@ export async function assembleRunTurn(services: RunExecutorServices, hold: RunHo
     computerInstructions,
     meetingChat,
     media,
+    spendLimit,
   });
   const prompt = await buildTurnPrompt(hold, {
     saved,

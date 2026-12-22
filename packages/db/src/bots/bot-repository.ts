@@ -66,6 +66,7 @@ import {
   isPrivateBot,
   memberVisibleWhere,
 } from "./member-threads.js";
+import { withViewerThread } from "./viewer-thread.js";
 
 function isBotCreateConflict(error: unknown, clientId?: string): boolean {
   if (!isUniqueViolation(error)) return false;
@@ -131,6 +132,7 @@ function mapBot(
     dailyCheckIns?: boolean;
     fleetManagement?: boolean;
     replyMode?: string;
+    runLimitCents?: number | null;
     disabledBuiltinTools?: string[];
     webhookSecretId?: string | null;
     spawnKey?: string | null;
@@ -183,6 +185,7 @@ function mapBot(
     dailyCheckIns: bot.dailyCheckIns ?? true,
     fleetManagement: bot.fleetManagement ?? true,
     replyMode: bot.replyMode === "messages" ? "messages" : "chat",
+    runLimitCents: bot.runLimitCents ?? null,
     // Stored lists may name a tool that no longer exists; settings resend what they read.
     disabledBuiltinTools: [...disabledBuiltinToolSet(bot.disabledBuiltinTools)],
     webhookConfigured: Boolean(bot.webhookSecretId),
@@ -199,25 +202,6 @@ function viewerActiveRuns(userId: string) {
     ...activeRunSelection,
     where: { ...activeRunSelection.where, thread: memberVisibleWhere(userId) },
   };
-}
-
-/**
- * A private bot shows each member their own chat: its thread, unread state and runs come from
- * that chat alone, never the shared one or another member's.
- */
-function withViewerThread<
-  Thread extends { id: string },
-  T extends {
-    conversationMode: string;
-    thread: Thread | null;
-    memberThreads: Thread[];
-    runs: Array<{ threadId: string }>;
-  },
->(bot: T): Omit<T, "memberThreads"> {
-  const { memberThreads, ...rest } = bot;
-  if (!isPrivateBot(bot)) return rest;
-  const thread = memberThreads[0] ?? null;
-  return { ...rest, thread, runs: bot.runs.filter((run) => run.threadId === thread?.id) };
 }
 
 /** Gives the viewer a chat with each private bot in these Spaces before the roster reads them. */
@@ -674,6 +658,7 @@ export function createRepos(
         dailyCheckIns?: boolean;
         fleetManagement?: boolean;
         replyMode?: string;
+        runLimitCents?: number | null;
         conversationMode?: ConversationMode;
         color?: string;
         avatarSet?: BotAvatarSet;
@@ -705,6 +690,7 @@ export function createRepos(
       let modelCredentialId = modelId ? (input.modelCredentialId ?? null) : null;
       let thinkingLevel = input.thinkingLevel ?? null;
       let disabledBuiltinTools = input.disabledBuiltinTools ?? [];
+      let runLimitCents = input.runLimitCents;
       if (input.parentBotId) {
         const spaceOwner = await safeIsSpaceOwner(prisma, actor);
         const parent = await prisma.bot.findFirst({
@@ -724,6 +710,8 @@ export function createRepos(
         if (input.disabledBuiltinTools === undefined) {
           disabledBuiltinTools = parent.disabledBuiltinTools;
         }
+        // Creating another bot is no way around the limit of the bot that creates it.
+        runLimitCents ??= parent.runLimitCents;
       }
       const computerMode = input.computerMode ?? resolveDefaultComputerMode();
       const settings = await prisma.deploymentSettings.findUnique({ where: { id: "default" } });
@@ -800,6 +788,7 @@ export function createRepos(
               dailyCheckIns: input.dailyCheckIns,
               fleetManagement: input.fleetManagement,
               replyMode: input.replyMode,
+              runLimitCents,
               conversationMode: input.conversationMode,
               color: avatar.color,
               avatarSet,

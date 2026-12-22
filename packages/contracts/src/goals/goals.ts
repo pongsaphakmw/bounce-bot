@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract";
 import * as z from "zod";
+import { SpendLimitCentsSchema } from "../billing/spend-limit.js";
 import { Id, IsoDate, RunStatus } from "../ids.js";
 import { botId } from "../rpc/inputs.js";
 
@@ -17,6 +18,7 @@ export const GoalPauseReason = z.enum([
   "run_failed",
   "check_unavailable",
   "impossible",
+  "spend_limit",
 ]);
 export type GoalPauseReason = z.infer<typeof GoalPauseReason>;
 
@@ -36,6 +38,8 @@ export const ThreadGoalSchema = z.object({
   pauseReason: GoalPauseReason.nullable(),
   turns: z.number().int().nonnegative(),
   maxTurns: z.number().int().positive(),
+  /** The most the whole goal may spend. Absent on older servers. */
+  limitCents: SpendLimitCentsSchema.nullable().optional(),
   /** Whether the reader set it: only they can resume, replace or clear it. */
   mine: z.boolean(),
 });
@@ -147,7 +151,8 @@ export const goalsRpc = {
     activity: oc
       .input(z.object({ goalId: Id, before: GoalActivityCursorSchema.optional() }))
       .output(GoalActivitySchema),
-    resume: oc.input(botId).output(done),
+    /** A goal paused at its spending limit resumes only with a higher one. */
+    resume: oc.input(botId.extend({ limitCents: SpendLimitCentsSchema.optional() })).output(done),
     clear: oc.input(botId).output(done),
   },
 };

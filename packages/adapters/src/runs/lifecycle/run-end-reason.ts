@@ -13,7 +13,12 @@ export function completedRunEndReason(input: {
   fallbackAdded: boolean;
   usedTools: boolean;
 }): RuntimeEndReason | undefined {
-  if (input.runtime === "tool_cap") return "tool_cap";
+  if (
+    input.runtime === "tool_cap" ||
+    input.runtime === "spend_limit" ||
+    input.runtime === "goal_spend_limit"
+  )
+    return input.runtime;
   if (input.intended) return undefined;
   if (input.fallbackAdded) return input.usedTools ? "silent_after_tools" : "empty_reply";
   return input.runtime;

@@ -9,6 +9,7 @@ import type {
   CredentialProxySignUp,
   MediaGenerationProvider,
   PaidServiceProvider,
+  RunSpendLimit,
   RuntimeEndReason,
   SandboxProvider,
   SemanticMemoryProvider,
@@ -428,6 +429,8 @@ export interface RunContext {
   /** A group message that named no member: this member may end without replying. */
   groupReplyOptional: boolean;
   emptyResponseText: string | undefined;
+  /** Present only when a spending limit applies to this run. */
+  spendLimit?: RunSpendLimit;
   /** Messages mode keeps working text on the steps; only message_user and the final answer reach chat. */
   replyMode: ReplyMode;
   state: RunState;
