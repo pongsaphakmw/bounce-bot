@@ -46,6 +46,7 @@ import {
 } from "../../computers/screens/computer-tools.js";
 import { providerCodeFor, providerFillFor } from "../../credential-providers/external-login-use.js";
 import { credentialProxyEnvironment } from "../../credential-proxy/credential-proxy-shell.js";
+import { isGoalRun } from "../../goals/goal-advance.js";
 import { purchaseApprovalOf } from "../../payments/purchase-gate.js";
 import {
   resolvePurchaseCardFill,
@@ -324,6 +325,7 @@ export async function pageBrowserTool(ctx: RunContext, call: ToolCall) {
                 name: step.secret,
                 field: step.field,
                 approval: vaultLoginUseOf(args.loginApproval),
+                asksFirst: isGoalRun(run),
                 pageUrl: ctx.state.pageUrl,
                 external: providerFillFor(ctx, call),
               });
@@ -392,6 +394,7 @@ export async function pageBrowserTool(ctx: RunContext, call: ToolCall) {
                   field: LOGIN_CODE_FIELD,
                   code: true,
                   approval: vaultLoginUseOf(args.loginApproval),
+                  asksFirst: isGoalRun(run),
                   pageUrl: ctx.state.pageUrl,
                   externalCode: providerCodeFor(ctx, call),
                 });

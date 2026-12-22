@@ -470,6 +470,14 @@ describe("prepareToolRequest: a saved login that asks first", () => {
     expect(plain.args).toEqual({ actions: [fill("plain", "Password")] });
   });
 
+  it("asks for any login in a goal's own turn", async () => {
+    const { ctx, request } = await setup();
+    const goalTurn = { ...ctx(), run: { ...ctx().run, clientNonce: "goal:goal-1:2" } };
+    const prepared = request({ actions: [fill("plain", "Password")] });
+    expect(await prepareToolRequest(goalTurn as never, prepared)).toBeUndefined();
+    expect(prepared.loginUse).toMatchObject({ login: "plain", fields: ["Password"] });
+  });
+
   it.each(["http://login.example.test", "not a site"])(
     "asks nothing for a login saved at %s, which no fill types",
     async (origin) => {

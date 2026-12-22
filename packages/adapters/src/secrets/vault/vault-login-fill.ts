@@ -131,6 +131,8 @@ export async function resolveLoginFill(input: {
   field: string;
   /** The user's approval of this call, which a login that asks first needs. */
   approval?: VaultLoginUse;
+  /** Needs that approval whatever the login is set to, as in a goal's own turn. */
+  asksFirst?: boolean;
   /** The page the run's browser last reported; a login fills there when it is one of its sites. */
   pageUrl?: string;
   /** The current code of the login's authenticator key instead of a field. */
@@ -203,17 +205,19 @@ export async function resolveLoginFill(input: {
   // redirected page is refused there, and an older computer image needs no change.
   const page = input.pageUrl && URL.canParse(input.pageUrl) ? new URL(input.pageUrl).origin : "";
   const { approval } = input;
+  const asksFirst = row?.policy === "ask" || input.asksFirst === true;
   // An approved call is replayed in a fresh attempt that hasn't seen the page yet, so it fills on
   // the site the user approved while that is still one of the login's.
   const approvedSite =
-    row?.policy === "ask" &&
+    row &&
+    asksFirst &&
     approval &&
     [destination.origin, ...(row.alsoOn ?? [])].includes(approval.site)
       ? approval.site
       : undefined;
   const origin = approvedSite ?? (row?.alsoOn?.includes(page) ? page : destination.origin);
   // Read again here, so the login as it is now is the one the user approved, on this site.
-  if (row?.policy === "ask") {
+  if (row && asksFirst) {
     if (
       approval?.login !== row.name ||
       approval.site !== origin ||

@@ -49,6 +49,9 @@ A bar above the message box shows the goal and the turn it is on.
 - **Clear goal** removes it. So does `/goal clear`.
 - `/goal` alone asks the bot for the goal's state.
 
+In a turn the goal starts by itself, the bot asks before it signs in to a website with any saved
+login, even one set to **Allow**, unless the Space is set to **Never ask**.
+
 You can keep chatting while a goal is set. Your message is answered first, and the goal is checked
 again when that turn ends. Setting a new goal replaces the one already set.
 

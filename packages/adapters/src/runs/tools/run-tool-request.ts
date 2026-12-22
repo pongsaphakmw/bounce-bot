@@ -81,6 +81,7 @@ import {
 } from "../lifecycle/run-effects.js";
 import { fleetPrepareDeps } from "../turn/run-model.js";
 import { refusal } from "../turn/tool-refusal.js";
+import { loginAsksFirst } from "./login-asks-first.js";
 import { dispatchToolName, FLEET_WRITE_TOOL_NAMES_SET } from "./run-tool-selection.js";
 import {
   prepareApprovalRuleSuggestion,
@@ -402,8 +403,7 @@ async function askingLoginUse(
       continue;
     // A login's title never comes from its value, so it isn't decrypted here.
     const [item] = await listVaultItems(deps.prisma, deps.secretStore, run, login, false);
-    if (item?.policy !== "ask" || BotSecretAuth.safeParse(item.auth).data?.type !== "login")
-      continue;
+    if (!loginAsksFirst(item, run)) continue;
     const savedAt = item.updatedAt.toISOString();
     // Where it fills: the page's site when that is one of its others, as the fill reads it.
     const url = ctx.state.pageUrl;

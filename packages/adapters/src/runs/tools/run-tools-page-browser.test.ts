@@ -600,7 +600,7 @@ describe("browser_act types a saved card only where the user approved it", () =>
 
 describe("browser_act signs in with a login that asks first only as the user approved", () => {
   const site = "https://example.test";
-  async function signIn() {
+  async function signIn(policy: "ask" | "allow" = "ask", clientNonce: string | null = null) {
     const used = vaultUses();
     const db = fakeDatabase();
     const secretStore = new EncryptedSecretStore("test-only-encryption-key");
@@ -616,7 +616,7 @@ describe("browser_act signs in with a login that asks first only as the user app
           { label: "Password", value: "saved-password-2", hidden: true },
         ],
       }),
-      policy: "ask",
+      policy,
     });
     Object.assign(db.prisma.secret, { findFirst: async () => null });
     const secrets: string[] = [];
@@ -642,7 +642,7 @@ describe("browser_act signs in with a login that asks first only as the user app
         },
         secretStore,
       },
-      run: { ...scope, id: "run-1", botId: "b1" },
+      run: { ...scope, id: "run-1", botId: "b1", clientNonce },
       runId: "run-1",
       bot: { id: "b1", name: "Helper" },
       thread: { id: "thread-1" },
@@ -702,6 +702,13 @@ describe("browser_act signs in with a login that asks first only as the user app
     expect(seen).not.toContain("saved-password-2");
     expect(secrets).toContain("saved-password-2");
     expect(used()).toHaveLength(1);
+  });
+
+  it("needs the approval in a goal's own turn even for a login set to Allow", async () => {
+    const { secrets, approval, act } = await signIn("allow", "goal:goal-1:2");
+    expect(await act(["Password"])).toContain("not approved");
+    expect(secrets).toEqual([]);
+    expect(await act(["Password"], approval())).toContain('\\"ok\\":true');
   });
 
   it("types nothing without an approval, or one for another field, site or version", async () => {
