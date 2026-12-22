@@ -92,6 +92,16 @@ it("resumes a goal that reached its limit only with a higher one", async () => {
   expect(goals.resume).toHaveBeenCalledExactlyOnceWith({ botId: "bot-1", limitCents: 750 });
 });
 
+it("leaves the new limit unasked, and the goal set, when the field is cancelled", async () => {
+  await render(goal({ status: "paused", pauseReason: "spend_limit", limitCents: 500 }));
+  await act(async () => button("Resume goal")?.click());
+  expect(button("Clear goal")).toBeNull();
+  await act(async () => button("Cancel")?.click());
+  expect(host.querySelector("input")).toBeNull();
+  expect(button("Clear goal")).not.toBeNull();
+  expect(goals.clear).not.toHaveBeenCalled();
+});
+
 it("leaves Resume and Clear to the person who set the goal", async () => {
   await render(goal({ status: "paused", pauseReason: "stopped", mine: false }));
   expect(button("Resume goal")).toBeNull();

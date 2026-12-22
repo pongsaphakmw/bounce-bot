@@ -44,6 +44,8 @@ export function GoalBar({
   const oldLimit = `$${spendLimitText(reached ?? 0)}`;
   const limitLabel = t`New limit, above ${oldLimit}`;
   const asking = reached !== null && typed !== null;
+  // Beside a field, a cross reads as leaving it, so then it must not clear the goal.
+  const crossLabel = asking ? t`Cancel` : clearLabel;
   const resume = () => {
     if (reached === null) change.run({ action: "resume", botId });
     else if (typed === null) setTyped("");
@@ -117,13 +119,13 @@ export function GoalBar({
           </IconTooltip>
         ) : null}
         {goal.mine ? (
-          <IconTooltip label={clearLabel}>
+          <IconTooltip label={crossLabel}>
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={clearLabel}
+              aria-label={crossLabel}
               disabled={change.pending}
-              onClick={() => change.run({ action: "clear", botId })}
+              onClick={() => (asking ? setTyped(null) : change.run({ action: "clear", botId }))}
             >
               <X strokeWidth={1.8} />
             </Button>
