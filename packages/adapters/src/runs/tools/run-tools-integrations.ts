@@ -30,6 +30,7 @@ import type { ToolCall, ToolHandlers } from "./run-tool-gate.js";
 import { toolAskFor } from "./run-tool-questions.js";
 import { connectorExecutionName } from "./run-tool-selection.js";
 import { connectorFileReader } from "./run-tools-files.js";
+import { finishConnectorWrite } from "./write-outcome/write-check.js";
 
 export async function cloudAgentTool(ctx: RunContext, call: ToolCall) {
   const { deps, run, bot, context } = ctx;
@@ -50,6 +51,7 @@ export async function connectorTool(ctx: RunContext, call: ToolCall) {
   const { name, args, effectKey, connectorCall } = call;
   if (deps.connector) {
     let result: unknown = { error: `unknown tool ${name}` };
+    let unanswered = false;
     // Background work posts no cards, so it does not fetch the app either.
     const withApp = Boolean(deps.artifacts) && !isBackgroundRunTrigger(run.trigger);
     // An app the Space's owner stopped allowing since the run started is gone for this call.
@@ -88,6 +90,7 @@ export async function connectorTool(ctx: RunContext, call: ToolCall) {
       }
       if (event.type === "error") {
         result = { error: event.message };
+        unanswered = event.reason === "no_answer";
         // Without this a broken integration goes unnoticed: the model sees the error and may work
         // around it. The message stays out because provider errors can echo the user's content.
         getLogger().warn("connector.tool_failed", {
@@ -108,7 +111,9 @@ export async function connectorTool(ctx: RunContext, call: ToolCall) {
         }
       }
     }
-    return call.finish(result);
+    if (unanswered && call.claimedEffect && call.connectorWrite?.tool?.readBack?.lost)
+      return call.settleUnanswered();
+    return finishConnectorWrite(ctx, call, result);
   }
   return call.finish({ error: `unknown tool ${name}` });
 }

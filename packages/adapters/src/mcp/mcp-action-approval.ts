@@ -10,7 +10,8 @@ import {
 
 export type McpToolOutcome =
   | { result: CallToolResult; binding: object; secrets: string[] }
-  | { error: string };
+  /** `unanswered`: the call was sent and cut off without an answer, so it may have run. */
+  | { error: string; unanswered?: boolean };
 
 export class McpApprovalConnectionChanged extends Error {
   constructor() {

@@ -13,7 +13,7 @@ import { applyResolvedAppearance } from "../../src/lib/preferences/ui-appearance
 import { queryClient } from "../../src/lib/query/query";
 import { toolApproval } from "./tool-approval";
 import "../../src/styles.css";
-import { emailDraftAsk, postDraftAsk } from "./draft-fixtures";
+import { checkedAsks, emailDraftAsk, postDraftAsk } from "./draft-fixtures";
 import { hotelCards, productCards, restockChat } from "./product-fixtures";
 import { BOT, FixtureTranscript } from "./thread-fixture";
 
@@ -234,11 +234,6 @@ const batchedAppAction: Scenario = {
       },
     ]),
   ],
-};
-const postDraft: Scenario = {
-  id: "post-draft",
-  label: "Post draft",
-  messages: [bot([postDraftAsk], { runId: "post-run" })],
 };
 const approvals: Scenario = {
   id: "approvals",
@@ -852,7 +847,8 @@ const SCENARIOS: Scenario[] = [
   textStyles,
   questions,
   approvals,
-  postDraft,
+  { id: "post-draft", label: "Post draft", messages: [bot([postDraftAsk], { runId: "post-run" })] },
+  { id: "checked-writes", label: "Checked writes", messages: checkedAsks.map((ask) => bot([ask])) },
   batchedAppAction,
   secrets,
   working,

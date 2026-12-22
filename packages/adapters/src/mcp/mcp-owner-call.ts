@@ -60,7 +60,7 @@ export function signInRequired(error: unknown, depth = 0): McpSignIn | undefined
  * connection dropped or the request timed out after it left, or the server's gateway failed
  * after taking it. A JSON-RPC error the server sent back is an answer and is not this.
  */
-function outcomeUnknown(error: unknown, depth = 0): boolean {
+export function outcomeUnknown(error: unknown, depth = 0): boolean {
   if (depth > MAX_CAUSE_DEPTH || !(error instanceof Error)) return false;
   if (error instanceof RemoteRequestSentError) return true;
   if (error instanceof McpError)

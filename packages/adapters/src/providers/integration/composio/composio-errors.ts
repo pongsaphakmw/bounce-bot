@@ -10,6 +10,25 @@ export function isComposioOutage(error: unknown): boolean {
   return typeof status === "number" && (status === 408 || status === 429 || status >= 500);
 }
 
+/** Whether a call that was sent got no answer from the app, so it may have run. */
+export function isUnansweredCall(error: unknown): boolean {
+  // The SDK wraps the API's own error.
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  return isComposioOutage(cause) && (cause as { status?: unknown }).status !== 429;
+}
+
+/** An app's own 404 for the item an action named, marked for a caller that checks for the item. */
+export function missingItem(data: unknown): { reason?: "not_found" } {
+  const status = (data as { status_code?: unknown } | null | undefined)?.status_code;
+  return status === 404 ? { reason: "not_found" } : {};
+}
+
+export function isComposioNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { status?: unknown; statusCode?: unknown };
+  return candidate.status === 404 || candidate.statusCode === 404;
+}
+
 /** The session named a connected account the provider no longer has for this user. */
 export function isStaleConnectedAccountError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;

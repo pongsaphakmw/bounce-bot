@@ -1,4 +1,4 @@
-import type { AgentToolExecutionObserver, ConnectorCall } from "@rakazo/adapter-kit";
+import type { AgentToolExecutionObserver, ConnectorCall, ConnectorTool } from "@rakazo/adapter-kit";
 import {
   approvalEffectStatusSources,
   approvalModeFromPreference,
@@ -44,7 +44,6 @@ import {
   DENIED_ACTION_ERROR,
   isReviewRefusalResult,
   resolveDuplicateEffectGate,
-  settleUncertainEffect,
   uncertainEffectResult,
 } from "../../approvals/approval-effect.js";
 import { scheduleApprovalExpiry } from "../../approvals/approval-expiry.js";
@@ -55,14 +54,11 @@ import {
 import { checkerFromChoice } from "../../approvals/auto-review-backups.js";
 import { reviewRefusalError } from "../../approvals/review-refusal.prompt.js";
 import { pagePaymentPrecheck, paysWithWallet } from "../../billing/spending-gate.js";
-import { resumeDeviceInvocation } from "../../devices/execution/device-invocations.js";
-import { PHONE_APP_USAGE_TOOL } from "../../devices/tools/phone-app-usage.tool-definition.js";
 import { reportBotMessageWait } from "../../messaging/bot-messages.js";
 import { findConnectedModelCredential } from "../../models/model-selection.js";
 import { paidRequestEffect } from "../../payments/paid-request.js";
 import type { PurchaseApproval } from "../../payments/purchase-gate.js";
 import { PURCHASE_CHECKED_TOOLS, purchaseApprovalOf } from "../../payments/purchase-gate.js";
-import { recoverNativeWrite } from "../../personal-calendar/recover-native-write.js";
 import { asksRoutineEvents } from "../../routines/routine-triggers.js";
 import { resolveCompletedSecretLeftover } from "../../secrets/run-secret.js";
 import { scheduleRunSecretsExpiry } from "../../secrets/run-secrets-expiry.js";
@@ -95,13 +91,12 @@ import { prepareScheduleUpdateApproval } from "./run-tool-request.js";
 import { reviewToolCall } from "./run-tool-review.js";
 import { BUILTIN_AGENT_TOOL_NAMES, READ_ONLY_AGENT_TOOLS } from "./run-tool-selection.js";
 import { SUGGEST_APPROVAL_RULE } from "./run-tools-approval-rules.js";
-import { callMediaTool } from "./run-tools-files.js";
-import { callPaidService } from "./run-tools-integrations.js";
 import {
   USER_COMPUTER_TOOLS,
   userComputerCallRefusal,
   userComputerGate,
 } from "./run-tools-user-computer.js";
+import { settleToolUncertainty } from "./write-outcome/settle-tool-uncertainty.js";
 
 export type AppliedEffect = Awaited<ReturnType<typeof recordEffect>>;
 
@@ -116,6 +111,8 @@ export interface ToolCall {
   readonly executionId: string;
   readonly observer: AgentToolExecutionObserver | undefined;
   readonly connectorCall: ConnectorCall;
+  /** Set when a connector tool may change something: the tool, when its listing is known. */
+  readonly connectorWrite: { tool: ConnectorTool | undefined } | undefined;
   /** Idempotency key of this call's effect; also the delivery key of what it sends. */
   readonly effectKey: string;
   /** The effect recorded for this call. Read-only tools that need no approval have none. */
@@ -137,6 +134,8 @@ export interface ToolCall {
   ) => Promise<boolean>;
   /** Store the result and return it, or an uncertain-effect result when storing failed. */
   readonly finish: (result: unknown) => Promise<unknown>;
+  /** Settle a claimed call that ended without an answer: what it did, or that nobody knows. */
+  readonly settleUnanswered: () => Promise<unknown>;
   /** Claim the effect to execute it, or return what an earlier attempt already settled. */
   readonly claimOrReturn: (from: "approved" | "intended") => Promise<unknown | undefined>;
 }
@@ -755,6 +754,10 @@ export async function gateToolCall(
     executionId,
     observer,
     connectorCall,
+    connectorWrite:
+      viaConnector && !toolDiscoveryRead && !readTrusts && connectorTool?.readOnly !== true
+        ? { tool: connectorTool }
+        : undefined,
     effectKey,
     applied,
     nextApprovedTool,
@@ -876,7 +879,10 @@ function blockingRuleSuffix(resolved: ReturnType<typeof resolveActionApprovalFor
 
 function createToolCall(
   ctx: RunContext,
-  fields: Omit<ToolCall, "claimedEffect" | "persistEffectResult" | "finish" | "claimOrReturn">,
+  fields: Omit<
+    ToolCall,
+    "claimedEffect" | "persistEffectResult" | "finish" | "settleUnanswered" | "claimOrReturn"
+  >,
 ): ToolCall {
   const { deps } = ctx;
   const { name, args, applied } = fields;
@@ -894,6 +900,7 @@ function createToolCall(
         : Promise.resolve(true),
     finish: async (result) =>
       (await call.persistEffectResult(result)) ? result : uncertainEffectResult(name, args),
+    settleUnanswered: () => settleToolUncertainty(ctx, call, applied!.effect.id, name),
     claimOrReturn: async (from) => {
       if (await claimEffect(deps, ctx.runId, applied!.effect.id, from)) {
         call.claimedEffect = true;
@@ -913,41 +920,6 @@ function createToolCall(
     },
   };
   return call;
-}
-
-async function settleToolUncertainty(
-  ctx: RunContext,
-  call: ToolCall,
-  effectId: string,
-  toolName: string,
-) {
-  const native = await recoverNativeWrite(ctx, call);
-  if (native && (await completeEffect(ctx.deps.prisma, effectId, "executing", native)))
-    return native;
-  if (call.name === "generate_image" || call.name === "generate_video") {
-    const recovered = await callMediaTool(ctx, call, true);
-    if (
-      recovered !== undefined &&
-      (await completeEffect(ctx.deps.prisma, effectId, "executing", recovered))
-    )
-      return recovered;
-  }
-  if (call.name === PHONE_APP_USAGE_TOOL) {
-    // The phone's answer or the expiry settles the effect; a restarted run waits for it.
-    const recovered = await resumeDeviceInvocation(ctx.deps, effectId, ctx.context.signal);
-    if (recovered !== undefined) return recovered;
-  }
-  if (call.name === "service_call") {
-    const recovered = await callPaidService(ctx, call).catch(() => undefined);
-    // Only an answer the provider settled carries a cost; anything else stays uncertain.
-    if (
-      recovered &&
-      "cost_usd" in recovered &&
-      (await completeEffect(ctx.deps.prisma, effectId, "executing", recovered))
-    )
-      return recovered;
-  }
-  return settleUncertainEffect(ctx.deps.prisma, effectId, toolName, call.args);
 }
 
 /** Ask the owner through an approval card. Parallel calls share the first call's pause. */

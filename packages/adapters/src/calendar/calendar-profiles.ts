@@ -1,4 +1,4 @@
-import type { CalendarToolProfile } from "@rakazo/adapter-kit";
+import type { CalendarToolProfile, WriteReadBack } from "@rakazo/adapter-kit";
 import { getLogger } from "@rakazo/logging";
 import { googleCalendarProfile } from "../providers/calendar/google-calendar/google-calendar-profile.js";
 
@@ -29,6 +29,15 @@ export function matchedCalendarProfileId(
     getLogger().error("calendar profile match failed", error);
     return undefined;
   }
+}
+
+/** How a listed server's writes are read back, by tool name; nothing for a server of no known kind. */
+export function calendarReadBacks(
+  profileId: string | null | undefined,
+  profiles?: readonly CalendarToolProfile[],
+): ReadonlyMap<string, WriteReadBack> {
+  const profile = profileId ? calendarProfileById(profileId, profiles) : undefined;
+  return new Map(Object.entries(profile?.readBacks ?? {}));
 }
 
 /** The profile a server's row names, if this deployment still knows it. */

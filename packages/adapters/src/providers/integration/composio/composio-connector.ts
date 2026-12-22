@@ -39,10 +39,13 @@ import { composioSlugKey } from "./composio-connection-state.js";
 import {
   collectLogIds,
   composioResultError,
+  isComposioNotFoundError,
   isComposioOutage,
   isNoAuthToolkitError,
   isNoManagedAuthError,
   isStaleConnectedAccountError,
+  isUnansweredCall,
+  missingItem,
   sanitizeIntegrationError,
   sanitizePayload,
   staleAccountIds,
@@ -665,6 +668,7 @@ export class ComposioConnector implements ComposioProvider {
       return;
     }
     const executed = [];
+    let sent = false;
     try {
       const scopedError = scopedAccountCallError(call, context);
       if (scopedError) {
@@ -710,6 +714,7 @@ export class ComposioConnector implements ComposioProvider {
       }
       for (const item of planned) {
         context.signal.throwIfAborted();
+        sent = true;
         const result = await session.execute(
           item.tool,
           item.args,
@@ -726,6 +731,7 @@ export class ComposioConnector implements ComposioProvider {
                 composioResultError(result.error || `${item.tool} failed`, result.data),
               ),
             ),
+            ...missingItem(result.data),
             ...(logIds.length > 0 ? { logIds } : {}),
           };
           return;
@@ -755,6 +761,7 @@ export class ComposioConnector implements ComposioProvider {
       yield {
         type: "error",
         message: withRecoveryHint(sanitizeIntegrationError(error)),
+        ...(sent && isUnansweredCall(error) ? { reason: "no_answer" as const } : {}),
         ...(logIds.length > 0 ? { logIds } : {}),
       };
       // Composio may have run a cancelled call. Ending without a result leaves its effect
@@ -989,10 +996,4 @@ export class ComposioConnector implements ComposioProvider {
     }
     return this.client;
   }
-}
-
-function isComposioNotFoundError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const candidate = error as { status?: unknown; statusCode?: unknown };
-  return candidate.status === 404 || candidate.statusCode === 404;
 }

@@ -7,6 +7,7 @@ import type {
   ToolRouterCreateSessionConfig,
   ToolRouterToolkitsOptions,
 } from "@composio/core";
+import { humanizeToolName } from "@rakazo/core";
 import { collectPages } from "../../../integrations/connector-catalog.js";
 import type { EmulatedGithubRelease } from "../../../routines/release-watch.js";
 import {
@@ -189,6 +190,19 @@ const TOOL_TAGS: Record<string, string[]> = {
   GMAIL_SEND_EMAIL: ["openWorldHint"],
 };
 
+/** A tool as the catalog lists it: raw, with its effect tags. */
+function catalogItem(tool: SessionTools[number]): unknown {
+  if (tool.type !== "function") return tool;
+  const { name, description, parameters } = tool.function;
+  return {
+    slug: name,
+    name: humanizeToolName(name),
+    description,
+    input_parameters: parameters,
+    tags: TOOL_TAGS[name] ?? [],
+  };
+}
+
 function toolsFor(toolkit: string): SessionTools {
   if (toolkit === "GMAIL") return GMAIL_TOOLS;
   if (toolkit === "GITHUB") return GITHUB_TOOLS;
@@ -222,6 +236,8 @@ export class FakeComposioClient implements ComposioClient {
   }> = [];
   /** When set, connected-account listing fails like an API outage. */
   failAccountList = false;
+  /** How a tool misbehaves: the app keeps nothing, its answer is lost on the way, or none comes. */
+  readonly faults = new Map<string, "keep_nothing" | "lose_answer" | "hang">();
   private readonly sessionsById = new Map<string, ComposioSession>();
   private readonly mailboxesByUser = new Map<string, Mailbox>();
   private githubReleases: EmulatedGithubRelease[] = [...DEFAULT_RAKAZO_EMULATED_RELEASES];
@@ -284,7 +300,7 @@ export class FakeComposioClient implements ComposioClient {
           const offset = Number(query.cursor ?? 0);
           const end = offset + query.limit;
           return {
-            items: tools.slice(offset, end),
+            items: tools.slice(offset, end).map(catalogItem),
             next_cursor: end < tools.length ? String(end) : null,
           };
         },
@@ -293,7 +309,7 @@ export class FakeComposioClient implements ComposioClient {
             (candidate) => candidate.type === "function" && candidate.function.name === slug,
           );
           if (!tool) throw Object.assign(new Error(`Tool ${slug} not found`), { status: 404 });
-          return tool;
+          return catalogItem(tool);
         },
       },
     };
@@ -365,7 +381,7 @@ export class FakeComposioClient implements ComposioClient {
       sessionId,
       toolkits: async (options) => this.toolkitPage(userId, options),
       tools: async () => [...enabled].flatMap((toolkit) => toolsFor(toolkit)),
-      execute: async (tool, args = {}, options) => {
+      execute: async (tool, args = {}, options, requestOptions) => {
         const refused = (error: string) => ({
           data: {},
           error,
@@ -390,8 +406,23 @@ export class FakeComposioClient implements ComposioClient {
         ) {
           return refused(`Select which ${toolkit} account to use`);
         }
+        const fault = this.faults.get(tool);
+        if (fault === "hang") {
+          this.executions.push({ userId, tool, args, result: {} });
+          await new Promise((_resolve, reject) => {
+            requestOptions?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          });
+        }
         const result = this.run(userId, tool, args);
         this.executions.push({ userId, tool, args, result: result.data });
+        if (fault === "keep_nothing") this.mailboxFor(userId)?.messages.pop();
+        if (fault === "lose_answer") {
+          // The SDK's own connection error: an API error that has no response.
+          throw Object.assign(new Error("Connection error."), {
+            status: undefined,
+            headers: undefined,
+          });
+        }
         return {
           ...result,
           logId: `log_${++this.nextId}`,
@@ -588,7 +619,8 @@ export class FakeComposioClient implements ComposioClient {
       case "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID": {
         const messageId = asString(args.message_id);
         const message = mailbox.messages.find((item) => item.messageId === messageId);
-        if (!message) return { data: {}, error: `Message not found: ${messageId}` };
+        if (!message)
+          return { data: { status_code: 404 }, error: `Message not found: ${messageId}` };
         return { data: fullMessage(message), error: null };
       }
       case "GMAIL_FETCH_MESSAGE_BY_THREAD_ID": {
@@ -622,7 +654,7 @@ export class FakeComposioClient implements ComposioClient {
           snippet: body.slice(0, 120),
           messageText: body,
           labelIds: ["SENT"],
-          internalDate: String(Date.UTC(2024, 5, 1, 15, 0, 0) + mailbox.nextMessageSeq * 1000),
+          internalDate: String(Date.now()),
         };
         mailbox.messages.push(message);
         return {
@@ -784,12 +816,14 @@ function matchesQuery(message: MailMessage, query: string): boolean {
     .toLowerCase()
     .split(/\s+/)
     .every((token) => {
-      const labeled = token.match(/^(from|to|subject|label):(.*)$/);
+      const labeled = token.match(/^(from|to|subject|label|newer_than):(.*)$/);
       if (!labeled) return haystack.includes(token);
       const [, field, value] = labeled;
       if (!value) return true;
       if (field === "from") return message.sender.toLowerCase().includes(value);
       if (field === "to") return message.to.toLowerCase().includes(value);
+      if (field === "newer_than")
+        return Number(message.internalDate) >= Date.now() - Number.parseInt(value, 10) * 86_400_000;
       if (field === "subject") return message.subject.toLowerCase().includes(value);
       if (field === "label") return message.labelIds.some((id) => id.toLowerCase() === value);
       return haystack.includes(token);
