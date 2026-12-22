@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -94,6 +94,15 @@ function upgrade(port: number, host: string, pathname = USER_DEVICE_CONNECT_PATH
     request.end();
   });
 }
+
+it.each(["privacy", "terms"])(
+  "ships Bounce Bot's own %s page, linked from the app",
+  async (page) => {
+    const web = (name: string) => readFile(new URL(`../${name}`, import.meta.url), "utf8");
+    expect(await web(`public/${page}.html`)).toContain("Bounce Bot");
+    expect(await web("index.html")).toContain(`href="/${page}"`);
+  },
+);
 
 describe("standalone web server", () => {
   it("serves the app with the preview server's headers and SPA fallback", async () => {

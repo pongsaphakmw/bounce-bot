@@ -8,6 +8,15 @@ const publishedSlugs = [
 ].map((match) => match[1]);
 const CHANGELOG_URL = "https://rakazo.com/changelog.md";
 
+describe("Visuals skill", () => {
+  it("sends diagrams to the reply, charts to render_plot and pages to save_page", () => {
+    const skill = BUILTIN_AGENT_SKILLS.find((s) => s.name === "Visuals")!;
+    expect(skill.content).toMatch(/a diagram, .*mermaid/);
+    expect(skill.content).toContain("a chart with render_plot.");
+    expect(skill.content).toContain("a page with save_page.");
+  });
+});
+
 describe("Bounce Bot skill", () => {
   it("links only to published docs pages", () => {
     const skill = BUILTIN_AGENT_SKILLS.find((s) => s.name === "Bounce Bot")!;

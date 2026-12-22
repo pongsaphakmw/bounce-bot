@@ -495,6 +495,15 @@ describe("turns that end without a reply through the run loop", () => {
       expect.objectContaining({ outcome: "completed", endReason: "empty_reply" }),
     );
   }, 30_000);
+
+  it("has the chat's goal checked once the run ends", async () => {
+    const { finalizeRun } = await runLoop(() => ({ text: "The home page loads." }));
+
+    // Without this hook no goal is ever checked, and nothing else fails.
+    expect(finalizeRun).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: "completed", onFinalized: expect.any(Function) }),
+    );
+  }, 30_000);
 });
 
 describe("repeated identical tool calls through the run loop", () => {

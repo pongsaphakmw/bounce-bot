@@ -6,13 +6,13 @@ import { useIsFocused } from "expo-router";
 import { useRef } from "react";
 import { Alert, Text, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
+import type { GoalAction } from "../../lib/goals/goal-actions";
+import { goalActions } from "../../lib/goals/goal-actions";
 import { goalPauseReasonLabel } from "../../lib/messages/goal-event-label";
 import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
 import { useSave } from "../../lib/query/query";
 import { GlassSurface } from "../native/glass-surface";
 import { NativeSymbol } from "../native/native-symbol";
-
-type GoalChange = "stop" | "resume" | "clear";
 
 /**
  * The goal set in this bot's chat, one line above the composer: its condition and where it is.
@@ -35,7 +35,7 @@ export function GoalBar({
   const focused = useRef(false);
   focused.current = useIsFocused();
   const change = useSave({
-    save: (action: GoalChange, send) =>
+    save: (action: GoalAction, send) =>
       action === "stop"
         ? send("threads/stop", { botId })
         : send(action === "resume" ? "goals/resume" : "goals/clear", { botId }),
@@ -44,11 +44,12 @@ export function GoalBar({
     },
   });
   const paused = goal.status === "paused";
-  const entries: { id: GoalChange; title: string; destructive?: boolean }[] = [
-    ...(paused ? [] : [{ id: "stop" as const, title: t`Stop goal` }]),
-    ...(paused && goal.mine ? [{ id: "resume" as const, title: t`Resume goal` }] : []),
-    ...(goal.mine ? [{ id: "clear" as const, title: t`Clear goal`, destructive: true }] : []),
-  ];
+  const titles = { stop: t`Stop goal`, resume: t`Resume goal`, clear: t`Clear goal` };
+  const entries = goalActions(goal).map((id) => ({
+    id,
+    title: titles[id],
+    destructive: id === "clear",
+  }));
   const status = paused
     ? goal.pauseReason
       ? t`Paused: ${ph({ reason: goalPauseReasonLabel(goal.pauseReason) })}`
