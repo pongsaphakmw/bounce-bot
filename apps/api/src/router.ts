@@ -8,6 +8,7 @@ import type {
   NotificationProvider,
   PaymentWalletProvider,
   ProductAnalytics,
+  RealtimeFanout,
   SandboxProvider,
   SecretStore,
   TransactionalEmailProvider,
@@ -73,6 +74,7 @@ import { botAvatarRoutes } from "./routes/bot-avatars.js";
 import { botsRoutes } from "./routes/bots.js";
 import { calendarRoutes } from "./routes/calendar.js";
 import { capabilitiesRoutes } from "./routes/capabilities.js";
+import { cloudAccountRoutes } from "./routes/cloud-accounts.js";
 import { collectionsRoutes } from "./routes/collections.js";
 import { computerRoutes } from "./routes/computer.js";
 import { computerProviderRoutes } from "./routes/computer-provider.js";
@@ -126,6 +128,7 @@ export interface RouterDeps {
   browserEgressEnabled?: boolean;
   prisma: PrismaClient;
   events: ThreadEvents;
+  realtime?: RealtimeFanout;
   boardEvents: BoardEvents;
   ticketChanges: TicketChangeNotifier;
   auth: Auth;
@@ -273,6 +276,7 @@ export function createRouter(deps: RouterDeps) {
     ...threadsRoutes(ctx),
     ...computerRoutes(ctx),
     ...computerProviderRoutes(ctx),
+    ...cloudAccountRoutes(ctx),
     ...memoryRoutes(ctx),
     ...routinesRoutes(ctx),
     ...goalsRoutes(ctx),

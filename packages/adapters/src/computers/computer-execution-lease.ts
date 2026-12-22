@@ -2,6 +2,7 @@ import type { RealtimeFanout } from "@rakazo/adapter-kit";
 import { COMPUTER_BUSY_ERROR } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
+  abortableDelay,
   ClientError,
   computerUsingRuns,
   isRetryableError,
@@ -38,6 +39,12 @@ export function isAbandonedLifecycleClaim(
   now = Date.now(),
 ): boolean {
   return updatedAt instanceof Date && now - updatedAt.getTime() >= BOOT_CLAIM_STALE_MS;
+}
+
+// Control renewals can advance updatedAt without replacing the claim. Takeover
+// requires a full lease, so leave half a lease for clock skew between processes.
+export function suspensionWindow(start: Date) {
+  return { gte: start, lt: new Date(start.getTime() + EXECUTION_LEASE_MS / 2) };
 }
 
 export function isLiveSuspending(computer: { state: string; updatedAt?: Date | null }): boolean {
@@ -558,4 +565,28 @@ export async function releaseComputerExecutionLease(
     runId: lease.runId,
     fence: lease.fence,
   });
+}
+
+export async function keepBootClaim(
+  renew: () => Promise<boolean>,
+  finished: AbortSignal,
+  lost: AbortController,
+) {
+  try {
+    while (!finished.aborted) {
+      await abortableDelay(BOOT_CLAIM_STALE_MS / 5, finished);
+      if (finished.aborted) return;
+      // A stalled database must not leave provider calls running on an expired stamp.
+      const expire = () => lost.abort(new ComputerBusyError());
+      const timer = setTimeout(expire, BOOT_CLAIM_STALE_MS / 4);
+      try {
+        if (!(await renew())) expire();
+      } finally {
+        clearTimeout(timer);
+      }
+      if (lost.signal.aborted) return;
+    }
+  } catch (error) {
+    lost.abort(error);
+  }
 }

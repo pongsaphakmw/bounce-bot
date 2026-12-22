@@ -66,7 +66,6 @@ import { asksRoutineEvents } from "../../routines/routine-triggers.js";
 import { resolveCompletedSecretLeftover } from "../../secrets/run-secret.js";
 import { scheduleRunSecretsExpiry } from "../../secrets/run-secrets-expiry.js";
 import { RAKAZO_DOCS_URLS } from "../../tools/builtin-skills.prompt.js";
-import { CATALOG_LOAD, CATALOG_SEARCH } from "../../tools/lazy-tool-catalog.js";
 import { watchFromTool } from "../../tools/schedule-tools.js";
 import type { RunContext } from "../assembly/run-context.js";
 import {
@@ -88,6 +87,7 @@ import { enqueueSteeringContinuation, renewRunLease } from "../lifecycle/run-lif
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { publishNarrationBeforeAsk } from "../lifecycle/run-progress.js";
 import { locationInputRefusal, REVIEW_REFUSED, refusal } from "../turn/tool-refusal.js";
+import { connectorReads } from "./connector-reads.js";
 import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolRequest } from "./run-tool-request.js";
 import { prepareScheduleUpdateApproval } from "./run-tool-request.js";
@@ -164,7 +164,6 @@ export async function gateToolCall(
   // flag). Install config is immutable per route resource, so it cannot drift before
   // execute; a catalog call uses the tool it was just resolved to.
   const connectorTool = viaConnector ? (resolvedTool ?? ctx.tools.connector.get(name)) : undefined;
-  const declaredReadOnly = connectorTool?.readOnly;
   // A batch tool names the actions it runs in its arguments, so rules and the read/write
   // check look at each action, never the batch tool. An entry naming no action asks.
   const batch = connectorTool?.batch ? batchActions(connectorTool.batch, args) : undefined;
@@ -196,22 +195,14 @@ export async function gateToolCall(
     : [approvalName, ...(attachesScreenshot ? ["computer_observe"] : [])];
   const explicitApproval =
     toolRequiresExplicitApproval(name) || connectorTool?.explicitApproval === true;
-  // Search and load return a list or a schema. They never read or change user data.
-  const catalogControlRead =
-    !connectorCall.route?.connectionId &&
-    !connectorCall.route?.resourceId &&
-    (connectorCall.route?.toolName === CATALOG_SEARCH ||
-      connectorCall.route?.toolName === CATALOG_LOAD);
-  // A batch tool declared as a write makes each of its actions one.
-  const declaredReadOnlyFor = (toolName: string) =>
-    approvalScope
-      ? false
-      : toolName === approvalName || toolName === name || declaredReadOnly === false
-        ? declaredReadOnly
-        : ctx.tools.connector.get(toolName)?.readOnly;
-  const toolDiscoveryRead =
-    catalogControlRead ||
-    (connectorTool?.toolDiscovery === true && declaredReadOnly !== false && !batch);
+  const { toolDiscoveryRead, declaredReadOnlyFor, vettedReadFor } = await connectorReads(
+    ctx,
+    connectorCall,
+    connectorTool,
+    batch,
+    approvalName,
+    name,
+  );
   const connectorProviders = ctx.tools.connectedPlugins.map((plugin) => plugin.provider);
   const connectorKind = connectorKindFromToolName(approvalName, connectorProviders);
   const watch = name === "schedule_create" ? watchFromTool(args.watch) : undefined;
@@ -269,7 +260,12 @@ export async function gateToolCall(
         !unidentifiedAction &&
         !explicitApproval &&
         approvalToolNames.every(
-          (toolName) => !connectorToolRequiresApproval(toolName, declaredReadOnlyFor(toolName)),
+          (toolName) =>
+            !connectorToolRequiresApproval(
+              toolName,
+              declaredReadOnlyFor(toolName),
+              vettedReadFor(toolName),
+            ),
         )
       ? connectorTrusts
       : undefined;
@@ -373,7 +369,12 @@ export async function gateToolCall(
     (!toolDiscoveryRead &&
       approvalToolNames.some(
         (toolName) =>
-          toolRequiresApproval(toolName, viaConnector, declaredReadOnlyFor(toolName)) ||
+          toolRequiresApproval(
+            toolName,
+            viaConnector,
+            declaredReadOnlyFor(toolName),
+            vettedReadFor(toolName),
+          ) ||
           (!viaConnector && outsideRunToolRequiresApproval(run.trigger, toolName)),
       ));
   // A reviewed call still fails closed when its review errors, and keeps its approval key.
@@ -399,6 +400,7 @@ export async function gateToolCall(
           ? connectorKind
           : connectorKindFromToolName(toolName, connectorProviders),
       readOnly: declaredReadOnlyFor(toolName),
+      vettedRead: vettedReadFor(toolName),
       connectionId: approvalScope?.connectionId,
       connectionRevision: approvalScope?.connectionRevision,
     })),

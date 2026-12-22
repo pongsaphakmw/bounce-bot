@@ -470,7 +470,7 @@ describe("calendar profile recorded with a server's health", () => {
     await vi.waitFor(() =>
       expect(updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { AND: [{ id: ROW.id, revision: 2 }, expect.anything()] },
+          where: { AND: expect.arrayContaining([{ id: ROW.id, revision: 2 }]) },
           data: expect.objectContaining({
             calendarProfile: "fake-profile",
             calendarProfileRevision: 2,

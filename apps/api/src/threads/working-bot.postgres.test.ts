@@ -1,4 +1,10 @@
 import type { SandboxProvider } from "@rakazo/adapter-kit";
+import {
+  cancelThreadRuns,
+  STOPPED_BY_MESSAGE_NOTE,
+  stoppedRoutineNote,
+  stopThreadRuns,
+} from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
 import { BACKGROUND_HELPER_TRIGGER } from "@rakazo/core";
 import type { ThreadEvents } from "@rakazo/db";
@@ -15,12 +21,6 @@ import {
 } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
 import { threadSnapshot } from "./thread-snapshot.js";
-import {
-  cancelThreadRuns,
-  STOPPED_BY_MESSAGE_NOTE,
-  stoppedRoutineNote,
-  stopThreadRuns,
-} from "./thread-stop.js";
 import { resolveThreadTarget } from "./thread-target.js";
 
 const enabled = process.env.VERIFY_DATABASE === "1" && Boolean(process.env.DATABASE_URL);

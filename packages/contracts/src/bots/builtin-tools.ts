@@ -55,7 +55,6 @@ export const BUILTIN_TOOL_NAMES = [
   "add_mcp_server",
   "remove_mcp_server",
   "remember",
-  "read_memory_archive",
   "delete_shared_memory",
   "suggest_team_learning",
   "web_search",
@@ -107,7 +106,6 @@ export const BUILTIN_TOOL_NAMES = [
   "scratchpad_list",
   "scratchpad_add",
   "scratchpad_update",
-  "scratchpad_complete",
   "scratchpad_remove",
   "board_tickets",
   "ticket_get",
@@ -134,6 +132,7 @@ export const BUILTIN_TOOL_NAMES = [
   "skill_update",
   "skill_delete",
   "run_subagent",
+  "stop_subagent",
   "create_space",
   "spawn_bot",
   "update_bot",
@@ -154,7 +153,7 @@ export const BuiltinToolNameSchema = z.enum(BUILTIN_TOOL_NAMES);
 export type BuiltinToolName = z.infer<typeof BuiltinToolNameSchema>;
 
 const builtinToolNameSet: ReadonlySet<string> = new Set(BUILTIN_TOOL_NAMES);
-const RETIRED_SERVICE_SEARCH = "service_search";
+const retiredTools = new Set(["service_search", "scratchpad_complete", "read_memory_archive"]);
 
 export function isBuiltinToolName(name: string): name is BuiltinToolName {
   return builtinToolNameSet.has(name);
@@ -166,18 +165,19 @@ export function disabledBuiltinToolSet(names: readonly string[] | undefined): Se
   for (const raw of names) {
     const name = raw.trim();
     // Keep the old paid discovery opt-out through the remaining paid tool's setting.
-    if (name === RETIRED_SERVICE_SEARCH) disabled.add("service_call");
-    else if (isBuiltinToolName(name)) disabled.add(name);
+    if (name === "service_search") disabled.add("service_call");
+    // The archive opt-out still guards past notes without disabling current recall.
+    else if (name === "read_memory_archive" || isBuiltinToolName(name)) disabled.add(name);
   }
   return disabled;
 }
 
 export const DisabledBuiltinToolsSchema = z
   .array(z.string().trim().min(1).max(64))
-  .max(BUILTIN_TOOL_NAMES.length + 1)
+  .max(BUILTIN_TOOL_NAMES.length + retiredTools.size)
   .superRefine((names, ctx) => {
     names.forEach((name, index) => {
-      if (name !== RETIRED_SERVICE_SEARCH && !isBuiltinToolName(name)) {
+      if (!retiredTools.has(name) && !isBuiltinToolName(name)) {
         ctx.addIssue({
           code: "custom",
           message: `Unknown built-in tool: ${name}`,

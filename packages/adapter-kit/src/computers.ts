@@ -68,6 +68,12 @@ export interface WorkspaceExportLimits {
   maxFiles: number;
 }
 
+/** Storage counted against a cap the provider enforces and `df` in the computer does not show. */
+export interface StorageCap {
+  usedBytes: bigint;
+  limitBytes: bigint;
+}
+
 export interface ComputerRef {
   id: string;
   botId: string;
@@ -111,7 +117,7 @@ export interface CommandRequest {
 export type ProcessEvent =
   | { type: "stdout"; data: string }
   | { type: "stderr"; data: string }
-  | { type: "exit"; code: number };
+  | { type: "exit"; code: number; stdoutTruncated?: boolean };
 
 export interface ScreenRequest {
   view: "stream" | "snapshot";
@@ -222,10 +228,18 @@ export interface SandboxKindCapabilities {
   browsers?: readonly { id: ComputerBrowser; name: string; experimental?: boolean }[];
   /** The Linux browser helper can read guest VM memory from /proc/meminfo. */
   browserVmMemory?: boolean;
+  /** Enabled guest services start on cold resume from a provider disk. */
+  systemdOnResume?: boolean;
   /** A person can open a shell on the computer. */
   terminal: boolean;
   /** The computer can be replaced by one on the current image, keeping its files. */
   inPlaceUpdate: boolean;
+  /**
+   * Stopping the computer without saving, then starting it again on its kept disk, clears the
+   * guest's running state. False where stopping suspends the guest and starting resumes that
+   * same session with its memory, or where the computer is the person's own machine.
+   */
+  forceRestart: boolean;
   /** Commands run in the host's own shell rather than bash on Linux. */
   nativeShell: boolean;
   /** The computer is the user's own machine, which costs nothing and owns its own lifetime. */
@@ -252,6 +266,9 @@ export interface SandboxKindCapabilities {
   /** The provider supports ephemeral dev sandboxes and reusable snapshot templates. */
   devSandboxes?: boolean;
 }
+
+/** Provider auto-sleep / archival timeout for idle dev sandboxes (15 minutes). */
+export const DEV_SANDBOX_IDLE_TTL_SECONDS = 15 * 60;
 
 /** Explicit provider account binding for a dev sandbox or template. */
 export interface DevSandboxConnection {

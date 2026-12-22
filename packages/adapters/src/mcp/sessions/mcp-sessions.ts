@@ -10,8 +10,9 @@ import {
   resolveMcpOAuthEnv,
   resolveMcpOAuthFileTemplate,
 } from "@rakazo/contracts";
+import { withAbort } from "@rakazo/core";
 import type { McpServer, PrismaClient, ThreadEvents } from "@rakazo/db";
-import { personalOrOrganizationItemIn, serverSecretIn } from "@rakazo/db";
+import { mcpServerIn, serverSecretIn } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { sanitizeConnectorError } from "../../integrations/connector-safety.js";
 import { closeMcpResource } from "../mcp-close.js";
@@ -37,6 +38,7 @@ import {
 } from "../oauth/mcp-oauth-secrets.js";
 import type { RemoteTransportDependencies } from "../remote-mcp.js";
 import { isMcpSessionGoneError } from "../remote-mcp.js";
+import { McpConnectWaiters } from "./mcp-connect-waiters.js";
 import {
   expectedFailure,
   isRejectedTokenError,
@@ -79,6 +81,7 @@ type HealthWrite = {
 };
 
 type PendingSession = {
+  waiters: McpConnectWaiters;
   revision: number;
   promise: Promise<McpSession>;
   invalidated?: boolean;
@@ -98,7 +101,8 @@ export type McpConnectorOptions = {
   network?: RemoteTransportDependencies;
   /** Audit sink for failed discovery. Without it the log line stays the only trace. With
    * `notify`, an expired sign-in also leaves its authorization card in the run's chat. */
-  events?: Pick<ThreadEvents, "append"> & Partial<Pick<ThreadEvents, "notify">>;
+  events?: Pick<ThreadEvents, "append"> &
+    Partial<Pick<ThreadEvents, "notify" | "publishSpaceChange">>;
   allowPrivateEndpoint?: boolean;
   /** Where `npx` packages are installed; see `defaultMcpPackagesRoot`. */
   packagesDir?: string;
@@ -279,6 +283,7 @@ export class McpSessions {
       update.message ?? null,
       update.toolCount ?? null,
       String(update.calendarProfile),
+      update.toolSucceeded ?? false,
       options.revision ?? null,
     ]);
     const last = this.healthWrites.get(serverId);
@@ -414,7 +419,7 @@ export class McpSessions {
       where: {
         id: server.id,
         revision: server.revision,
-        ...personalOrOrganizationItemIn(context),
+        ...mcpServerIn(context),
       },
       select: { secretId: true },
     });
@@ -501,6 +506,7 @@ export class McpSessions {
     options?: { recordHealth?: boolean },
   ): Promise<McpSession> {
     this.assertOpen();
+    context.signal.throwIfAborted();
     const sessionKey = this.sessionKey(server, context);
     const existing = this.sessions.get(sessionKey);
     if (existing && existing.revision === server.revision) {
@@ -545,9 +551,11 @@ export class McpSessions {
       return this.sessionFor(server, context, options);
     }
     const pending = this.connecting.get(sessionKey);
-    if (pending?.revision === server.revision) return pending.promise;
+    const retry = () => this.sessionFor(server, context, options);
+    if (pending?.revision === server.revision)
+      return pending.waiters.wait(pending.promise, context.signal, retry);
     if (pending) {
-      await Promise.allSettled([pending.promise]);
+      await withAbort(Promise.allSettled([pending.promise]), context.signal);
       await this.evict(sessionKey);
       return this.sessionFor(server, context, options);
     }
@@ -558,9 +566,10 @@ export class McpSessions {
 
     let connected: SessionEntry | undefined;
     let adoptedNewRef = false;
+    const waiters = new McpConnectWaiters();
     const promise = this.connectSession(
       server,
-      context,
+      { ...context, signal: waiters.signal },
       (ref, recordId, signature) => {
         const entry = this.connecting.get(sessionKey);
         if (entry?.promise === promise) {
@@ -606,8 +615,9 @@ export class McpSessions {
             throw new McpSecretChangedError();
           }
         }
-        if (this.isClosed) {
+        if (this.isClosed || waiters.signal.aborted) {
           await closeEntry({ session, credentialDir });
+          waiters.signal.throwIfAborted();
           this.assertOpen();
         }
         connected = {
@@ -634,12 +644,12 @@ export class McpSessions {
         throw error;
       },
     );
-    this.connecting.set(sessionKey, { revision: server.revision, promise });
-    try {
-      return await promise;
-    } finally {
+    this.connecting.set(sessionKey, { revision: server.revision, promise, waiters });
+    const clear = () => {
       if (this.connecting.get(sessionKey)?.promise === promise) this.connecting.delete(sessionKey);
-    }
+    };
+    void promise.then(clear, clear);
+    return waiters.wait(promise, context.signal, retry);
   }
 
   async connectSession(

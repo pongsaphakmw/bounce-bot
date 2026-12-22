@@ -52,6 +52,7 @@ vi.mock("../../components/media/inline-image-attachment", () => ({
     createElement("figure", { "data-artifact": artifactId }, name),
 }));
 vi.mock("../artifacts/artifact-open", () => ({ openMobileArtifact: vi.fn() }));
+vi.mock("../layout/floating-header", () => ({ useFloatingHeaderInset: () => 56 }));
 vi.mock("../api/api", () => ({
   rpc,
   currentApiBase: () => "https://app.example.test",
@@ -102,6 +103,7 @@ vi.mock("expo-router", () => ({
 vi.mock("react-native", () => {
   const view = ({ children }: { children?: ReactNode }) => createElement("div", null, children);
   return {
+    Platform: { OS: "android" },
     StyleSheet: { create: (styles: unknown) => styles },
     ActivityIndicator: () => createElement("progress"),
     Pressable: ({

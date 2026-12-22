@@ -15,7 +15,7 @@ import type { Prisma, PrismaClient } from "@rakazo/db";
 import { readableGoalWhere, storedMessageBlocks } from "@rakazo/db";
 import { parsedToolHistory } from "../runs/assembly/reply-context.js";
 import { triggerHoldsTransientProgress } from "../runs/lifecycle/run-progress.js";
-import { toolActivity } from "../runtime/pi/tools/tool-activity.js";
+import { goalToolActivity } from "../runtime/pi/tools/tool-activity.js";
 import { goalRunTurn } from "./goal-advance.js";
 import { goalStates, openBotsWhere } from "./goal-progress.js";
 
@@ -23,8 +23,8 @@ const OUTCOMES = ["succeeded", "failed", "stopped"] as const;
 
 /**
  * A goal with what happened in its chat since it was set, newest first: its own changes, and each
- * run with the tool calls it made, each call worded as the chat showed it while it ran. Never a
- * call's arguments or results. A page holds `GOAL_ACTIVITY_PAGE_SIZE` runs and the goal's changes
+ * run with the tool calls it made, each call with the command, file, page or search it was about.
+ * Never a call's full arguments or its results. A page holds `GOAL_ACTIVITY_PAGE_SIZE` runs and the goal's changes
  * between them. Only a goal in a chat the reader may open is found.
  */
 export async function loadGoalActivity(
@@ -184,7 +184,7 @@ function stepCalls(step: HistoryToolStep): GoalActivityCall[] {
   if (tool && calls?.length === step.count) {
     const ended = keptCallOutcomes(calls, outcomes);
     return calls.map((call, index) => {
-      const line = toolActivity(tool, callArguments(call));
+      const line = goalToolActivity(tool, callArguments(call));
       return {
         name: step.label,
         activity: line.text,

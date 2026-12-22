@@ -50,12 +50,9 @@ Run it on your own machine or server, with your own model.
 - **Bounce Bot branding.** The product is called Bounce Bot in the apps and emails, with its own
   icons, and the web app serves privacy policy and terms of service pages at `/privacy` and
   `/terms`.
-
-### In progress
-
-- **Calendar (Labs)** is being built on the
-  [`feat/calendar`](https://github.com/pongsaphakmw/bounce-bot/tree/feat/calendar) branch and is
-  not on `main` yet.
+- **Calendar (Labs).** Turn on Calendar under **Settings → Labs** for a page with dated records,
+  routines, and meetings. This fork also has a calendar for your own events and the calendars your
+  MCP servers offer, at `/app/my-calendar`; no menu links to it yet.
 
 ## Features from Rakazo
 
@@ -143,7 +140,7 @@ Web, desktop, iPhone, iPad, and Android clients, all talking to the same server.
 
 ### Local development (source checkout)
 
-You need Node.js 24.24.0 or newer in the 24.x line, or Node.js 26.15.0 or newer; pnpm 12; and
+You need Node.js 24.24.0 or newer in the 24.x line, or Node.js 26.15.1 or newer; pnpm 12; and
 Docker. Node.js 25.x is not supported.
 
 ```bash

@@ -17,6 +17,8 @@ export function slashActionLabel(id: SlashActionId) {
       return t`Settings: Usage`;
     case "goal":
       return t`Goal`;
+    case "side-chat":
+      return t`Side chat`;
   }
 }
 

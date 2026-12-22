@@ -1,11 +1,14 @@
 import type { OAuthDiscoveryState } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { McpServerHealth } from "@rakazo/contracts";
 import { MCP_OAUTH_CLIENT_REQUIRED } from "@rakazo/contracts";
+import { mcpEndpointRequiresOAuthClient } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import type { McpOAuthSummary } from "./oauth/mcp-oauth.js";
 
 const HEALTH_MESSAGE_MAX = 2000;
+
+export const MCP_TOOL_AUTH_FAILURE = "The server rejected the connection credentials.";
 
 /** What the MCP SDK throws when an authorization server offers no dynamic client
  * registration; only a client registered with it out of band can sign in. */
@@ -19,16 +22,27 @@ export function needsMcpOAuthClient(error: unknown, depth = 0): boolean {
   return needsMcpOAuthClient(error.cause, depth + 1);
 }
 
-export type FailedOAuthRequest = { href: string; method: string; status: number };
+export type FailedOAuthRequest = {
+  href: string;
+  method: string;
+  status: number;
+  registrationUnavailable?: boolean;
+};
 
 /** Whether the authorization server turned away our client registration as not allowed
- * (401 or 403 at its registration endpoint): it accepts only clients registered with it
+ * (401, 403 or an explicit registration refusal): it accepts only clients registered with it
  * out of band, so the user must enter one. */
 export function refusedRegistration(
   failed: FailedOAuthRequest | undefined,
   discovery: OAuthDiscoveryState | undefined,
 ): boolean {
-  if (failed?.method !== "POST" || (failed.status !== 401 && failed.status !== 403)) return false;
+  if (
+    failed?.method !== "POST" ||
+    (failed.status !== 401 &&
+      failed.status !== 403 &&
+      !(failed.status === 400 && failed.registrationUnavailable))
+  )
+    return false;
   const endpoint = discovery?.authorizationServerMetadata?.registration_endpoint;
   return endpoint !== undefined && new URL(endpoint).href === failed.href;
 }
@@ -42,6 +56,7 @@ export type McpServerHealthUpdate = {
   /** The calendar tool profile the server's tool list matched, `null` when none did. Left out
    * when the update says nothing about it, which keeps the stored answer. */
   calendarProfile?: string | null;
+  toolSucceeded?: boolean;
 };
 
 /**
@@ -58,15 +73,17 @@ export async function writeMcpServerHealth(
   // updateMany so a server deleted mid-probe is a silent no-op. Only health columns are
   // written: `revision` stays put (a bump evicts live sessions). `updatedAt` is touched by
   // Prisma's @updatedAt, but nothing orders or version-checks on it (it is display-only).
+  const conditions: Prisma.McpServerWhereInput[] = [where];
+  if (observedAt)
+    conditions.push({ OR: [{ healthCheckedAt: null }, { healthCheckedAt: { lte: observedAt } }] });
+  // A listing that started before a tool rejected credentials can finish later.
+  // Check the current row atomically, including when another worker wrote it.
+  if (update.status === "ok" && !update.toolSucceeded)
+    conditions.push({
+      OR: [{ healthMessage: null }, { healthMessage: { not: MCP_TOOL_AUTH_FAILURE } }],
+    });
   const result = await prisma.mcpServer.updateMany({
-    where: observedAt
-      ? {
-          AND: [
-            where,
-            { OR: [{ healthCheckedAt: null }, { healthCheckedAt: { lte: observedAt } }] },
-          ],
-        }
-      : where,
+    where: conditions.length === 1 ? where : { AND: conditions },
     data: {
       healthStatus: update.status,
       healthMessage:
@@ -131,11 +148,27 @@ export function mcpServerHealthDto(
   };
 }
 
+/** Some protected servers list tools anonymously. A client registration alone cannot authorize
+ * those tools, even when discovery succeeded. */
+export function mcpServerMissesGrant(
+  row: { transport: string; endpoint: string | null },
+  oauth: McpOAuthSummary,
+): boolean {
+  return (
+    row.transport !== "stdio" &&
+    oauth.status !== "connected" &&
+    !oauth.hasBearerToken &&
+    !oauth.hasRequestHeaders &&
+    mcpEndpointRequiresOAuthClient(row.endpoint)
+  );
+}
+
 /** The sign-in state a server shows: a remote server whose saved bearer token passed its check needs no grant. */
 export function mcpServerOAuthStatus(
-  row: { transport: string; healthStatus: string },
+  row: { transport: string; endpoint: string | null; healthStatus: string },
   oauth: McpOAuthSummary,
 ): McpOAuthSummary["status"] {
+  if (mcpServerMissesGrant(row, oauth)) return "reconnect";
   return oauth.status === "reconnect" &&
     oauth.hasBearerToken &&
     row.transport !== "stdio" &&

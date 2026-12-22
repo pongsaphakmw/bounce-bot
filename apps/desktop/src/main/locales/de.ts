@@ -3,7 +3,7 @@ export const DE_MESSAGES: Record<string, string> = {
   "Check for Updates…": "Nach Updates suchen …",
   "Computer Access…": "Computerzugriff …",
   "Revoke Local Computer Access": "Zugriff auf lokalen Computer widerrufen",
-  "Change Bounce Bot Server…": "Bounce Bot-Server wechseln …",
+  "Change Bounce Bot Server…": "Bounce-Bot-Server wechseln …",
   "Switch Server": "Server wechseln",
   "Open Server in New Window": "Server in neuem Fenster öffnen",
   "Add Server…": "Server hinzufügen …",
@@ -48,6 +48,7 @@ export const DE_MESSAGES: Record<string, string> = {
   "Checking for Updates…": "Nach Updates wird gesucht …",
   "Downloading Update…": "Update wird geladen …",
   "Restart to Update…": "Zum Aktualisieren neu starten …",
+  "Installing Update…": "Update wird installiert …",
   "Downloading Bounce Bot {version}…": "Bounce Bot {version} wird geladen …",
   "Bounce Bot {version} is ready to install.": "Bounce Bot {version} ist bereit zur Installation.",
   Restart: "Neu starten",
@@ -70,10 +71,28 @@ export const DE_MESSAGES: Record<string, string> = {
   "The update could not be completed. Try again later.":
     "Das Update konnte nicht abgeschlossen werden. Versuche es später erneut.",
   "Could not reach the update server.": "Der Update-Server ist nicht erreichbar.",
+  "your voice provider": "dein Sprachdienst",
+  "Allow {provider} to control apps when you start Live?":
+    "Darf {provider} Apps steuern, wenn du Live startest?",
+  "{provider} receives your commands as text and can read and control apps, including seeing images of their windows. Audio stays on this Mac unless you turn off local transcription. You can forget this approval in Live control settings.":
+    "{provider} erhält deine Befehle als Text und kann App-Inhalte lesen, Apps steuern und Bilder ihrer Fenster sehen. Deine Audiodaten bleiben auf diesem Mac, solange du die lokale Transkription nicht ausschaltest. Du kannst diese Erlaubnis in den Einstellungen für die Live-Steuerung widerrufen.",
+  "{provider} receives your audio and can read and control apps you ask Live to open, including seeing images of their windows. You can forget this approval in Live control settings.":
+    "{provider} erhält deine Audiodaten und kann die Apps steuern, die du von Live öffnen lässt, ihre Inhalte lesen und Bilder ihrer Fenster sehen. Du kannst diese Erlaubnis in den Einstellungen für die Live-Steuerung widerrufen.",
+  "Live starts with {app} and can switch apps. {provider} receives your audio, window text and images of app windows. This applies to future Live sessions on this device. You can forget this approval in Live control settings.":
+    "Live startet mit {app} und kann zwischen Apps wechseln. {provider} erhält deine Audiodaten, den Fenstertext und Bilder der App-Fenster. Das gilt auch für künftige Live-Sitzungen auf diesem Gerät. Du kannst diese Erlaubnis in den Einstellungen für die Live-Steuerung widerrufen.",
+  "Allow hands-free Live on this device": "Freihändige Live-Steuerung auf diesem Gerät erlauben",
+  "Hands-free Live can switch apps, click and fill empty fields without asking. Nearby voices or misleading screens could trigger actions.":
+    "Im Freihandmodus kann Live ohne Rückfrage zwischen Apps wechseln, klicken und leere Felder ausfüllen. Stimmen in der Nähe oder irreführende Bildschirminhalte können Aktionen auslösen.",
+  "Allow and start Live": "Erlauben und Live starten",
   "Let your voice provider read and control {app} while you talk?":
     "Darf dein Sprachdienst während des Gesprächs den Inhalt von {app} lesen und die App steuern?",
   "It will receive your audio and window text, and may see images of the whole app window.":
     "Der Dienst erhält deine Audiodaten und den Fenstertext und kann Bilder des gesamten App-Fensters sehen.",
+  "Allow your voice provider to read and control apps you switch to during this session, starting with {app}?":
+    "Darf dein Sprachanbieter in dieser Sitzung die Apps lesen und steuern, zu denen du wechselst, beginnend mit {app}?",
+  "Live control": "Live-Steuerung",
+  "Click the app you want to control by voice.":
+    "Klicke auf die App, die du per Sprache steuern möchtest.",
   "Start live control": "Live-Steuerung starten",
   "Allow local computer access?": "Zugriff auf den lokalen Computer erlauben?",
   "Allow bots to use this computer?": "Bots die Nutzung dieses Computers erlauben?",
@@ -142,9 +161,9 @@ export const DE_MESSAGES: Record<string, string> = {
     "Gib eine gültige Serveradresse ein. Öffentliche Server erfordern HTTPS; eine neue lokale Instanz muss localhost verwenden.",
   "Invalid custom headers": "Ungültige benutzerdefinierte Header",
   "That address redirects elsewhere. Enter the final Bounce Bot server address.":
-    "Diese Adresse leitet woanders hin weiter. Gib die endgültige Adresse des Bounce Bot-Servers ein.",
+    "Diese Adresse leitet woanders hin weiter. Gib die endgültige Adresse des Bounce-Bot-Servers ein.",
   "That address did not respond like a Bounce Bot server.":
-    "Diese Adresse hat nicht wie ein Bounce Bot-Server geantwortet.",
+    "Diese Adresse hat nicht wie ein Bounce-Bot-Server geantwortet.",
   "The server answered with HTTP {status}.": "Der Server hat mit HTTP {status} geantwortet.",
   "Timed out reaching that address.": "Zeitüberschreitung beim Erreichen dieser Adresse.",
   "Nothing is listening at that address yet.": "Unter dieser Adresse lauscht noch nichts.",
@@ -169,7 +188,7 @@ export const DE_MESSAGES: Record<string, string> = {
   "Connected, but could not save setup for the next launch. Try Continue again.":
     "Verbunden, aber die Einrichtung konnte nicht für den nächsten Start gespeichert werden. Klicke erneut auf „Weiter“.",
   "The app-managed Bounce Bot services are not ready. Retry setup.":
-    "Die von der App verwalteten Bounce Bot-Dienste sind nicht bereit. Starte die Einrichtung erneut.",
+    "Die von der App verwalteten Bounce-Bot-Dienste sind nicht bereit. Starte die Einrichtung erneut.",
   "Docker is installed, but Docker Compose is missing. Install Docker Desktop or the docker-compose-plugin.":
     "Docker ist installiert, aber Docker Compose fehlt. Installiere Docker Desktop oder das docker-compose-plugin.",
   "Could not check Docker Compose. Check the output below, then retry.":
@@ -191,9 +210,9 @@ export const DE_MESSAGES: Record<string, string> = {
   "Docker Compose is missing. Install Docker Desktop or the docker-compose-plugin, then retry.":
     "Docker Compose fehlt. Installiere Docker Desktop oder das docker-compose-plugin und versuche es erneut.",
   "Downloading Bounce Bot images failed. Check the output below, then retry.":
-    "Die Bounce Bot-Images konnten nicht heruntergeladen werden. Sieh dir die Ausgabe unten an und versuche es erneut.",
+    "Die Bounce-Bot-Images konnten nicht heruntergeladen werden. Sieh dir die Ausgabe unten an und versuche es erneut.",
   "Bounce Bot services did not start. Check the output below, then retry.":
-    "Die Bounce Bot-Dienste wurden nicht gestartet. Sieh dir die Ausgabe unten an und versuche es erneut.",
+    "Die Bounce-Bot-Dienste wurden nicht gestartet. Sieh dir die Ausgabe unten an und versuche es erneut.",
   "The stack started but the web app did not answer. Retry, and check the output below.":
     "Der Stack wurde gestartet, aber die Web-App hat nicht geantwortet. Versuche es erneut und sieh dir die Ausgabe unten an.",
   "Check that the desktop stack’s .env file is readable and no larger than 4 MiB, then retry.":
@@ -227,7 +246,7 @@ export const DE_MESSAGES: Record<string, string> = {
   "The computer runtime already running is too old. Update or quit it, then retry.":
     "Die bereits laufende Computer-Laufzeitumgebung ist zu alt. Aktualisiere oder beende sie und versuche es dann erneut.",
   "Your Bounce Bot data is in a different computer runtime. Quit the one running, then retry.":
-    "Deine Bounce Bot-Daten liegen in einer anderen Computer-Laufzeitumgebung. Beende die laufende und versuche es dann erneut.",
+    "Deine Bounce-Bot-Daten liegen in einer anderen Computer-Laufzeitumgebung. Beende die laufende und versuche es dann erneut.",
   "Run Bounce Bot without Docker?": "Bounce Bot ohne Docker ausführen?",
   "Your bots and data move over. Docker is stopped, not removed.":
     "Deine Bots und Daten werden übernommen. Docker wird gestoppt, nicht entfernt.",

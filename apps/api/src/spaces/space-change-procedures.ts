@@ -9,6 +9,7 @@ const SPACE_CHANGE_PROCEDURES: Record<string, readonly SpaceChangeKind[]> = {
   "artifacts.create": ["artifacts"],
   "artifacts.markUp": ["artifacts"],
   "artifacts.remove": ["artifacts"],
+  "artifacts.removeMany": ["artifacts"],
   "routines.create": ["routines"],
   "routines.update": ["routines"],
   "routines.remove": ["routines"],
@@ -20,8 +21,10 @@ const SPACE_CHANGE_PROCEDURES: Record<string, readonly SpaceChangeKind[]> = {
   "threads.sendWithRoutines": ["runs"],
   "threads.react": ["runs"],
   "threads.setPin": ["messagePins"],
-  // A cleared chat loses its goal and its pins.
-  "threads.clear": ["goals", "messagePins"],
+  "threads.addCartItem": ["cart"],
+  "threads.clearCart": ["cart"],
+  // A cleared chat loses its goal, its pins and its cart.
+  "threads.clear": ["goals", "messagePins", "cart"],
   "threads.endCall": ["runs"],
   "threads.followUp": ["runs"],
   "skills.testRun": ["runs"],

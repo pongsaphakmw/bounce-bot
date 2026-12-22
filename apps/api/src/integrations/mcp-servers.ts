@@ -12,6 +12,7 @@ import {
   buildMcpCredentialBlob,
   MCP_DYNAMIC_REGISTRATION_UNSUPPORTED,
   mcpServerHealthDto,
+  mcpServerMissesGrant,
   mcpServerOAuthStatus,
   mcpStdioRefusal,
   recordMcpServerHealth,
@@ -118,6 +119,12 @@ export function mcpServerDto(
   const envKeys = keysOf(row.env);
   const headerKeys = keysOf(row.headers);
   const manageable = organizationId === null || organizationId === viewer.managedOrganizationId;
+  const health = mcpServerHealthDto(row, oauth.defaultClient);
+  if (mcpServerMissesGrant(row, oauth) && !oauth.clientId && !oauth.defaultClient) {
+    health.status = "error";
+    health.code = MCP_OAUTH_CLIENT_REQUIRED;
+    health.message = MCP_DYNAMIC_REGISTRATION_UNSUPPORTED;
+  }
   return {
     id: row.id,
     // An organization's server is in no one Space; it reads as in the viewer's.
@@ -145,7 +152,7 @@ export function mcpServerDto(
     enabled: row.enabled,
     verbatimResults: row.verbatimResults ?? false,
     revision: row.revision,
-    health: mcpServerHealthDto(row, oauth.defaultClient),
+    health,
     availability: spaceAvailability({
       ...row,
       spaceId: row.spaceId ?? viewer.spaceId,

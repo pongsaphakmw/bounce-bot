@@ -10,10 +10,21 @@ const ACTIVITY_DETAIL_LIMIT = 90;
 const MAX_STEP_ACTIONS = 3;
 const STEP_ACTION_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
-/** Tools that run a command, with what their activity line says before it. */
+/** Tools that run a command, with what the goal log says before it. */
 const COMMAND_ACTIVITY = new Map([
   ["shell", "Running: "],
   ["user_computer_shell", "Running on your computer: "],
+]);
+
+/** What the goal log names where the chat's live line stays short. */
+const DETAILED_ACTIVITY = new Map<string, (record: Record<string, unknown>) => string>([
+  ["read_file", (record) => `Reading ${detail(record.path)}`],
+  ["write_file", (record) => `Writing ${detail(record.path)}`],
+  ["list_files", (record) => `Listing ${detail(record.path ?? ".")}`],
+  ["open_path", (record) => `Opening ${detail(record.path)}`],
+  ["browser_navigate", (record) => `Opening page: ${detail(redactActivityUrl(record.url))}`],
+  ["web_search", (record) => `Searching the web: ${detail(record.query)}`],
+  ["web_fetch", (record) => `Reading page: ${detail(redactActivityUrl(record.url))}`],
 ]);
 
 /**
@@ -41,30 +52,32 @@ export function describeToolActivity(
   args: unknown,
   findTool?: (name: string) => ConnectorTool | undefined,
 ): string {
-  return toolActivity(toolName, args, findTool).text;
+  const record = args && typeof args === "object" ? (args as Record<string, unknown>) : {};
+  if (toolName === USE_TOOL)
+    return describeToolActivity(String(record.name), record.arguments, findTool);
+  const tool = findTool?.(toolName);
+  const actions = batchStepActions(tool, args);
+  if (actions.length > 0) return `Using ${actions.join(", ")}`;
+  return tool?.label ?? builtinToolActivity(toolName, record);
 }
 
 /**
- * A call's activity line, with the command it runs when it runs one. The line then ends with
- * that command, cleaned and clipped as the line shows it.
+ * A call's line in the goal log, which says what it worked on, with the command it ran when it
+ * ran one. The line then ends with that command, cleaned and clipped as the line shows it.
  */
-export function toolActivity(
+export function goalToolActivity(
   toolName: string,
   args: unknown,
-  findTool?: (name: string) => ConnectorTool | undefined,
 ): { text: string; command?: string } {
   const record = args && typeof args === "object" ? (args as Record<string, unknown>) : {};
-  if (toolName === USE_TOOL) return toolActivity(String(record.name), record.arguments, findTool);
-  const tool = findTool?.(toolName);
-  const actions = batchStepActions(tool, args);
-  if (actions.length > 0) return { text: `Using ${actions.join(", ")}` };
-  if (tool?.label) return { text: tool.label };
+  if (toolName === USE_TOOL) return goalToolActivity(String(record.name), record.arguments);
   const commandPrefix = COMMAND_ACTIVITY.get(toolName);
   if (commandPrefix !== undefined) {
     const command = detail(record.command);
     return { text: `${commandPrefix}${command}`, command };
   }
-  return { text: builtinToolActivity(toolName, record) };
+  const detailed = DETAILED_ACTIVITY.get(toolName)?.(record);
+  return { text: detailed ?? describeToolActivity(toolName, record) };
 }
 
 function detail(value: unknown): string {
@@ -76,16 +89,16 @@ function detail(value: unknown): string {
 
 function builtinToolActivity(toolName: string, record: Record<string, unknown>): string {
   if (toolName === FIND_TOOL) return "Finding a tool";
+  if (toolName === "shell") return "Running a command";
+  if (toolName === "user_computer_shell") return "Running on your computer";
   if (toolName === "user_computer_observe") return `Looking at ${detail(record.app)}`;
   if (toolName === "user_computer_act") return `Using ${detail(record.app)}`;
-  if (toolName === "read_file") return `Reading ${detail(record.path)}`;
-  if (toolName === "write_file") return `Writing ${detail(record.path)}`;
-  if (toolName === "list_files") return `Listing ${detail(record.path ?? ".")}`;
+  if (toolName === "read_file") return "Reading a file";
+  if (toolName === "write_file") return "Writing a file";
+  if (toolName === "list_files") return "Checking files";
   if (toolName === "attach_file")
-    return record.screenshot === true
-      ? "Attaching a screenshot"
-      : `Attaching ${detail(record.path)}`;
-  if (toolName === "open_path") return `Opening ${detail(record.path)}`;
+    return record.screenshot === true ? "Attaching a screenshot" : "Attaching a file";
+  if (toolName === "open_path") return "Opening a file";
   if (toolName === "render_plot") return "Rendering a chart";
   if (toolName === "show_products") return "Showing products";
   if (toolName === WORK_PLAN_TOOL) {
@@ -99,8 +112,7 @@ function builtinToolActivity(toolName: string, record: Record<string, unknown>):
   if (toolName === "add_mcp_server") return `Connecting MCP server: ${detail(record.name)}`;
   if (toolName === "remove_mcp_server") return `Removing MCP server: ${detail(record.name)}`;
   if (toolName === "computer_observe") return "Looking at the screen";
-  if (toolName === "browser_navigate")
-    return `Opening page: ${detail(redactActivityUrl(record.url))}`;
+  if (toolName === "browser_navigate") return pageActivity("Opening page", record.url);
   if (toolName === "browser_snapshot") return "Reading the page";
   if (toolName === "browser_act") return "Using the page";
   if (toolName === "computer_act") return "Operating the computer";
@@ -115,12 +127,12 @@ function builtinToolActivity(toolName: string, record: Record<string, unknown>):
   if (toolName === "set_child_bot_model") return "Setting a bot's model";
   if (toolName === "create_child_routine") return `Scheduling routine: ${detail(record.name)}`;
   if (toolName === "remember") return "Saving a note to memory";
-  if (toolName === "read_memory_archive")
+  if (toolName === "recall_memory" && record.past === true)
     return record.query ? "Searching memory archive" : "Reading memory archive";
   if (toolName === "suggest_team_learning") return "Suggesting a team learning";
   if (toolName === "delete_shared_memory") return `Deleting shared memory: ${detail(record.path)}`;
-  if (toolName === "web_search") return `Searching the web: ${detail(record.query)}`;
-  if (toolName === "web_fetch") return `Reading page: ${detail(redactActivityUrl(record.url))}`;
+  if (toolName === "web_search") return "Searching the web";
+  if (toolName === "web_fetch") return pageActivity("Reading", record.url);
   if (toolName === "service_call") return `Using service: ${detail(record.service)}`;
   if (toolName === "skill_read")
     return record.file
@@ -136,19 +148,24 @@ function builtinToolActivity(toolName: string, record: Record<string, unknown>):
   return `Using ${toolName}`;
 }
 
-/** Origin + path only for activity chips; drop userinfo, query, and fragment. */
+/** Keep the site recognizable without showing a path, credentials or search terms. */
+function pageActivity(action: string, value: unknown): string {
+  const url = typeof value === "string" ? URL.parse(value) : null;
+  if (!url || (url.protocol !== "https:" && url.protocol !== "http:"))
+    return action === "Reading" ? "Reading a page" : "Opening a page";
+  return `${action} ${clipToolResultText(url.hostname.replace(/^www\./, ""), ACTIVITY_DETAIL_LIMIT)}`;
+}
+
+/** Origin and path only; drops userinfo, query and fragment. */
 function redactActivityUrl(value: unknown): string {
   const raw = String(value ?? "").trim();
   if (!raw) return raw;
-  try {
-    const url = new URL(raw);
-    url.username = "";
-    url.password = "";
-    url.search = "";
-    url.hash = "";
-    return url.toString();
-  } catch {
-    // Never echo unparsed input — it may still contain userinfo/secrets.
-    return "[invalid URL]";
-  }
+  const url = URL.parse(raw);
+  // Never echo unparsed input: it may still contain userinfo or secrets.
+  if (!url) return "[invalid URL]";
+  url.username = "";
+  url.password = "";
+  url.search = "";
+  url.hash = "";
+  return url.toString();
 }

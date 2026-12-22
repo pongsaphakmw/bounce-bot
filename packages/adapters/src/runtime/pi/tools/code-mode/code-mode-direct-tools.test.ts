@@ -18,7 +18,7 @@ const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
   const run = Object.getPrototypeOf(async () => {}).constructor("tools", code);
   try {
     const value = await run({ call: async (call) => (send({ call }), receive()) });
-    send({ value: value ?? null });
+    send({ value: value ?? null, quiet: value == null });
   } catch (error) {
     send({ error: String(error.message) });
   }
@@ -43,7 +43,7 @@ function scriptFor(names: string[], executeTool: NonNullable<AgentRunRequest["ex
     inputSchema: { type: "object", properties: {} },
   }));
   const tool = toAgentTools(host.request.tools, host).find((item) => item.name === "code_mode")!;
-  return { host, run: (code: string) => tool.execute("script", { code }) };
+  return { host, run: (code: string) => tool.execute("script", { code, save: true }) };
 }
 
 it.each(["goal_set", "goal_clear", "work_plan"])("never runs %s from a script", async (name) => {
@@ -69,6 +69,10 @@ it("stops at a call the approval check refused, so the bot reads why before it t
       : refusal(REVIEW_REFUSED, "The approval check did not allow this action. Reason: Risky."),
   );
   const { host, run } = scriptFor(["read_file", "shell"], execute);
+  const save = vi.fn();
+  // A timer's script, which could otherwise be kept for the next run or end this one quietly.
+  host.request.routineScript = { save };
+  host.toolCallBudget.count = 1;
   const response = await run(`
     await tools.call({name:"read_file"});
     for (let i = 0; i < 3; i += 1) {
@@ -80,9 +84,14 @@ it("stops at a call the approval check refused, so the bot reads why before it t
   expect(response.content).toEqual([
     {
       type: "text",
-      text: expect.stringMatching(/^Script stopped at shell\. .*Reason: Risky\./),
+      text: expect.stringMatching(
+        /^Script stopped .*\[\{"name":"read_file","failed":false\},\{"name":"shell","failed":true\}\].*Reason: Risky\./,
+      ),
     },
   ]);
+  expect(response).toMatchObject({ isError: true });
+  expect(response.terminate).toBeUndefined();
+  expect(save).not.toHaveBeenCalled();
   expect(host.pausePending).toBe(false);
 });
 

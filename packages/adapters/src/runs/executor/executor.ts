@@ -51,12 +51,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
   // it depends on the run row, not on this attempt. A rejected finalizeRun left
   // the run unfinished, so its state survives the retry. The write is fenced by the
   // lease, so it waits out a database failover instead of losing the run's outcome.
-  const events: ThreadEvents = {
-    ...executorDeps.events,
-    finalizeRun: async (input) => {
+  const endRunFor =
+    (scope: ExecutorDeps): ThreadEvents["finalizeRun"] =>
+    async (input) => {
       const result = await retryWhileDatabaseUnavailable(
         () => executorDeps.events.finalizeRun(input),
-        { source: "run finalize", signal: executorDeps.shutdownSignal },
+        { source: "run finalize", signal: scope.shutdownSignal },
       );
       if (result || (await runEndedForThisWorker(executorDeps.prisma, input))) {
         endRunConnectorState(input.runId);
@@ -65,17 +65,21 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       if (result)
         await bestEffort("prompt task callback", promptTaskCallback(executorDeps, input.taskId));
       return result;
-    },
+    };
+  // The goal check runs what it starts through the same ending, without checking the goal again.
+  const withoutGoals: ExecutorDeps = {
+    ...executorDeps,
+    events: { ...executorDeps.events, finalizeRun: endRunFor(executorDeps) },
   };
-  const withoutGoals: ExecutorDeps = { ...executorDeps, events };
   const goalDeps: GoalDeps = {
     ...withoutGoals,
     resolveModel: resolveRunModel.bind(undefined, withoutGoals),
   };
-  // A run that ends in a chat with a goal has the goal checked next.
+  // A run that ends in a chat with a goal has the goal checked next, whichever scope ends it.
+  const finalizeFor = (scope: ExecutorDeps) => goalAwareFinalize(goalDeps, endRunFor(scope));
   const baseDeps: ExecutorDeps = {
-    ...withoutGoals,
-    events: { ...events, finalizeRun: goalAwareFinalize(goalDeps, events.finalizeRun) },
+    ...executorDeps,
+    events: { ...executorDeps.events, finalizeRun: finalizeFor(executorDeps) },
   };
   const services: RunExecutorServices = {
     executorDeps,
@@ -108,6 +112,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         return;
       }
       const hold = holdRun(baseDeps, claim);
+      // The attempt can switch deadlines while saving its workspace.
+      hold.deps.events.finalizeRun = finalizeFor(hold.deps);
       try {
         // Durable run ownership and its heartbeat now carry recovery. Model,
         // integration and computer setup must not occupy a queue dispatch slot.

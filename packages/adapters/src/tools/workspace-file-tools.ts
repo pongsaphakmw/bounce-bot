@@ -333,7 +333,7 @@ function chartPlottedFields(spec: unknown, data?: unknown): string | undefined {
     }
   }
   if (fields.size === 0) return undefined;
-  return [...fields].sort().join("|");
+  return JSON.stringify([...fields].sort());
 }
 
 function chartDataKey(data: unknown): string | undefined {
@@ -507,7 +507,7 @@ export async function renderPlotFromTool(
     else if (!checkingSpec) getLogger().error(`render_plot failed for bot ${botId}: ${message}`);
     return finish({
       error: message,
-      hint: 'Call render_plot with {"charts": true} for runnable example specs, or {"help": true} for the full guide.',
+      hint: 'Use {"charts": "<keyword>"} to search examples or {"help": true} for the guide.',
     });
   }
 }

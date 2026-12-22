@@ -75,6 +75,7 @@ import { listAgentSkillRecords } from "../../tools/skill-tools.js";
 import { resolveUserWebProvider } from "../../web/user-web-provider.js";
 import { mayContainSkillBody } from "../lifecycle/routine-skills.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
+import { bindRunShutdown } from "../lifecycle/run-attempt.js";
 import { PausedTurnModelUnlistedError } from "../lifecycle/run-lifecycle.js";
 import {
   isDelegatedRun,
@@ -143,6 +144,7 @@ export async function loadSavedTurn(services: RunExecutorServices, hold: RunHold
   }
   return {
     turnCheckpoint,
+    pendingWorkspaceSave: saved?.pendingWorkspaceSave,
     introEffects: saved?.introEffects ?? [],
     checkpointLoadError,
     storedTurnCheckpoint,
@@ -232,6 +234,7 @@ export async function loadRunRecords(
     nonOwnerChat: (isDelegatedRun(run.trigger) && !origin) || messagingChannelRun,
   });
   const [
+    sourceMessage,
     { bot, ownerLabs },
     thread,
     messages,
@@ -250,6 +253,7 @@ export async function loadRunRecords(
     runCodeRedactions,
     userWeb,
   ] = await Promise.all([
+    loadRunSourceMessage(hold),
     deps.prisma.bot
       .findUniqueOrThrow({
         where: { id: run.botId },
@@ -464,6 +468,7 @@ export async function loadRunRecords(
     ? await privateChatComputer(deps.prisma, bot, privateMemberUserId)
     : undefined;
   return {
+    sourceMessage,
     privateMemberUserId,
     // A private bot's shared computer is off for every chat; a private chat's run gets its member's own.
     computerOff: !memberComputer && (Boolean(privateMemberUserId) || isPrivateBot(bot)),
@@ -528,12 +533,10 @@ export async function connectRun(
   const { deps, run, runId, fence, computerLease, lease } = hold;
   const { bot, configuredMemory, privateMemberUserId, storedConnections, thread } = parts.records;
   const runAbortController = new AbortController();
+  const toolAbortController = new AbortController();
   hold.abort.controller = runAbortController;
   if (!lease.valid) runAbortController.abort();
-  if (deps.shutdownSignal?.aborted) runAbortController.abort(deps.shutdownSignal.reason);
-  const onShutdown = () => runAbortController?.abort(deps.shutdownSignal?.reason);
-  deps.shutdownSignal?.addEventListener("abort", onShutdown);
-  hold.detachShutdown = () => deps.shutdownSignal?.removeEventListener("abort", onShutdown);
+  bindRunShutdown(hold, deps.shutdownSignal);
   const composioRows = personalComposioConnections(storedConnections);
   let liveSlugs: string[] = [];
   if (needsLivePluginSync(composioRows)) {
@@ -559,7 +562,7 @@ export async function connectRun(
     botId: bot.id,
     runId,
     screenLeaseId: screenLeaseIdForRun(computerLease, runId, fence),
-    signal: runAbortController.signal,
+    signal: AbortSignal.any([runAbortController.signal, toolAbortController.signal]),
     ...connectedContext(connectedPlugins),
   };
   const memoryScope = configuredMemory
@@ -607,6 +610,7 @@ export async function connectRun(
   }).catch(() => []);
   return {
     runAbortController,
+    toolAbortController,
     connectedPlugins,
     context,
     memoryScope,
@@ -618,7 +622,7 @@ export async function connectRun(
 
 export type ConnectedRun = Awaited<ReturnType<typeof connectRun>>;
 
-export async function loadRunSourceMessage({ deps, run }: RunHold) {
+async function loadRunSourceMessage({ deps, run }: RunHold) {
   const sourceMessage =
     (run.trigger === "user" || run.trigger === "follow_up") && run.sourceMessageId
       ? await deps.prisma.message.findUnique({
