@@ -177,6 +177,26 @@ describePostgres("what a run may spend (PostgreSQL)", () => {
     expect(await costs()).toEqual([0.45, 0.47, 0.05]);
   });
 
+  it("counts a call the run can do without, and leaves out one that does not fit", async () => {
+    const run = await createRun();
+    const limit = await limitFor(run, { botCents: 100 });
+    await spend(limit, run, { costUsd: 0.3 });
+    const check = limit.observer(undefined, { skippable: true });
+    const callId = await check.beforeCall(answer({ operationKind: "setup" }));
+    await check.afterCall(callId, { inputTokens: 900, outputTokens: 100, costUsd: 0.65 });
+
+    // $0.95 of $1 is spent, and the closing reply may need $0.10.
+    await expect(check.beforeCall(answer({ operationKind: "setup" }))).rejects.toThrow(
+      SpendLimitReachedError,
+    );
+    expect(limit.reached).toBeUndefined();
+    await expect(limit.observer().beforeCall(answer())).rejects.toThrow(SpendLimitReachedError);
+    limit.close();
+    await expect(check.beforeCall(answer({ maxCostUsd: 0.01 }))).rejects.toThrow(
+      SpendLimitReachedError,
+    );
+  });
+
   it("lets helpers that call at the same time pass the limit by one call at most", async () => {
     const run = await createRun();
     const helpers = await Promise.all(

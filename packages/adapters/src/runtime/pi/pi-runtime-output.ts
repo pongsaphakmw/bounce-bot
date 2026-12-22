@@ -274,6 +274,7 @@ export function createTurnOutput(host: ToolHost, quotaContinuation?: { text: str
           event.message.stopReason === "stop" &&
           !wrapUpSent() &&
           !host.toolCallBudget.refused &&
+          !request.spendLimit?.reached &&
           openWorkContinuations < MAX_OPEN_WORK_CONTINUATIONS &&
           toolCalls > toolCallsAtOpenWorkReminder;
         const openSteps = mayGoOn ? openWorkPlanSteps(agent.state.messages) : [];

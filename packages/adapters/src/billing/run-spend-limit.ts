@@ -89,14 +89,14 @@ function createSpendLimit(
     return Boolean(decision.reached);
   };
   return {
-    observer(inner) {
+    observer(inner, { skippable = false } = {}) {
       const held = new Map<
         string,
         { reservation: string | undefined; priced: boolean; shortReply: number }
       >();
       return {
         async beforeCall(call) {
-          if (reached && !closing) throw new SpendLimitReachedError();
+          if (reached && (skippable || !closing)) throw new SpendLimitReachedError();
           const callId = call.callId ?? randomUUID();
           const { priced, most, shortReply } = callBounds(call);
           unpriced ||= !priced;
@@ -115,7 +115,7 @@ function createSpendLimit(
             },
             closing ? 0 : (closingReplyUsd ?? shortReply),
           );
-          if (note(decision)) throw new SpendLimitReachedError();
+          if (skippable ? decision.reached : note(decision)) throw new SpendLimitReachedError();
           try {
             const reservation = await inner?.beforeCall({ ...call, callId });
             held.set(callId, { reservation, priced, shortReply });

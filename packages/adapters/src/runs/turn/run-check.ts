@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { ModelCallObserver, RunSpendLimit } from "@rakazo/adapter-kit";
 import { DecisionProviderError } from "@rakazo/adapter-kit";
 import { deadlineSignal, redactSecrets } from "@rakazo/core";
 import { bestEffort, getLogger } from "@rakazo/logging";
@@ -46,6 +47,7 @@ type CheckRun = {
   /** The run's secret values, removed from what is sent. Keys the check loads are added. */
   secrets: string[];
   context: { signal: AbortSignal };
+  spendLimit?: RunSpendLimit;
 };
 
 type CheckQuestion<Choice extends string> = {
@@ -134,7 +136,7 @@ export async function withCheckModel<Answer>(
   ctx: CheckRun,
   ask: (model: CheckModel) => Promise<Answer | undefined>,
 ): Promise<Answer | undefined> {
-  const { deps, runId } = ctx;
+  const { deps, runId, spendLimit } = ctx;
   const { userId, spaceId } = ctx.run;
   const { signal } = ctx.context;
   try {
@@ -154,6 +156,10 @@ export async function withCheckModel<Answer>(
       botId: ctx.bot.id,
       threadId: ctx.thread.id,
       operationId: `check:${runId}:${randomUUID()}`,
+      // A check is a help to the run, so one that does not fit is left out and ends nothing.
+      spendLimit: spendLimit && {
+        observer: (inner?: ModelCallObserver) => spendLimit.observer(inner, { skippable: true }),
+      },
     };
     let answer: Answer | undefined;
     await reviewWithBackups(

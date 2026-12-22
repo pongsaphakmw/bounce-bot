@@ -106,6 +106,7 @@ describePostgres("the look for a passed-over request before a run ends (PostgreS
     judge?: Judge;
     checkModel?: string;
     experiments?: string;
+    runLimitCents?: number;
   }) {
     const id = randomUUID();
     users.push(id);
@@ -141,7 +142,14 @@ describePostgres("the look for a passed-over request before a run ends (PostgreS
       data: { spaceId: id, userId: id, scopeKey: id, homeKey: id, kind: "fake", state: "running" },
     });
     const bot = await system.bot.create({
-      data: { spaceId: id, userId: id, name: "Fixture", color: "test", computerId: computer.id },
+      data: {
+        spaceId: id,
+        userId: id,
+        name: "Fixture",
+        color: "test",
+        computerId: computer.id,
+        runLimitCents: options.runLimitCents,
+      },
     });
     const thread = await system.thread.create({ data: { spaceId: id, userId: id, botId: bot.id } });
     const owner = { spaceId: id, userId: id };
@@ -352,6 +360,43 @@ describePostgres("the look for a passed-over request before a run ends (PostgreS
       "run.requests_continued": false,
     });
     expect(finished(runId)?.["run.requests_missed"]).toBe(missed);
+  });
+
+  it("counts its check toward the run's spending limit, and leaves out one that does not fit", async () => {
+    for (const spentUsd of [0, 99.99]) {
+      const judge = judged("done", "done", "done");
+      const { id, listed, run, requests, said, finished, status } = await chat({
+        answers: [
+          async () => {
+            // The list of what was asked is made beside the reply, by the same small model.
+            await vi.waitFor(() => expect(listed).toHaveBeenCalled());
+            const { id: runId } = await system.run.findFirstOrThrow({ where: { userId: id } });
+            // As a helper of the run would.
+            await system.usageRecord.create({
+              data: {
+                ...{ userId: id, spaceId: id, parentRunId: runId, costUsd: spentUsd },
+                ...{ provider: "openrouter", model: MAIN_MODEL },
+              },
+            });
+            return { text: "The login is fixed." };
+          },
+        ],
+        judge,
+        runLimitCents: 10_000,
+      });
+      const runId = await run();
+      expect(judge).toHaveBeenCalledTimes(spentUsd ? 0 : 1);
+      const checks = await system.usageRecord.findMany({
+        where: { parentRunId: runId, model: { contains: "gpt-4o-mini" } },
+      });
+      expect(checks).toHaveLength(spentUsd ? 1 : 2);
+      expect(checks.every(({ heldUsd }) => heldUsd !== null)).toBe(true);
+      // The reply was whole, so nothing about a limit is added to it.
+      expect(requests).toHaveLength(1);
+      expect(await said()).toEqual(["The login is fixed."]);
+      expect(await status(runId)).toBe("completed");
+      expect(finished(runId)?.["run.end_reason"]).toBe("completed");
+    }
   });
 
   it("asks a model that can only pick one question a part, in one call", async () => {

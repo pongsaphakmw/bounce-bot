@@ -1,6 +1,6 @@
 import type { AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
-import type { AgentRunRequest, AgentRuntimeEvent } from "@rakazo/adapter-kit";
+import type { AgentRunRequest, AgentRuntimeEvent, RunSpendLimit } from "@rakazo/adapter-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTOMATED_MESSAGE_LABEL } from "../../messaging/automated-messages.prompt.js";
 import { saveWorkPlan, WORK_PLAN_TOOL } from "../../tasks/work-plan.js";
@@ -111,7 +111,11 @@ const lastUserText = (context: Context) => {
 type Ending = Extract<AgentRuntimeEvent, { type: "ending" }>;
 
 /** `onEnding` makes the run one whose consumer is asked before it ends. */
-async function run(onEnding?: (event: Ending) => void, controller = new AbortController()) {
+async function run(
+  onEnding?: (event: Ending) => void,
+  controller = new AbortController(),
+  spendLimit?: RunSpendLimit,
+) {
   const events: AgentRuntimeEvent[] = [];
   const onWorkPlanReminder = vi.fn();
   const input = {
@@ -126,6 +130,7 @@ async function run(onEnding?: (event: Ending) => void, controller = new AbortCon
     executeTool: vi.fn(async (_name: string, args: Record<string, unknown>) => saveWorkPlan(args)),
     onWorkPlanReminder,
     confirmsEnding: Boolean(onEnding),
+    spendLimit,
   } as unknown as AgentRunRequest;
   for await (const event of new PiAgentRuntime().run(input, {
     operationId: "operation",
@@ -285,6 +290,41 @@ describe("Pi runtime asking before the turn ends", () => {
     expect(asked).not.toHaveBeenCalled();
     expect(contexts).toHaveLength(3);
     expect(events.at(-1)).toMatchObject({ type: "done", endReason: "tool_cap" });
+  });
+
+  it("neither asks nor reminds once the spending limit is reached", async () => {
+    let reached: RunSpendLimit["reached"];
+    let closing = false;
+    const limit = {
+      observer: (inner: unknown) => inner,
+      get reached() {
+        return reached;
+      },
+      get closing() {
+        return closing;
+      },
+      close: () => {
+        closing = true;
+      },
+      unpriced: false,
+      check: async () => Boolean(reached),
+    } as unknown as RunSpendLimit;
+    const contexts = scripted([
+      [plan("plan-1", [true, false])],
+      [{ type: "text", text: "This is as far as I got." }],
+    ]);
+    // Another call of the run, such as a helper's, reaches it while the reply is written.
+    const answer = providerState.stream.getMockImplementation()!;
+    providerState.stream.mockImplementation((...args: unknown[]) => {
+      if (contexts.length === 1) reached = "spend_limit";
+      return answer(...args);
+    });
+    const asked = missing("email Sam");
+
+    const events = await run(asked, undefined, limit);
+
+    expect(asked).not.toHaveBeenCalled();
+    expect(events.planReminders).toBe(0);
   });
 
   it("stops while it waits for the answer", async () => {

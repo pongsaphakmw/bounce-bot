@@ -425,8 +425,11 @@ export interface ModelCallObserver {
  * once a call did not fit it runs no more tools and closes the turn with one short reply.
  */
 export interface RunSpendLimit {
-  /** Holds each call's cost from the limit, then lets the credential's own observer have it. */
-  observer(inner?: ModelCallObserver): ModelCallObserver;
+  /**
+   * Holds each call's cost from the limit, then lets the credential's own observer have it. The run
+   * can do without a `skippable` call: one that does not fit is not made, and the run goes on.
+   */
+  observer(inner?: ModelCallObserver, options?: { skippable?: boolean }): ModelCallObserver;
   /** Which limit refused a call; undefined while calls still fit. */
   readonly reached: "spend_limit" | "goal_spend_limit" | undefined;
   /** The room kept for the closing reply is open, for that reply alone. */
