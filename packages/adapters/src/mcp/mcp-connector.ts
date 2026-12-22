@@ -19,7 +19,7 @@ import { ownMcpServerIn, usableMcpServerIn } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { catalogToolPrefix } from "../approvals/approval-effect.js";
-import { matchedCalendarProfileId } from "../calendar/calendar-profiles.js";
+import { calendarReadBacks, matchedCalendarProfileId } from "../calendar/calendar-profiles.js";
 import {
   combineSignals,
   redactConnectorPayload,
@@ -48,7 +48,7 @@ import {
   UNAVAILABLE_TOOL,
   unavailableTool,
 } from "./mcp-connector.tool-definition.js";
-import { ownerCallFailure, signInRequired } from "./mcp-owner-call.js";
+import { outcomeUnknown, ownerCallFailure, signInRequired } from "./mcp-owner-call.js";
 import { DEFAULT_MCP_INSTALL_TIMEOUT_MS, defaultMcpPackagesRoot } from "./mcp-package-installer.js";
 import { needsMcpReauthorization, reportExpiredMcpSignIn } from "./mcp-reconnect-card.js";
 import type { McpServerHealthUpdate } from "./mcp-server-health.js";
@@ -377,6 +377,9 @@ export class McpConnector implements ConnectorProvider {
           );
           this.discoveryBackoff.delete(key);
           this.unavailable.delete(key);
+          const { calendarProfiles } = this.options;
+          const calendarProfile = matchedCalendarProfileId(listed.tools, calendarProfiles);
+          const readBacks = calendarReadBacks(calendarProfile, calendarProfiles);
           // Only a listing the server answered says it is healthy; a cached one says nothing.
           if (!listed.cached && server.healthMessage !== MCP_TOOL_AUTH_FAILURE)
             void this.sessions.recordHealth(
@@ -385,10 +388,7 @@ export class McpConnector implements ConnectorProvider {
                 status: "ok",
                 message: null,
                 toolCount: listed.tools.length,
-                calendarProfile: matchedCalendarProfileId(
-                  listed.tools,
-                  this.options.calendarProfiles,
-                ),
+                calendarProfile,
               },
               { revision: server.revision },
             );
@@ -423,6 +423,7 @@ export class McpConnector implements ConnectorProvider {
                 },
               }),
               ...mcpContinuationApproval(tool.name),
+              readBack: readBacks.get(tool.name),
               route: {
                 connectorId: "mcp",
                 resourceId: assignment.serverId,
@@ -635,7 +636,11 @@ export class McpConnector implements ConnectorProvider {
       call.approvalBinding,
     );
     if ("error" in outcome) {
-      yield { type: "error", message: outcome.error };
+      yield {
+        type: "error",
+        message: outcome.error,
+        ...(outcome.unanswered ? { reason: "no_answer" as const } : {}),
+      };
       return;
     }
     const { result, secrets } = outcome;
@@ -733,7 +738,10 @@ export class McpConnector implements ConnectorProvider {
       )
         await recordAuth(true);
       await this.evictBroken(key, used, error, context.signal);
-      return { error: sanitizeConnectorError(error, secrets()) };
+      return {
+        error: sanitizeConnectorError(error, secrets()),
+        unanswered: used !== undefined && outcomeUnknown(error),
+      };
     }
   }
 

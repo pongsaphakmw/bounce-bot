@@ -1056,6 +1056,23 @@ describe("thread cards", () => {
     expect(styleOf(card).width).toBeUndefined();
   });
 
+  it("adds what reading an approved write back showed, and nothing when it was not checked", () => {
+    const shown = (["found", "not_found", undefined] as const).map((check) => {
+      const actions = [
+        { id: "allow", label: "Allow once" },
+        { id: "deny", label: "Deny" },
+      ];
+      const answered = { status: "answered" as const, answer: "allow", actions };
+      renderAsk({ ...answered, text: "Send?", approvalEffectId: "effect-1", check }, false);
+      return container.textContent;
+    });
+    expect(shown).toEqual([
+      "SendAllowed onceChecked",
+      "SendAllowed onceNot found there",
+      "SendAllowed once",
+    ]);
+  });
+
   it("only routes opted-in question details to Markdown", () => {
     const detail = "The **total** is set.";
     for (const detailMarkdown of [true, undefined] as const) {

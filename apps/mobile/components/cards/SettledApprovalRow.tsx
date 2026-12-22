@@ -14,6 +14,7 @@ import type { withUserBubble } from "../../lib/messages/user-bubble";
 import { NativeSymbol } from "../native/native-symbol";
 import type { MessageActionProps } from "../thread/message-bubble";
 import { RedoSkippedAction } from "./redo-skipped-action";
+import { WriteCheckWord } from "./WriteCheckWord";
 
 type AskMessageBlock = Extract<MessageBlock, { kind: "ask" }>;
 type AskAction = NonNullable<AskMessageBlock["actions"]>[number];
@@ -57,11 +58,17 @@ export function SettledApprovalRow({
   const title = settledApprovalTitle(askBlock.text);
   const label = askBlock.redone ? t`Picked up` : askBlock.expired ? t`Expired` : statusLabel;
   const accepted = isApprovalAccepted(askBlock, askBlock.answer);
+  const statusStyle = {
+    color: tokens.faintForeground,
+    ...typeScale.secondary,
+    fontWeight: fontWeight.medium,
+  };
   const row = (
     <View
       style={{
         flexDirection: "row",
-        flexWrap: askBlock.detail ? "nowrap" : "wrap",
+        // A checked write's longer status goes under the title rather than squeezing it out.
+        flexWrap: askBlock.detail && !askBlock.check ? "nowrap" : "wrap",
         alignItems: "center",
         gap: 8,
         paddingVertical: 4,
@@ -90,15 +97,10 @@ export function SettledApprovalRow({
           {title}
         </Text>
       </View>
-      <Text
-        style={{
-          color: tokens.faintForeground,
-          ...typeScale.secondary,
-          fontWeight: fontWeight.medium,
-        }}
-      >
-        {label}
-      </Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Text style={statusStyle}>{label}</Text>
+        <WriteCheckWord check={askBlock.check} style={statusStyle} />
+      </View>
     </View>
   );
   return (

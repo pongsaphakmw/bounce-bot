@@ -381,7 +381,9 @@ describe("ComposioConnector over the fake Composio client", () => {
 
     await expect(
       run(connector, "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", { message_id: "missing" }, ctx),
-    ).resolves.toEqual([{ type: "error", message: "Message not found: missing" }]);
+    ).resolves.toEqual([
+      { type: "error", message: "Message not found: missing", reason: "not_found" },
+    ]);
     expect(fake.executions.map((entry) => entry.tool)).toEqual([
       "GMAIL_FETCH_EMAILS",
       "GMAIL_SEND_EMAIL",

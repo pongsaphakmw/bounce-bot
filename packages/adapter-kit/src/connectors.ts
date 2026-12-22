@@ -15,6 +15,8 @@ export interface ConnectorTool {
   outgoingDraft?: OutgoingDraftDescriptor;
   /** Declared effect. `false` forces approval; `true` never relaxes the name-based gate. */
   readOnly?: boolean;
+  /** Set on a write whose item can be read back; see WriteReadBack. */
+  readBack?: WriteReadBack;
   /** Set only by the registry for providers that vet tool effects. */
   readOnlyVetted?: boolean;
   /** Set for adapter-owned tool-discovery / schema-lookup helpers that neither read nor change user data. */
@@ -51,6 +53,30 @@ export type OutgoingDraftDescriptor = {
 );
 
 /**
+ * How to learn whether the service really holds the one item a write made: a read on the same
+ * connection, built from the write's arguments and its answer. A provider declares it only where
+ * the answer is certain. Tools go by the provider's own names.
+ */
+export interface WriteReadBack {
+  tool: string;
+  /** Undefined when the answer names no item to read. */
+  args(write: Record<string, unknown>, answer: unknown): Record<string, unknown> | undefined;
+  /**
+   * What the read's answer shows. False only when the service would show the item by now; undefined
+   * when the answer does not settle it. An error with the reason `not_found` counts as false.
+   */
+  there(read: unknown, write: Record<string, unknown>, answer: unknown): boolean | undefined;
+  /** For a write whose answer never came, and so named no item: an exact search for it. */
+  lost?: {
+    tool: string;
+    /** `since` is when the write started. Undefined when the write is too vague to match. */
+    args(write: Record<string, unknown>, since: Date): Record<string, unknown> | undefined;
+    /** How many items are exactly the one written; undefined when the read may not show them all. */
+    matches(read: unknown, write: Record<string, unknown>, since: Date): number | undefined;
+  };
+}
+
+/**
  * Where a batch tool's arguments name the actions it runs: `args[items][i][action]`, each with
  * its own arguments at `args[items][i][arguments]`. Approval rules and the read/write check judge
  * those actions, never the batch tool, so allowing one action cannot allow the rest.
@@ -69,6 +95,11 @@ export interface ToolBatch {
     resolve: (paths: readonly string[], signal: AbortSignal) => Promise<object | undefined>;
   };
   outgoingDrafts?: Readonly<Record<string, OutgoingDraftDescriptor>>;
+  /**
+   * How a call with these arguments is read back when it runs exactly one action: through this
+   * batch tool, with the one read in it, on the account the write named. Undefined for more actions.
+   */
+  readBack?(args: Record<string, unknown>): WriteReadBack | undefined;
 }
 
 export interface ConnectorRoute {
@@ -114,7 +145,16 @@ export type ConnectorEvent =
   | { type: "result"; data: unknown }
   /** Follows the call's `result` when its tool has an app. */
   | { type: "app"; app: ConnectorApp }
-  | { type: "error"; message: string; logIds?: string[] };
+  | {
+      type: "error";
+      message: string;
+      logIds?: string[];
+      /**
+       * `not_found`: the service said the item asked for does not exist. `no_answer`: the call
+       * reached the service and its answer never came, so it may have run.
+       */
+      reason?: "not_found" | "no_answer";
+    };
 
 export interface ConnectorCapabilities {
   discover: boolean;

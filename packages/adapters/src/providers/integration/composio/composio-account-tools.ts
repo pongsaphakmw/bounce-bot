@@ -31,6 +31,8 @@ import { composioSlugKey } from "./composio-connection-state.js";
 import type { ComposioSession } from "./composio-connector.js";
 import {
   composioResultError,
+  isUnansweredCall,
+  missingItem,
   sanitizeIntegrationError,
   sanitizePayload,
   withRecoveryHint,
@@ -182,6 +184,7 @@ export function composioAccountTools(
     call: ConnectorCall,
     context: AdapterContext,
   ): AsyncIterable<ConnectorEvent> {
+    let sent = false;
     try {
       if (isLazyCatalogControlRoute(call.route)) {
         yield* executeLazyCatalogControl(call, catalogEntries(await tools(context)), (resolved) =>
@@ -214,12 +217,11 @@ export function composioAccountTools(
         yield { type: "error", message: "The selected account needs to be reconnected." };
         return;
       }
-      const result = await session.execute(
-        route.toolName,
-        await prepareArgs(route.toolName, call.args, context),
-        undefined,
-        { signal: context.signal },
-      );
+      const args = await prepareArgs(route.toolName, call.args, context);
+      sent = true;
+      const result = await session.execute(route.toolName, args, undefined, {
+        signal: context.signal,
+      });
       if (result.error || result.resultType !== "completed") {
         yield {
           type: "error",
@@ -228,12 +230,17 @@ export function composioAccountTools(
               composioResultError(result.error || `${route.toolName} failed`, result.data),
             ),
           ),
+          ...missingItem(result.data),
         };
         return;
       }
       yield { type: "result", data: sanitizePayload({ data: result.data, logId: result.logId }) };
     } catch (error) {
-      yield { type: "error", message: withRecoveryHint(sanitizeIntegrationError(error)) };
+      yield {
+        type: "error",
+        message: withRecoveryHint(sanitizeIntegrationError(error)),
+        ...(sent && isUnansweredCall(error) ? { reason: "no_answer" as const } : {}),
+      };
       // As in ComposioConnector.execute: a cancelled call may have run, so it gets no result.
       context.signal.throwIfAborted();
     }

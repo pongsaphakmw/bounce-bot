@@ -50,6 +50,7 @@ import { OptionRow } from "./OptionRow";
 import { RedoSkippedButton } from "./RedoSkippedButton";
 import { RoutineApprovalDetail } from "./RoutineApprovalDetail";
 import { SecretAskCard } from "./SecretAskCard";
+import { WriteCheckWord } from "./WriteCheckWord";
 
 export type AskBlock = Extract<ThreadMessage["blocks"][number], { kind: "ask" }>;
 
@@ -354,7 +355,10 @@ function PromptAskCard({
         >
           {icon}
           <span className="min-w-0 break-words font-medium text-muted-foreground">{title}</span>
-          <span className="shrink-0 text-muted-foreground">{statusLabel}</span>
+          <span className="flex shrink-0 gap-x-2 text-muted-foreground">
+            {statusLabel}
+            <WriteCheckWord check={block.check} />
+          </span>
           {onRedo ? <RedoSkippedButton onRedo={onRedo} /> : null}
         </div>
       );
@@ -362,18 +366,26 @@ function PromptAskCard({
     return (
       <Collapsible data-testid="settled-approval" className="max-w-lg">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <CollapsibleTrigger className="group flex min-h-7 max-w-full cursor-pointer items-center gap-2 rounded-md py-0.5 pe-1.5 text-start text-body-sm text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-            <ChevronRight
-              aria-hidden
-              size={14}
-              strokeWidth={1.8}
-              className="shrink-0 transition-transform duration-150 group-data-panel-open:rotate-90 motion-reduce:transition-none"
-            />
-            {icon}
-            <span className="min-w-0 truncate font-medium group-data-panel-open:overflow-visible group-data-panel-open:whitespace-normal">
-              {title}
+          <CollapsibleTrigger className="group flex max-w-full cursor-pointer items-start gap-2 rounded-md py-[5px] pe-1.5 text-start text-body-sm text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+            <span className="flex h-lh shrink-0 items-center gap-2">
+              <ChevronRight
+                aria-hidden
+                size={14}
+                strokeWidth={1.8}
+                className="shrink-0 transition-transform duration-150 group-data-panel-open:rotate-90 motion-reduce:transition-none"
+              />
+              {icon}
             </span>
-            <span className="shrink-0 text-muted-foreground">{statusLabel}</span>
+            {/* A checked write's longer status goes under the title rather than squeezing it out. */}
+            <span className={cn("flex min-w-0 items-center gap-x-2", block.check && "flex-wrap")}>
+              <span className="min-w-0 truncate font-medium group-data-panel-open:overflow-visible group-data-panel-open:whitespace-normal">
+                {title}
+              </span>
+              <span className="flex shrink-0 gap-x-2 text-muted-foreground">
+                {statusLabel}
+                <WriteCheckWord check={block.check} />
+              </span>
+            </span>
           </CollapsibleTrigger>
           {onRedo ? <RedoSkippedButton onRedo={onRedo} /> : null}
         </div>

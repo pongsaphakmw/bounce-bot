@@ -219,6 +219,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     dismissed: z.literal(true).optional(),
     /** An approval nobody answered before an unattended run's card expired; it was not done. */
     expired: z.literal(true).optional(),
+    /** On an approved app write, whether reading the item back found it; absent when not checked. */
+    check: z.enum(["found", "not_found"]).optional(),
     /** A login the user used for this run only instead of saving it. */
     remembered: z.literal(false).optional(),
     actions: z

@@ -1284,6 +1284,33 @@ it("collapses a settled approval into a disclosure row and reveals its detail on
   );
 });
 
+it("adds what reading an approved write back showed, and nothing when it was not checked", async () => {
+  for (const detail of [undefined, "Summary: Design review"]) {
+    const words: string[] = [];
+    for (const check of ["found", "not_found", undefined] as const) {
+      await render({
+        kind: "ask",
+        approvalEffectId: "effect-1",
+        text: "Create event Design review?",
+        detail,
+        status: "answered",
+        answer: "allow",
+        actions: [
+          { id: "allow", label: "Allow once" },
+          { id: "deny", label: "Deny" },
+        ],
+        check,
+      });
+      words.push(container.textContent!);
+    }
+    expect(words).toEqual([
+      "Create event Design reviewAllowed onceChecked",
+      "Create event Design reviewAllowed onceNot found there",
+      "Create event Design reviewAllowed once",
+    ]);
+  }
+});
+
 it("discloses extra lines of a multi-line tool detail behind Details", async () => {
   await render({
     kind: "ask",

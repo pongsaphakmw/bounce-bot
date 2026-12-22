@@ -18,6 +18,7 @@ import { NativeActionButton } from "../native/native-action-button";
 import { NativeSymbol } from "../native/native-symbol";
 import { RedoSkippedAction } from "./redo-skipped-action";
 import { ThreadCard, ThreadCardActions } from "./ThreadCard";
+import { WriteCheckWord } from "./WriteCheckWord";
 
 export function OutgoingDraftCard({
   block,
@@ -158,17 +159,20 @@ export function OutgoingDraftCard({
           />
         </ThreadCardActions>
       ) : (
-        <Text style={caption}>
-          {block.redone
-            ? t`Picked up`
-            : status === "expired"
-              ? t`Expired`
-              : status === "discarded"
-                ? t`Discarded`
-                : status === "approved"
-                  ? t`Approved`
-                  : t`No longer active`}
-        </Text>
+        <View style={styles.status}>
+          <Text style={caption}>
+            {block.redone
+              ? t`Picked up`
+              : status === "expired"
+                ? t`Expired`
+                : status === "discarded"
+                  ? t`Discarded`
+                  : status === "approved"
+                    ? t`Approved`
+                    : t`No longer active`}
+          </Text>
+          <WriteCheckWord check={block.check} style={caption} />
+        </View>
       )}
       <RedoSkippedAction block={block} messageId={messageId} />
       {answer.error ? (
@@ -183,6 +187,7 @@ export function OutgoingDraftCard({
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 6 },
   headerLabel: { fontWeight: "500" },
+  status: { flexDirection: "row", gap: 8 },
   replyLink: { marginStart: "auto", flexDirection: "row", alignItems: "center", gap: 3 },
   pressed: { opacity: 0.6 },
   warning: { ...typeScale.secondary, borderStartWidth: 2, paddingStart: 10 },

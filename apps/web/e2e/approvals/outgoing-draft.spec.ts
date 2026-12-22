@@ -53,3 +53,19 @@ test("a batched app action approval shows its details and controls", async ({ pa
   await card.scrollIntoViewIfNeeded();
   await captureScreenshot(page, testInfo, "01-batched-app-action-approval-card");
 });
+
+test("a checked app write says so without squeezing out its title", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 1300 });
+  await page.goto("/e2e/fixtures/gallery.html?embed&scenario=checked-writes&theme=light");
+  const rows = page.getByTestId("settled-approval");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(0)).toContainText("Allowed onceChecked");
+  await expect(rows.nth(1)).toContainText("Allowed onceNot found there");
+  await expect(rows.nth(2)).toHaveText("Create event Design reviewAllowed once");
+  const title = rows.nth(1).getByText("Create event Design review", { exact: true });
+  expect(await title.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  const drafts = page.getByTestId("outgoing-draft-card");
+  await expect(drafts.nth(0)).toContainText("ApprovedChecked");
+  await expect(drafts.nth(1)).toContainText("ApprovedNot found there");
+  await captureScreenshot(page, testInfo, "checked-app-writes-phone");
+});

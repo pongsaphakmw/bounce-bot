@@ -1,3 +1,4 @@
+import { isRecord } from "@rakazo/core";
 import type { AccessRefusal } from "./composio-refusals.prompt.js";
 import { ACCESS_RECOVERY } from "./composio-refusals.prompt.js";
 
@@ -8,6 +9,32 @@ export function isComposioOutage(error: unknown): boolean {
   const status = error.status;
   if (status === undefined) return true;
   return typeof status === "number" && (status === 408 || status === 429 || status >= 500);
+}
+
+/** Whether a call that was sent got no answer from the app, so it may have run. */
+export function isUnansweredCall(error: unknown): boolean {
+  // The SDK wraps the API's own error.
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  return isComposioOutage(cause) && (cause as { status?: unknown }).status !== 429;
+}
+
+/** The response of the only action a batch ran, from its `data`; undefined for none or several. */
+export function onlyBatchResponse(data: unknown): Record<string, unknown> | undefined {
+  const results = isRecord(data) ? data.results : undefined;
+  const only: unknown = Array.isArray(results) && results.length === 1 ? results[0] : undefined;
+  return isRecord(only) && isRecord(only.response) ? only.response : undefined;
+}
+
+/** An app's own 404 for the item an action named, marked for a caller that checks for the item. */
+export function missingItem(data: unknown): { reason?: "not_found" } {
+  const own = onlyBatchResponse(data)?.data ?? data;
+  return isRecord(own) && own.status_code === 404 ? { reason: "not_found" } : {};
+}
+
+export function isComposioNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { status?: unknown; statusCode?: unknown };
+  return candidate.status === 404 || candidate.statusCode === 404;
 }
 
 /** The session named a connected account the provider no longer has for this user. */

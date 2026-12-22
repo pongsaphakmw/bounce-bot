@@ -23,6 +23,7 @@ import { Notice } from "../Notice";
 import { ChatCard, ChatCardActions, ChatCardHeader } from "./ChatCard";
 import { ChatCardStatus } from "./ChatCardStatus";
 import { RedoSkippedButton } from "./RedoSkippedButton";
+import { WriteCheckWord } from "./WriteCheckWord";
 
 export function OutgoingDraftCard({
   block,
@@ -186,15 +187,18 @@ export function OutgoingDraftCard({
         </ChatCardActions>
       ) : (
         <ChatCardStatus checked={status === "approved"}>
-          {block.redone
-            ? t`Picked up`
-            : status === "expired"
-              ? t`Expired`
-              : status === "discarded"
-                ? t`Discarded`
-                : status === "approved"
-                  ? t`Approved`
-                  : t`No longer active`}
+          <span className="flex flex-wrap gap-x-2">
+            {block.redone
+              ? t`Picked up`
+              : status === "expired"
+                ? t`Expired`
+                : status === "discarded"
+                  ? t`Discarded`
+                  : status === "approved"
+                    ? t`Approved`
+                    : t`No longer active`}
+            <WriteCheckWord check={block.check} />
+          </span>
         </ChatCardStatus>
       )}
       {onRedo ? (
