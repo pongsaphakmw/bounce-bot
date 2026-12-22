@@ -12,4 +12,6 @@ export const EXPERIMENTS = {
   "trial-model-picker": ["quick", "classic"],
   "onboarding-walkthrough": ["classic", "walkthrough"],
   "first-routine-offer": ["control", "offer"],
+  /** The system keeps its own list of what a person asked a run for (`request-list.ts`). */
+  "request-tracking": ["control", "tracked"],
 } as const satisfies ExperimentCatalog;

@@ -612,6 +612,7 @@ describe("thread lock transaction budget", () => {
       $queryRaw: vi.fn(async () => []),
       $executeRaw: vi.fn(async () => 0),
       goal: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+      runRequest: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       threadRead: {
         deleteMany: vi.fn(async () => ({ count: 0 })),
         updateMany: vi.fn(async () => ({ count: 0 })),
@@ -6015,6 +6016,7 @@ describe("clearThread", () => {
       $queryRaw: vi.fn(async () => []),
       $executeRaw: vi.fn(async () => 0),
       goal: { deleteMany: vi.fn(async () => ({ count: 0 })), updateMany: vi.fn() },
+      runRequest: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       threadRead: {
         deleteMany: vi.fn(async () => ({ count: 0 })),
         updateMany: vi.fn(async () => ({ count: 0 })),
@@ -6105,6 +6107,7 @@ describe("clearThread", () => {
     const tx = {
       $executeRaw: vi.fn(async () => 0),
       goal: { deleteMany: vi.fn(async () => ({ count: 0 })), updateMany: vi.fn() },
+      runRequest: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       threadRead: {
         deleteMany: vi.fn(async () => ({ count: 0 })),
         updateMany: vi.fn(async () => ({ count: 0 })),

@@ -47,6 +47,7 @@ import {
   offeredFleetTools,
 } from "../tools/run-tool-selection.js";
 import { applyTool } from "../tools/run-tools.js";
+import { listFirstRequest, listJoinedRequests } from "./request-list.js";
 import { consumeRunEvents, handbackSaveTarget } from "./run-turn.js";
 import { claimRunSteering } from "./run-turn-images.js";
 import { appendToolCompletionAudit, toolCompletionOutcome } from "./tool-completion-audit.js";
@@ -106,6 +107,7 @@ export async function runModelTurn(
       .catch((error: unknown) => getLogger().warn("run.prompt_version_failed", { error }));
     const request = modelTurnRequest(services, hold, turn);
     request.routineScript = await prepareRoutineScript(ctx, request, turn.prompt.basePrompt);
+    listFirstRequest(ctx, turn.records.routineInstructions);
     const runtimeEvents = deps.runtime.run(request, {
       ...context,
       signal: AbortSignal.any([context.signal, ctx.runtimeAbortController.signal]),
@@ -481,6 +483,7 @@ function modelTurnRequest(
           resumeAnswerReplyContexts,
         },
       );
+      listJoinedRequests(ctx, messages);
       for (const message of messages) {
         if (containsMeetingTranscript(message.text))
           await markReadOutsideContent(ctx, message.text);

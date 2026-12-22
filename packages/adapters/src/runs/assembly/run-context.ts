@@ -299,6 +299,8 @@ export interface RunState {
     /** A sign-up the bot started and no call has finished waiting on. */
     signUp?: CredentialProxySignUpState;
   };
+  /** The list of what the person asked for, while it is made beside the turn. Never rejects. */
+  requestList?: Promise<void>;
   handedOff: boolean;
   terminalCheckpointComplete: boolean;
 }

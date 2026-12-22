@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DecisionProviderError } from "@rakazo/adapter-kit";
 import { deadlineSignal, redactSecrets } from "@rakazo/core";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { z } from "zod";
@@ -59,8 +60,26 @@ type CheckAnswer<Choice extends string> =
   /** `confidence` is how likely the choice is right, from 0 to 1. */
   { status: "answered"; choice: Choice; confidence: number; model: string } | { status: "unknown" };
 
-/** What one checker said: an answer it is sure enough of, unsure, or nothing usable. */
-type Reply = { choice: string; confidence: number; model: string } | "unsure" | "unavailable";
+/** One pick of a decision model, or "unsure" below the confidence floor. */
+type Picked = { choice: string; confidence: number } | "unsure";
+
+/**
+ * One checker as it can be asked. A chat model replies with JSON (undefined when it failed or the
+ * reply is none); a decision model only picks, for each question, one of the choices given.
+ */
+export type CheckModel =
+  | {
+      kind: "chat";
+      name: string;
+      json: (ask: { instructions: string; prompt: string }) => Promise<unknown>;
+    }
+  | {
+      kind: "choices";
+      pick: (
+        state: Record<string, unknown>,
+        questions: Record<string, { instructions: string; criteria: Record<string, string> }>,
+      ) => Promise<{ name: string; picks: Record<string, Picked> }>;
+    };
 
 /**
  * Asks the check model one narrow question about the run. Never throws: no model, an outage, a
@@ -70,19 +89,60 @@ export async function askCheck<Choice extends string>(
   ctx: CheckRun,
   ask: CheckQuestion<Choice>,
 ): Promise<CheckAnswer<Choice>> {
-  const unknown = { status: "unknown" } as const;
+  const reply = await withCheckModel(ctx, async (model): Promise<Reply | undefined> => {
+    // Redact before clipping, so a cut cannot leave part of a secret behind.
+    const question = clip(redactSecrets(ask.question, ctx.secrets), MAX_QUESTION_CHARS);
+    const evidence = clip(redactSecrets(ask.evidence, ctx.secrets), MAX_CHECK_EVIDENCE_CHARS);
+    if (model.kind === "chat") {
+      const answer = ChatAnswer.safeParse(
+        await model.json({
+          instructions: checkInstructions(),
+          prompt: checkPrompt({ question, choices: ask.choices, evidence }),
+        }),
+      );
+      if (!answer.success || !Object.hasOwn(ask.choices, answer.data.choice)) return undefined;
+      if (answer.data.confidence < MIN_CHAT_CONFIDENCE) return "unsure";
+      return { ...answer.data, model: model.name };
+    }
+    const { name, picks } = await model.pick(
+      { evidence },
+      {
+        answer: { instructions: checkDecisionInstructions(question), criteria: ask.choices },
+      },
+    );
+    const { answer } = picks;
+    return answer === undefined || answer === "unsure" ? "unsure" : { ...answer, model: name };
+  });
+  if (reply === undefined || reply === "unsure") return { status: "unknown" };
+  return { status: "answered", ...reply, choice: reply.choice as Choice };
+}
+
+/** What one checker said when it could answer: an answer it is sure enough of, or that it is not. */
+type Reply = { choice: string; confidence: number; model: string } | "unsure";
+
+const ChatAnswer = z.object({ choice: z.string(), confidence: z.number().min(0).max(1) });
+
+/**
+ * Puts something to the member's check model, then to each backup while `ask` throws or returns
+ * undefined, which mean the checker could not answer. Never throws: undefined when none could, no
+ * model is set or the run was cancelled. The deadline is each checker's own.
+ */
+export async function withCheckModel<Answer>(
+  ctx: CheckRun,
+  ask: (model: CheckModel) => Promise<Answer | undefined>,
+): Promise<Answer | undefined> {
   const { deps, runId } = ctx;
   const { userId, spaceId } = ctx.run;
   const { signal } = ctx.context;
   try {
-    if (signal.aborted) return unknown;
+    if (signal.aborted) return undefined;
     const role = await effectiveCheckModel(
       deps,
       { userId, spaceId },
       { includedApproval: await modelCreditBillingEnabled(deps) },
     );
     const primary = role.primary ? checkerFromChoice(role.primary) : null;
-    if (role.reviewerBlocked || (!primary && !role.backups.length)) return unknown;
+    if (role.reviewerBlocked || (!primary && !role.backups.length)) return undefined;
     const included = await bestEffort("check.included_checker", includedAutoReviewChecker(deps));
     const scope = {
       runId,
@@ -92,7 +152,7 @@ export async function askCheck<Choice extends string>(
       threadId: ctx.thread.id,
       operationId: `check:${runId}:${randomUUID()}`,
     };
-    let answer: CheckAnswer<Choice> = unknown;
+    let answer: Answer | undefined;
     await reviewWithBackups(
       checkerCandidates({
         primary,
@@ -110,96 +170,84 @@ export async function askCheck<Choice extends string>(
           },
           checker,
         );
-        const reply = await askConnection(ctx, scope.operationId, connection, ask);
-        const model = `${checker.provider}/${checker.model}`;
-        // Only a checker that could not answer hands over to a backup; an unsure one is final.
-        if (reply === "unavailable") return { decision: "error", model };
-        if (reply !== "unsure")
-          answer = { status: "answered", ...reply, choice: reply.choice as Choice };
-        return { decision: "pass", model };
+        if (connection.kind !== "scripted")
+          answer = await ask(checkModel(ctx, scope.operationId, connection));
+        // Only a checker that could not answer hands over to a backup.
+        return {
+          decision: answer === undefined ? "error" : "pass",
+          model: `${checker.provider}/${checker.model}`,
+        };
       },
       signal,
     );
-    return signal.aborted ? unknown : answer;
+    return signal.aborted ? undefined : answer;
   } catch (error) {
     // Only the error's name: messages can carry credentials or the evidence.
     getLogger().warn("check.failed", {
       "error.name": error instanceof Error ? error.name : typeof error,
     });
-    return unknown;
+    return undefined;
   }
 }
 
-const ChatAnswer = z.object({ choice: z.string(), confidence: z.number().min(0).max(1) });
-
-async function askConnection(
-  ctx: CheckRun,
-  operationId: string,
-  connection: CheckerConnection,
-  ask: CheckQuestion<string>,
-): Promise<Reply> {
-  if (connection.kind === "scripted") return "unavailable";
+function checkModel(ctx: CheckRun, operationId: string, connection: CheckerConnection): CheckModel {
   const signal = deadlineSignal(autoReviewTimeoutMs(), ctx.context.signal);
-  // Redact before clipping, so a cut cannot leave part of a secret behind.
-  const question = clip(redactSecrets(ask.question, ctx.secrets), MAX_QUESTION_CHARS);
-  const evidence = clip(redactSecrets(ask.evidence, ctx.secrets), MAX_CHECK_EVIDENCE_CHARS);
-
   if (connection.kind === "llm") {
-    const { text, failure } = await runCheckerTurn({
-      ...connection.llm,
-      label: "check",
-      prompt: checkPrompt({ question, choices: ask.choices, evidence }),
-      instructions: checkInstructions(),
-      secrets: ctx.secrets,
-      allowSilentEmpty: true,
-      signal,
-    });
-    const parsed = ChatAnswer.safeParse(readStrictJsonObject(text));
-    if (failure || signal.aborted || !parsed.success) return "unavailable";
-    const { choice, confidence } = parsed.data;
-    if (!Object.hasOwn(ask.choices, choice)) return "unavailable";
-    if (confidence < MIN_CHAT_CONFIDENCE) return "unsure";
     const { provider, model } = connection.llm.checker;
-    return { choice, confidence, model: `${provider}/${model}` };
-  }
-
-  const decision = connection.kind === "decision" ? connection : jevDecision(connection);
-  const result = await decision.provider.decide(
-    {
-      model: decision.model,
-      state: { evidence },
-      questions: {
-        answer: {
-          type: "choice",
-          instructions: checkDecisionInstructions(question),
-          criteria: ask.choices,
-        },
+    return {
+      kind: "chat",
+      name: `${provider}/${model}`,
+      json: async (ask) => {
+        const { text, failure } = await runCheckerTurn({
+          ...connection.llm,
+          ...ask,
+          label: "check",
+          secrets: ctx.secrets,
+          allowSilentEmpty: true,
+          signal,
+        });
+        return failure || signal.aborted ? undefined : readStrictJsonObject(text);
       },
-    },
-    {
-      operationId,
-      traceId: operationId,
-      spaceId: ctx.run.spaceId,
-      userId: ctx.run.userId,
-      botId: ctx.bot.id,
-      runId: ctx.runId,
-      signal,
-    },
-  );
-  const answer = result.answers.answer;
-  if (!answer || !Object.hasOwn(ask.choices, answer.choice)) return "unavailable";
-  const options = Object.keys(ask.choices).length;
-  const confidence = answerProbability(decision.calibration, answer, options);
-  const floor = autoReviewMinConfidence();
-  if (
-    confidence === undefined ||
-    !clearsConfidenceFloor(decision.calibration, answer, options, floor)
-  )
-    return "unsure";
+    };
+  }
+  const decision = connection.kind === "decision" ? connection : jevDecision(connection);
   return {
-    choice: answer.choice,
-    confidence,
-    model: `${decision.providerId}/${result.model}`,
+    kind: "choices",
+    pick: async (state, questions) => {
+      const result = await decision.provider.decide(
+        {
+          model: decision.model,
+          state,
+          questions: Object.fromEntries(
+            Object.entries(questions).map(([id, ask]) => [id, { type: "choice", ...ask }]),
+          ),
+        },
+        {
+          operationId,
+          traceId: operationId,
+          spaceId: ctx.run.spaceId,
+          userId: ctx.run.userId,
+          botId: ctx.bot.id,
+          runId: ctx.runId,
+          signal,
+        },
+      );
+      const picks: Record<string, Picked> = {};
+      const floor = autoReviewMinConfidence();
+      for (const [id, { criteria }] of Object.entries(questions)) {
+        const answer = result.answers[id];
+        if (!answer || !Object.hasOwn(criteria, answer.choice))
+          throw new DecisionProviderError("invalid_response");
+        const options = Object.keys(criteria).length;
+        const confidence = answerProbability(decision.calibration, answer, options);
+        picks[id] =
+          confidence === undefined ||
+          !clearsConfidenceFloor(decision.calibration, answer, options, floor)
+            ? "unsure"
+            : { choice: answer.choice, confidence };
+      }
+      return { name: `${decision.providerId}/${result.model}`, picks };
+    },
   };
 }
 
