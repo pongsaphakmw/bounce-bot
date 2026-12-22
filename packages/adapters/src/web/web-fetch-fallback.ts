@@ -12,6 +12,8 @@ export class WebProviderStatusError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The service rejected the key with a status that can also mean something else. */
+    readonly refusesKey = false,
   ) {
     super(message);
     this.name = "WebProviderStatusError";
@@ -20,6 +22,7 @@ export class WebProviderStatusError extends Error {
 
 /** The status a service used to say that it rejects the key or that the account has no credit. */
 function refusedStatus(error: unknown): number | undefined {
+  if (error instanceof WebProviderStatusError && error.refusesKey) return error.status;
   const status =
     error instanceof WebProviderStatusError
       ? error.status

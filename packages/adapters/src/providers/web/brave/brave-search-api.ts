@@ -15,6 +15,7 @@ import { clampMaxResults } from "../../../web/web-limits.js";
 import { mapPublicSearchHits, WEB_TOOLS_USER_AGENT } from "../../../web/web-provider-utils.js";
 import type { ResolveHostname } from "../../../web/web-ssrf.js";
 import { decodeWebText, fetchSafeHttpRequest } from "../../../web/web-ssrf.js";
+import { braveRefusesKey } from "./brave-error.js";
 
 const DEFAULT_BRAVE_ENDPOINT = "https://api.search.brave.com/res/v1/web/search";
 const MAX_SEARCH_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -115,6 +116,10 @@ export class BraveSearchApiProvider implements WebProvider {
         new WebProviderStatusError(
           response.status,
           `Brave search failed with HTTP ${response.status}`,
+          braveRefusesKey(
+            response.status,
+            decodeWebText(response.body, response.headers.get("content-type")),
+          ),
         )
       );
     }

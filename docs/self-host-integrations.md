@@ -25,7 +25,8 @@ and worker and restart both.
 Use a comma-separated list to try backups in order. For example, set
 `WEB_PROVIDER=parallel,brave,keyless-http` and configure a Brave key in `WEB_SEARCH_API_KEY`.
 Search moves to the next provider after rate limits, temporary HTTP errors, or provider timeouts,
-and when a provider rejects its key or is out of credit (HTTP 401, 402, or 403).
+and when a provider rejects its key or is out of credit (HTTP 401, 402 or 403, or the 422 Brave
+sends for an invalid key).
 Page reading follows the configured readers in the same order, with local Readability available
 as a final fallback. Brave uses local Readability for page reading. Each list can include only
 one provider that reads `WEB_SEARCH_API_KEY`: Exa, Octen, or Brave without its own key (see below).

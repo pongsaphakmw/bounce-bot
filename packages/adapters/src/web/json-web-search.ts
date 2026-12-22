@@ -3,6 +3,7 @@ import {
   cancelResponseBody,
   deadlineSignal,
   parseRetryAfter,
+  readErrorTextWithin,
   readResponseWithin,
   sliceWellFormed,
 } from "@rakazo/core";
@@ -15,7 +16,12 @@ import { isBlockedHostname } from "./web-ssrf.js";
 export type JsonWebSearch = (
   query: string,
   maxResults: number,
-  request: (url: string | URL, init?: RequestInit) => Promise<unknown>,
+  request: (
+    url: string | URL,
+    init?: RequestInit,
+    /** Reads a key's rejection from an unsuccessful answer whose status alone does not say so. */
+    refusesKey?: (status: number, body: string) => boolean,
+  ) => Promise<unknown>,
 ) => Promise<
   Array<{ url: string; title?: string | null; snippet?: string | null; published?: unknown }>
 >;
@@ -66,21 +72,30 @@ export function webWithJsonSearch(
         backend = pending;
       }
       const search = await backend;
-      const hits = await search(query, maxResults, async (url, init) => {
+      const hits = await search(query, maxResults, async (url, init, refusesKey) => {
         const response = await (options?.fetch ?? fetch)(url, {
           ...init,
           signal,
           redirect: "error",
         });
         if (!response.ok) {
-          cancelResponseBody(response);
+          const busy = webProviderBusy(response.status, {
+            retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
+          });
+          if (busy || !refusesKey) cancelResponseBody(response);
           throw (
-            webProviderBusy(response.status, {
-              retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
-            }) ??
+            busy ??
             new WebProviderStatusError(
               response.status,
               `Web search returned HTTP ${response.status}`,
+              refusesKey?.(
+                response.status,
+                await readErrorTextWithin(response, {
+                  maxBytes: 64 * 1024,
+                  timeoutMs: 5_000,
+                  signal,
+                }),
+              ),
             )
           );
         }

@@ -84,7 +84,7 @@ describe("a provider that refuses its key or account", () => {
   const HIT = '<div class="result"><a class="result__a" href="https://example.test/">Hit</a></div>';
 
   /** Every hosted service answers with `status`; DuckDuckGo and the page itself answer normally. */
-  function refusingWeb(kind: string, status: number, pageStatus = 200) {
+  function refusingWeb(kind: string, status: number, pageStatus = 200, body = "refused") {
     const hosts = new Set<string>();
     const provider = createWebProvider(kind, {
       resolveHostname: publicResolver,
@@ -98,7 +98,7 @@ describe("a provider that refuses its key or account", () => {
             status: pageStatus,
             headers: { "content-type": "text/html" },
           });
-        return new Response("refused", { status });
+        return new Response(body, { status });
       },
     });
     return { provider, hosts };
@@ -134,6 +134,40 @@ describe("a provider that refuses its key or account", () => {
       expect(alone.hosts.has(DUCKDUCKGO)).toBe(false);
     },
   );
+
+  // Brave answers HTTP 422 both for a key it does not know and for a query it cannot read.
+  describe.each([
+    { api: "Web Search", key: "BRAVE_API_KEY" },
+    { api: "LLM Context", key: "WEB_SEARCH_API_KEY" },
+  ])("on Brave's $api API", ({ key }) => {
+    const answer = (code: string) =>
+      JSON.stringify({ type: "ErrorResponse", error: { status: 422, code, detail: "No." } });
+    beforeEach(() => {
+      vi.stubEnv("BRAVE_API_KEY", "");
+      vi.stubEnv("WEB_SEARCH_API_KEY", "");
+      vi.stubEnv(key, "rejected-key");
+    });
+
+    it("searches on after HTTP 422 says the key is invalid", async () => {
+      const body = answer("SUBSCRIPTION_TOKEN_INVALID");
+      const { provider, hosts } = refusingWeb("brave,keyless-http", 422, 200, body);
+      expect(await provider.search({ query: "q" }, context)).toMatchObject([{ title: "Hit" }]);
+      expect([...hosts]).toEqual(["api.search.brave.com", DUCKDUCKGO]);
+      await expect(
+        refusingWeb("brave", 422, 200, body).provider.search({ query: "q" }, context),
+      ).rejects.toThrow("HTTP 422");
+    });
+
+    it.each([
+      ["another code", answer("VALIDATION")],
+      ["a body that is not JSON", "SUBSCRIPTION_TOKEN_INVALID"],
+      ["a body without a code", "{}"],
+    ])("ends the search on HTTP 422 with %s", async (_name, body) => {
+      const { provider, hosts } = refusingWeb("brave,keyless-http", 422, 200, body);
+      await expect(provider.search({ query: "q" }, context)).rejects.toThrow("HTTP 422");
+      expect([...hosts]).toEqual(["api.search.brave.com"]);
+    });
+  });
 
   it.each(["firecrawl", "parallel", "keenable"])(
     "reads the page directly in a chain when %s refuses the key",
