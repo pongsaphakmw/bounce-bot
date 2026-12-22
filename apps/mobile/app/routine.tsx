@@ -34,6 +34,7 @@ import {
   SettingsRow,
   SettingsSwitch,
 } from "../components/settings/settings-group";
+import { SpendLimitRow } from "../components/settings/spend-limit-row";
 import { WebhookKeyButton } from "../components/thread/routine-event-row";
 import { GrowingTextInput } from "../components/ui/growing-text-input";
 import { MenuPickerMenu } from "../components/ui/menu-picker";
@@ -385,6 +386,9 @@ function RoutineEditor({
   const [saveError, setSaveError] = useState<string | null>(null);
   const busy = useRef(false);
   const email = useBotEmail(botId);
+  // The limit here replaces the bot's own, so only someone who can edit the bot is offered it.
+  const bot = useScreenQuery(rpcQuery("bots/get", { botId })).data;
+  const canEditBot = bot !== undefined && bot.canEdit !== false;
   // Messages in a chat app connected to this bot, directly or through a workspace, can start it.
   const messaging = useScreenQuery(rpcQuery("messaging/status")).data;
   const messagingApp = routineMessagingApp(botId, messaging?.identities);
@@ -696,6 +700,15 @@ function RoutineEditor({
             label={t`Also send replies to ${ph({ messagingApp })}`}
             value={draft.sendToMessagingApp ?? true}
             onChange={(sendToMessagingApp) => update({ sendToMessagingApp })}
+          />
+        </SettingsGroup>
+      ) : null}
+      {canEditBot ? (
+        <SettingsGroup>
+          <SpendLimitRow
+            cents={draft.runLimitCents}
+            unset={t`Bot's limit`}
+            onChange={(runLimitCents) => update({ runLimitCents })}
           />
         </SettingsGroup>
       ) : null}

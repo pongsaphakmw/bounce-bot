@@ -296,6 +296,18 @@ describe("routineSaveRequest", () => {
     });
   });
 
+  it("sends a spending limit only when it changes, and null once it is taken away", () => {
+    const limited = { ...routine, runLimitCents: 500 };
+    const draft = draftFromRoutine(limited);
+    expect(routineSaveRequest(draft, limited, "bot-1", "UTC")).toEqual({ unchanged: true });
+    expect(routineSaveRequest({ ...draft, runLimitCents: null }, limited, "bot-1", "UTC")).toEqual({
+      update: { routineId: limited.id, runLimitCents: null },
+    });
+    expect(routineSaveRequest(draft, null, "bot-1", "UTC")).toMatchObject({
+      create: { runLimitCents: 500 },
+    });
+  });
+
   it("keeps a webhook as the only trigger once the last schedule goes", () => {
     const hooked = { ...routine, webhookEnabled: true };
     const draft = { ...draftFromRoutine(hooked), schedules: [] };

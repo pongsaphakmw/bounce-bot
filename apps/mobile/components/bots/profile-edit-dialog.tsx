@@ -14,7 +14,11 @@ import { NativeSymbol } from "../native/native-symbol";
 export function useTextEditDialog(
   label: string,
   maxLength: number,
-  saveLabel?: string,
+  {
+    saveLabel,
+    hint,
+    keyboardType,
+  }: { saveLabel?: string; hint?: string; keyboardType?: "decimal-pad" } = {},
 ): {
   ask: (value: string, onCommit: (next: string) => void) => void;
   dialog: ReactNode;
@@ -34,12 +38,13 @@ export function useTextEditDialog(
     setAsked(null);
     onCommit(trimmed);
   }
-  function prompt(value: string, onCommit: (next: string) => void, message?: string) {
+  function prompt(value: string, onCommit: (next: string) => void, message = hint) {
     promptText(Alert, {
       title: label,
       message,
       value,
       saveLabel,
+      keyboardType,
       onSave: (next) => commit(next ?? value, onCommit),
     });
   }
@@ -64,6 +69,8 @@ export function useTextEditDialog(
               value={asked.draft}
               onChangeText={(draft) => setAsked({ ...asked, draft })}
               maxLength={maxLength}
+              placeholder={hint}
+              keyboardType={keyboardType}
               onSubmitEditing={() => commit(asked.draft, asked.onCommit)}
               style={{ minHeight: 44, color: tokens.foreground }}
             />

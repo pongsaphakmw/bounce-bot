@@ -33,6 +33,7 @@ import {
   isTurnEndingAfterToolBatch,
   serializeCapturedTurnCheckpoint,
 } from "./pi-runtime-checkpoint.js";
+import { writeClosingReply } from "./pi-runtime-closing.js";
 import { askConsumer } from "./pi-runtime-ending.js";
 import { sanitizeError } from "./pi-runtime-errors.js";
 import type { FallbackStreamState } from "./pi-runtime-fallback.js";
@@ -71,7 +72,7 @@ import {
 } from "./tools/pi-runtime-tools.js";
 import { turnBudget } from "./tools/turn-budget.js";
 import { withPiTelemetry } from "./usage/pi-telemetry.js";
-import { observedPiStream } from "./usage/pi-usage.js";
+import { CLOSING_REPLY_MAX_TOKENS, observedPiStream } from "./usage/pi-usage.js";
 
 const MAX_REJECTED_REQUESTS = 5;
 const running = new Map<string, { controller: AbortController; work: Promise<void> }>();
@@ -405,6 +406,7 @@ export class PiAgentRuntime implements AgentRuntime {
                 (preparedOptions) => {
                   preparedOptions.signal?.throwIfAborted();
                   const preparedContext = prepareContext(ctx, target, preparedOptions.maxTokens);
+                  const callObserver = target.config.callObserver ?? this.modelCallObserver;
                   return observedPiStream(
                     target.models,
                     target.model,
@@ -420,7 +422,7 @@ export class PiAgentRuntime implements AgentRuntime {
                         )
                       : preparedOptions,
                     (event) => queue.push(event),
-                    target.config.callObserver ?? this.modelCallObserver,
+                    request.spendLimit?.observer(callObserver) ?? callObserver,
                     {
                       operationKind: request.usageOperationKind ?? "answer",
                       userId: context?.userId,
@@ -589,7 +591,11 @@ export class PiAgentRuntime implements AgentRuntime {
               fallbackAwareModelStream(
                 fallbackState,
                 ctx,
-                withAutomatedLabels({ ...options, fetch: this.modelFetch ?? options?.fetch }),
+                withAutomatedLabels({
+                  ...options,
+                  ...(request.spendLimit?.closing ? { maxTokens: CLOSING_REPLY_MAX_TOKENS } : {}),
+                  fetch: this.modelFetch ?? options?.fetch,
+                }),
               ),
               toolCallIds,
             ),
@@ -598,6 +604,9 @@ export class PiAgentRuntime implements AgentRuntime {
               ? async () => activeStreamTarget.credentials?.accessToken ?? activeStreamTarget.apiKey
               : async () => apiKey,
           finishTurn: async (turn, turnSignal) => {
+            // A pause saved its place already, and goes on when the person answers.
+            if (request.spendLimit?.reached && !host.pausePending && !signal.aborted)
+              return { action: "end" };
             let finishedShells: string | undefined;
             await deliverFinishedShells(
               (text) => {
@@ -755,6 +764,13 @@ export class PiAgentRuntime implements AgentRuntime {
         });
         try {
           await prepared.start(agent, output, () => tools);
+          if (
+            request.spendLimit?.reached &&
+            !signal.aborted &&
+            !host.pausePending &&
+            !output.terminatedReply
+          )
+            await writeClosingReply(agent, output, fallbackState, request.spendLimit);
         } finally {
           try {
             await agent.waitForIdle();

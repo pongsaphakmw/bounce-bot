@@ -181,6 +181,8 @@ export interface AgentRunRequest {
   contextBudgetTokens?: number;
   /** Tool calls after which the run is told to finish with what it has; later calls are refused. */
   wrapUpAfterToolCalls?: number;
+  /** Present only when a spending limit applies to the run. */
+  spendLimit?: RunSpendLimit;
   /**
    * MCP servers that must return tool results whole. Direct tools match `slugs`
    * (`mcp__<slug>__<tool>`); catalog calls match `ids` (`<server id>:<tool>`).
@@ -404,6 +406,9 @@ export interface ModelCallObserver {
     maxOutputTokens: number | null;
     /** Conservative dollar bound from the resolved model pricing; absent means unknown. */
     maxCostUsd?: number;
+    /** The same bound for one short reply to this context; absent means unknown. */
+    shortReplyCostUsd?: number;
+    billing?: ModelBilling;
     /** Explicit adapter-known write bucket required by this request, not a billing prediction. */
     cacheWriteRetention?: "1h";
   }): string | Promise<string>;
@@ -413,6 +418,27 @@ export interface ModelCallObserver {
     usage: AgentUsage | null,
   ): void | AgentUsage | Promise<void> | Promise<AgentUsage | undefined>;
   onRequestId?(reservationId: string, providerRequestId: string): void | Promise<void>;
+}
+
+/**
+ * What a run may still spend. The runtime asks it before every model call through `observer`, and
+ * once a call did not fit it runs no more tools and closes the turn with one short reply.
+ */
+export interface RunSpendLimit {
+  /** Holds each call's cost from the limit, then lets the credential's own observer have it. */
+  observer(inner?: ModelCallObserver): ModelCallObserver;
+  /** Which limit refused a call; undefined while calls still fit. */
+  readonly reached: "spend_limit" | "goal_spend_limit" | undefined;
+  /** The room kept for the closing reply is open, for that reply alone. */
+  readonly closing: boolean;
+  close(): void;
+  /** Some of what counted had no known price, so its tokens were counted instead. */
+  readonly unpriced: boolean;
+  /**
+   * Whether what is already recorded reaches the limit. For a runtime that cannot ask before each
+   * model call, at the points it does control.
+   */
+  check(): Promise<boolean>;
 }
 
 export type AgentRuntimeEvent =
@@ -494,7 +520,11 @@ export type AgentRuntimeEvent =
   | { type: "done"; text?: string; endReason?: RuntimeEndReason };
 
 /** A turn's ending that read as a plain reply, set only by the runtime that decided it. */
-export type RuntimeEndReason = "tool_cap" | "empty_reply" | "silent_after_tools";
+export type RuntimeEndReason =
+  | "tool_cap"
+  | "empty_reply"
+  | "silent_after_tools"
+  | NonNullable<RunSpendLimit["reached"]>;
 
 export interface AgentRuntimeCapabilities {
   streaming: boolean;

@@ -1485,6 +1485,9 @@ model Bot {
   dailyCheckIns Boolean @default(true)
   fleetManagement        Boolean @default(true)
   replyMode              String  @default("chat")
+  /// The most one run may spend, helpers and approval checks included. Only people who can edit
+  /// the bot set it; no tool of the bot writes it.
+  runLimitCents          Int?
   /// "shared": one chat every member sees. "private": each member gets their own chat and memory.
   conversationMode       String  @default("shared")
   /// "space": every Space member can reach the bot. "selected": bot owner, Space owners, and `bot_members`.
@@ -1651,6 +1654,9 @@ model Thread {
   historyCompactionGeneration Int        @default(0)
   /// After a summary came back over the size limit, compaction waits until nextMessageSeq reaches this.
   historyCompactionRetryAfterSeq Int?
+  /// The chat's goal while that goal has a spending limit, so a run in a chat without one never
+  /// looks for it. Not a relation: a stale id finds no goal, which means no limit.
+  limitedGoalId               String?
   reads                       ThreadRead[]
   messages                    Message[]
   prunedMessageNonces         PrunedMessageNonce[]
@@ -1854,6 +1860,8 @@ model Run {
   browserEgressDeviceId String?
   // Original run for delegated work; authorization is recovered from its user message.
   delegatedFromRunId   String?
+  // The goal whose spending limit this run counts toward. Its helpers count through the run.
+  limitedGoalId        String?
   checkpoint           String?
   clientNonce          String?
   sourceMessageId      String?
@@ -1900,6 +1908,7 @@ model Run {
   // Partial index runs_recent_activity_idx (recent foreground activity) is created in SQL.
   // Partial index runs_bot_outcome_pending_idx (unreturned bot-message outcomes) is created in SQL.
   // Partial index runs_helper_outcome_pending_idx (unreturned background-helper outcomes) is created in SQL.
+  // Partial indexes runs_delegated_from_idx and runs_limited_goal_idx (what a spending limit counts) are created in SQL.
   @@index([routineId, createdAt])
   @@map("runs")
 }
@@ -2190,6 +2199,8 @@ model Routine {
   inChat         Boolean   @default(false)
   sendToMessagingApp Boolean @default(true)
   rememberItems  Boolean   @default(false)
+  /// The most one run may spend, in place of the bot's own limit.
+  runLimitCents  Int?
   /// While set, a run may use the owner's own computer if its prompt hashes to this (see
   /// routineRunUsesOwnerComputer). Only the owner sets it, in the app. A database trigger clears it
   /// when the prompt, owner or bot changes, or it starts running in its chat or watching, and
@@ -2390,6 +2401,9 @@ model Goal {
   pauseReason     String?
   turns           Int      @default(0)
   maxTurns        Int      @default(50)
+  /// The most the whole goal may spend. Only the person who set it writes this; a bot that words
+  /// the goal anew keeps the row, so its limit and what it has spent stay.
+  limitCents      Int?
   /// Goal turns in a row that used no tools.
   idleTurns       Int      @default(0)
   /// A hash of the last failed check command's exit status and output.
@@ -3330,6 +3344,9 @@ model UsageRecord {
   reasoningTokens    Int?
   totalTokens        Int?
   costUsd            Float?
+  /// The most this call could cost, held from a spending limit before it was sent. It counts until
+  /// the call's own cost or tokens are known, so a call whose record was lost is never free.
+  heldUsd            Float?
   providerRequestId  String?
   currency           String   @default("usd")
   auditRevision      Int      @default(0)
@@ -3348,6 +3365,7 @@ model UsageRecord {
   createdAt          DateTime @default(now())
 
   // usage_records_spaceId_userId_createdAt_covering_idx is raw SQL: Prisma cannot express INCLUDE columns.
+  // usage_records_parent_run_idx (what a run spent) is raw SQL: Prisma cannot express partial indexes.
   @@map("usage_records")
 }
 

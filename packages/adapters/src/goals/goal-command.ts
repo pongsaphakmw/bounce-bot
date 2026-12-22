@@ -1,4 +1,4 @@
-import { GOAL_MAX_TURNS } from "@rakazo/contracts";
+import { GOAL_MAX_TURNS, spendLimitText } from "@rakazo/contracts";
 import type { GoalCommand } from "@rakazo/core";
 import { ClientError, parseGoalCommand } from "@rakazo/core";
 import type { GoalRow, Prisma } from "@rakazo/db";
@@ -10,6 +10,7 @@ import {
   pauseGoal,
   resumeGoal,
   setGoal,
+  setGoalLimit,
 } from "@rakazo/db";
 import { goalCommandReplyPrompt, goalKickoffPrompt } from "./goal.prompt.js";
 
@@ -17,6 +18,7 @@ const INVALID_REASONS: Record<Extract<GoalCommand, { kind: "invalid" }>["reason"
   no_condition: "A goal needs a condition to reach.",
   condition_too_long: "The goal's condition is too long.",
   verify_too_long: "The goal's check command is too long.",
+  limit_invalid: "The goal's limit must be an amount in dollars, such as limit: 5.",
 };
 const NOT_THE_OWNER = "This chat's goal was set by someone else, and only they can change it.";
 const CANNOT_EDIT = "Only people who can edit this bot can set a goal with a check command.";
@@ -66,6 +68,16 @@ export async function goalSetRefusal(
   }
 }
 
+/** Why a paused goal cannot go on yet, or null: it reached its limit and has no higher one. */
+export function goalResumeRefusal(
+  goal: Pick<GoalRow, "pauseReason" | "limitCents">,
+  limitCents: number | undefined,
+): string | null {
+  const reached = goal.limitCents ?? 0;
+  if (goal.pauseReason !== "spend_limit" || (limitCents ?? 0) > reached) return null;
+  return `This goal reached its spending limit of $${spendLimitText(reached)}. It resumes only with a higher one: /goal resume, then a last line such as limit: ${spendLimitText(reached * 2)}.`;
+}
+
 /**
  * Applies a message that is a `/goal` command, or a bare "stop" sent while a goal waits between
  * its turns, in the transaction that stores the message. Returns the task the message's turn
@@ -107,6 +119,7 @@ export async function applyGoalMessage(
       sourceMessageId: input.messageId,
       condition: command.condition,
       verifyCommand: command.verifyCommand,
+      limitCents: command.limitCents,
       setBy: "user",
       maxTurns: GOAL_MAX_TURNS,
     });
@@ -127,6 +140,9 @@ export async function applyGoalMessage(
     await endGoal(tx, goal, "cleared");
     return goalCommandReplyPrompt({ kind: "cleared" });
   }
+  const refusal = goalResumeRefusal(goal, command.limitCents);
+  if (refusal) return refused(refusal);
+  if (command.limitCents) await setGoalLimit(tx, goal, command.limitCents);
   await resumeGoal(tx, goal);
   return goalKickoffPrompt(goal, { resumed: true });
 }

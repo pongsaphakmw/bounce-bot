@@ -248,6 +248,26 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
     await expect(as(carol).bots.archive({ botId: bobBotId })).rejects.toMatchObject(forbidden);
     await expect(as(carol).bots.restore({ botId: bobBotId })).rejects.toMatchObject(forbidden);
 
+    // Members run routines of their own here, but a routine's limit would replace the bot's.
+    await expect(
+      as(carol).bots.update({ botId: bobBotId, runLimitCents: 500 }),
+    ).rejects.toMatchObject(forbidden);
+    const routine = { botId: bobBotId, name: "Daily", prompt: "Read notes", crons: ["0 9 * * *"] };
+    await expect(
+      as(carol).routines.create({ ...routine, runLimitCents: 500 }),
+    ).rejects.toMatchObject(forbidden);
+    const { id: routineId } = await as(carol).routines.create(routine);
+    await expect(
+      as(carol).routines.update({ routineId, runLimitCents: 500 }),
+    ).rejects.toMatchObject(forbidden);
+    await as(carol).routines.remove({ routineId });
+
+    await expect(
+      as(bob).bots.update({ botId: bobBotId, runLimitCents: 500 }),
+    ).resolves.toMatchObject({ runLimitCents: 500 });
+    await expect(
+      as(bob).routines.create({ ...routine, runLimitCents: 900 }),
+    ).resolves.toMatchObject({ runLimitCents: 900 });
     await expect(
       as(bob).bots.update({ botId: bobBotId, instructions: "creator edit" }),
     ).resolves.toMatchObject({ instructions: "creator edit" });
@@ -259,6 +279,34 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
     await expect(
       as(carol).bots.update({ botId: bobBotId, instructions: "member edit" }),
     ).resolves.toMatchObject({ instructions: "member edit" });
+  });
+
+  it("resumes a goal that reached its limit only with a higher one", async () => {
+    const goal = await system.goal.create({
+      data: {
+        spaceId,
+        botId,
+        threadId: sharedThreadId,
+        userId: alice,
+        condition: "every page loads",
+        setBy: "user",
+        status: "paused",
+        pauseReason: "spend_limit",
+        limitCents: 100,
+        maxTurns: 50,
+      },
+    });
+    for (const limitCents of [undefined, 100])
+      await expect(as(alice).goals.resume({ botId, limitCents })).rejects.toMatchObject({
+        code: "CONFLICT",
+      });
+    await as(alice).goals.resume({ botId, limitCents: 200 });
+    expect(await system.goal.findUnique({ where: { id: goal.id } })).toMatchObject({
+      status: "active",
+      limitCents: 200,
+    });
+    await as(alice).goals.clear({ botId });
+    await system.run.deleteMany({ where: { threadId: sharedThreadId } });
   });
 
   it("keeps a duplicated private bot private", async () => {

@@ -73,6 +73,35 @@ it("gives the reason and offers Resume while paused", async () => {
   expect(goals.resume).toHaveBeenCalledWith({ botId: "bot-1" });
 });
 
+it("resumes a goal that reached its limit only with a higher one", async () => {
+  await render(goal({ status: "paused", pauseReason: "spend_limit", limitCents: 500 }));
+  expect(host.textContent).toContain("Goal paused: spending limit");
+  await act(async () => button("Resume goal")?.click());
+  expect(goals.resume).not.toHaveBeenCalled();
+
+  const field = host.querySelector<HTMLInputElement>('input[aria-label="New limit, above $5"]')!;
+  const type = (text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await type("5");
+  expect(button("Resume goal")?.disabled).toBe(true);
+  await type("7.50");
+  await act(async () => button("Resume goal")?.click());
+  expect(goals.resume).toHaveBeenCalledExactlyOnceWith({ botId: "bot-1", limitCents: 750 });
+});
+
+it("leaves the new limit unasked, and the goal set, when the field is cancelled", async () => {
+  await render(goal({ status: "paused", pauseReason: "spend_limit", limitCents: 500 }));
+  await act(async () => button("Resume goal")?.click());
+  expect(button("Clear goal")).toBeNull();
+  await act(async () => button("Cancel")?.click());
+  expect(host.querySelector("input")).toBeNull();
+  expect(button("Clear goal")).not.toBeNull();
+  expect(goals.clear).not.toHaveBeenCalled();
+});
+
 it("leaves Resume and Clear to the person who set the goal", async () => {
   await render(goal({ status: "paused", pauseReason: "stopped", mine: false }));
   expect(button("Resume goal")).toBeNull();

@@ -6,6 +6,7 @@ import {
   RECONCILED_ESTIMATE_COST_SOURCE,
   settleModelCreditsTx,
 } from "./model-credits.js";
+import { HELD_USAGE_SOURCE } from "./spend-limit.js";
 
 type UsageEvent = Extract<AgentRuntimeEvent, { type: "usage" }>;
 export interface UsageAttribution {
@@ -61,7 +62,18 @@ export async function recordUsage(
   };
   return withTransactionRetry(() =>
     prisma.$transaction(async (tx) => {
-      await tx.usageRecord.createMany({ data: [data], skipDuplicates: true });
+      const created = await tx.usageRecord.createMany({ data: [data], skipDuplicates: true });
+      // A spending limit wrote the row before the call was sent; this is the usage it waited for.
+      if (!reconcile && created.count === 0 && event.callId)
+        await tx.usageRecord.updateMany({
+          where: {
+            callId: event.callId,
+            usageSource: HELD_USAGE_SOURCE,
+            userId: attribution.userId,
+            spaceId: attribution.spaceId,
+          },
+          data,
+        });
       if (attribution.fundingSource === "operator") {
         if (reconcile && event.callId)
           await tx.usageRecord.updateMany({

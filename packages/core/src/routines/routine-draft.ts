@@ -19,6 +19,8 @@ export type RoutineDraft = {
   active: boolean;
   sendToMessagingApp?: boolean;
   rememberItems?: boolean;
+  /** The most each run may spend; null leaves it to the bot's own limit. */
+  runLimitCents?: number | null;
   /** The zone its schedules run in, kept by a copy; null for a new routine, which takes its creator's. */
   timezone: string | null;
   endsOn: string;
@@ -49,16 +51,18 @@ export function emptyRoutineDraft(): RoutineDraft {
 
 export function routinePreferenceUpdate(
   draft: RoutineDraft,
-  routine: Pick<Routine, "rememberItems" | "sendToMessagingApp">,
+  routine: Pick<Routine, "rememberItems" | "sendToMessagingApp" | "runLimitCents">,
 ) {
   const rememberItems = draft.rememberItems ?? false;
   const { sendToMessagingApp } = draft;
+  const runLimitCents = draft.runLimitCents ?? null;
   return {
     ...(rememberItems === (routine.rememberItems ?? false) ? {} : { rememberItems }),
     ...(sendToMessagingApp !== undefined &&
     sendToMessagingApp !== (routine.sendToMessagingApp ?? false)
       ? { sendToMessagingApp }
       : {}),
+    ...(runLimitCents === (routine.runLimitCents ?? null) ? {} : { runLimitCents }),
   };
 }
 
@@ -78,6 +82,7 @@ export function draftFromRoutine(
     | "timezone"
     | "sendToMessagingApp"
     | "rememberItems"
+    | "runLimitCents"
   >,
 ): RoutineDraft {
   return {
@@ -88,6 +93,7 @@ export function draftFromRoutine(
     active: routine.active,
     sendToMessagingApp: routine.sendToMessagingApp ?? false,
     rememberItems: routine.rememberItems ?? false,
+    runLimitCents: routine.runLimitCents ?? null,
     timezone: routine.timezone,
     endsOn: endsOnDay(routine),
   };

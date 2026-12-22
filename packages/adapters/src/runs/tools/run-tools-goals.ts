@@ -7,11 +7,13 @@ import {
   endGoal,
   goalSelect,
   loadSpaceContentKeys,
+  pauseGoal,
+  rewordGoal,
   setGoal,
   THREAD_LOCK_TRANSACTION_OPTIONS,
 } from "@rakazo/db";
 import { isGoalRun } from "../../goals/goal-advance.js";
-import { goalSetRefusal } from "../../goals/goal-command.js";
+import { goalResumeRefusal, goalSetRefusal } from "../../goals/goal-command.js";
 import type { RunContext } from "../assembly/run-context.js";
 import type { ToolHandlers } from "./run-tool-gate.js";
 
@@ -52,6 +54,17 @@ export const goalTools: ToolHandlers = {
         verifyCommand,
       );
       if (cannot) return { error: cannot };
+      // A new goal would have no limit and nothing spent, so the bot only rewords a limited one.
+      if (goal?.limitCents) {
+        const reached = goalResumeRefusal(goal, undefined);
+        if (reached) return { error: reached };
+        const seq = await rewordGoal(tx, goal, {
+          sourceMessageId: run.sourceMessageId,
+          condition,
+          verifyCommand,
+        });
+        return { seq };
+      }
       const set = await setGoal(tx, {
         spaceId: run.spaceId,
         botId: bot.id,
@@ -78,15 +91,24 @@ export const goalTools: ToolHandlers = {
     const { deps, run, thread } = ctx;
     const refusal = goalToolRefusal(ctx);
     if (refusal) return call.finish({ error: refusal });
-    const seq = await deps.prisma.$transaction(async (tx) => {
+    const cleared = await deps.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM threads WHERE id = ${thread.id} FOR UPDATE`;
       const goal = await tx.goal.findUnique({ where: { threadId: thread.id }, select: goalSelect });
       if (!goal || goal.userId !== run.userId) return null;
-      return endGoal(tx, goal, "cleared");
+      // Without its goal the limit would be gone, and the bot could set the same goal again.
+      if (goal.limitCents) return { seq: await pauseGoal(tx, goal, "stopped"), limited: true };
+      return { seq: await endGoal(tx, goal, "cleared"), limited: false };
     }, THREAD_LOCK_TRANSACTION_OPTIONS);
-    if (seq === null) return call.finish({ error: "This chat has no goal of yours to clear." });
-    await deps.events.notify(thread.id, seq);
+    if (!cleared) return call.finish({ error: "This chat has no goal of yours to clear." });
+    if (cleared.seq !== null) await deps.events.notify(thread.id, cleared.seq);
     await deps.events.publishSpaceChange?.(run.spaceId, "goals");
-    return call.finish({ cleared: true });
+    return call.finish(
+      cleared.limited
+        ? {
+            stopped: true,
+            note: "The goal has a spending limit, so it is stopped and stays set. The user can clear it with /goal clear.",
+          }
+        : { cleared: true },
+    );
   },
 };

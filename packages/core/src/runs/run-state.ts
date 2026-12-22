@@ -55,6 +55,10 @@ export type RunEndReason =
   | "tool_cap"
   | "empty_reply"
   | "silent_after_tools"
+  /** The next model call did not fit the run's own spending limit. */
+  | "spend_limit"
+  /** The next model call did not fit the spending limit of the goal it worked on. */
+  | "goal_spend_limit"
   | "failed";
 
 /**

@@ -1,6 +1,8 @@
 import type { GoalEventChange, GoalPauseReason, ThreadGoal } from "@rakazo/contracts";
 import { GOAL_MAX_TURNS } from "@rakazo/contracts";
+import { ACTIVE_RUN_STATUSES } from "@rakazo/core";
 import type { Prisma } from "../database/client.js";
+import { HOLDS_CHAT } from "../runs/chat-holding-runs.js";
 import { appendEventInTransaction } from "../threads/events.js";
 import { createThreadMessageInTransaction } from "../threads/messages.js";
 
@@ -18,6 +20,7 @@ export const goalSelect = {
   pauseReason: true,
   turns: true,
   maxTurns: true,
+  limitCents: true,
   idleTurns: true,
   checkFailureFingerprint: true,
   checkFailureRepeats: true,
@@ -52,6 +55,7 @@ export function threadGoal(goal: GoalRow, readerUserId: string): ThreadGoal {
     pauseReason: (goal.pauseReason as GoalPauseReason | null) ?? null,
     turns: goal.turns,
     maxTurns: goal.maxTurns,
+    limitCents: goal.limitCents,
     mine: goal.userId === readerUserId,
   };
 }
@@ -82,6 +86,38 @@ async function postGoalEvent(
   return created.seq;
 }
 
+/**
+ * Sets how much the whole goal may spend, or null for no limit. The turns under way count toward
+ * it, and each later turn checks it before every model call. The caller holds the thread lock.
+ */
+export async function setGoalLimit(
+  tx: Prisma.TransactionClient,
+  goal: Pick<GoalRow, "id" | "botId" | "threadId">,
+  limitCents: number | null,
+) {
+  const limitedGoalId = limitCents === null ? null : goal.id;
+  await tx.goal.update({ where: { id: goal.id }, data: { limitCents } });
+  await tx.thread.update({ where: { id: goal.threadId }, data: { limitedGoalId } });
+  if (limitedGoalId)
+    await tx.run.updateMany({
+      where: {
+        threadId: goal.threadId,
+        botId: goal.botId,
+        status: { in: [...ACTIVE_RUN_STATUSES] },
+        ...HOLDS_CHAT,
+      },
+      data: { limitedGoalId },
+    });
+}
+
+/** Forgets the limit of a goal that is gone, so later runs in the chat no longer look for it. */
+async function forgetGoalLimit(tx: Prisma.TransactionClient, threadId: string) {
+  await tx.thread.updateMany({
+    where: { id: threadId, limitedGoalId: { not: null } },
+    data: { limitedGoalId: null },
+  });
+}
+
 /** Sets the chat's goal, replacing one already there. The caller holds the thread lock. */
 export async function setGoal(
   tx: Prisma.TransactionClient,
@@ -90,11 +126,13 @@ export async function setGoal(
     sourceMessageId: string | null;
     condition: string;
     verifyCommand?: string;
+    limitCents?: number;
     setBy: "user" | "bot";
     maxTurns: number;
   },
 ): Promise<{ goal: GoalRow; seq: number }> {
   await tx.goal.deleteMany({ where: { threadId: input.threadId } });
+  await forgetGoalLimit(tx, input.threadId);
   const goal = await tx.goal.create({
     data: {
       spaceId: input.spaceId,
@@ -109,7 +147,39 @@ export async function setGoal(
     },
     select: goalSelect,
   });
-  return { goal, seq: await postGoalEvent(tx, input, { change: "set" }) };
+  if (input.limitCents) await setGoalLimit(tx, goal, input.limitCents);
+  return {
+    goal: { ...goal, limitCents: input.limitCents ?? null },
+    seq: await postGoalEvent(tx, input, { change: "set" }),
+  };
+}
+
+/**
+ * Gives a goal with a spending limit new words in place of a new goal, which would start without
+ * the limit and with nothing spent. The caller holds the thread lock.
+ */
+export async function rewordGoal(
+  tx: Prisma.TransactionClient,
+  goal: GoalRow,
+  input: { sourceMessageId: string | null; condition: string; verifyCommand?: string },
+): Promise<number> {
+  await tx.goal.update({
+    where: { id: goal.id },
+    data: {
+      sourceMessageId: input.sourceMessageId,
+      condition: input.condition,
+      verifyCommand: input.verifyCommand ?? null,
+      setBy: "bot",
+      status: "active",
+      pauseReason: null,
+      idleTurns: 0,
+      checkFailureFingerprint: null,
+      checkFailureRepeats: 0,
+      lastReason: null,
+      maxTurns: goal.turns + GOAL_MAX_TURNS,
+    },
+  });
+  return postGoalEvent(tx, goal, { change: "set" });
 }
 
 /** Stops the goal advancing while keeping it set. Returns null when it was not active. */
@@ -158,5 +228,6 @@ export async function endGoal(
 ): Promise<number | null> {
   const removed = await tx.goal.deleteMany({ where: { id: goal.id } });
   if (removed.count !== 1) return null;
+  await forgetGoalLimit(tx, goal.threadId);
   return postGoalEvent(tx, goal, { change, ...(change === "met" ? { turns: goal.turns } : {}) });
 }

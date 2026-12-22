@@ -3,6 +3,7 @@ import { blocksToAgentHistoryText } from "@rakazo/core";
 import type { GoalRow, PrismaClient } from "@rakazo/db";
 import { recordUsage, storedMessageBlocks } from "@rakazo/db";
 import * as z from "zod";
+import { goalCheckSpendLimit } from "../billing/run-spend-limit.js";
 import { parseModelJson } from "../models/model-json.js";
 import { parsedToolHistory } from "../runs/assembly/reply-context.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
@@ -86,14 +87,16 @@ async function goalTranscript(prisma: PrismaClient, goal: GoalRow): Promise<stri
 }
 
 /**
- * Asks the bot's own model, with no tools, whether the goal is met. Throws when the model fails
- * or answers with anything but a verdict: an unreadable answer is never taken as "met".
+ * Asks the bot's own model, with no tools, whether the goal is met now that `runId` ended. Throws
+ * when the model fails or answers with anything but a verdict: an unreadable answer is never taken
+ * as "met". Undefined when the goal's spending limit leaves no room to ask.
  */
 export async function judgeGoal(
   deps: GoalJudgeDeps,
   goal: GoalRow,
+  runId: string,
   options: { checkPassed?: boolean } = {},
-): Promise<GoalVerdict> {
+): Promise<GoalVerdict | undefined> {
   const transcript = await goalTranscript(deps.prisma, goal);
   const model = await deps.resolveModel({
     userId: goal.userId,
@@ -105,40 +108,51 @@ export async function judgeGoal(
     spaceId: goal.spaceId,
     userId: goal.userId,
     botId: goal.botId,
+    parentRunId: runId,
     operationId,
     operationKind: "setup" as const,
   };
+  const spendLimit = await goalCheckSpendLimit(deps.prisma, goal, runId, operationId);
   let answer = "";
-  for await (const event of deps.runtime.run(
-    {
-      botId: goal.botId,
-      threadId: goal.threadId,
-      runId: operationId,
-      usageOperationKind: "setup",
-      onUsage: async (event) => {
-        await recordUsage(deps.prisma, event, usage);
+  try {
+    for await (const event of deps.runtime.run(
+      {
+        botId: goal.botId,
+        threadId: goal.threadId,
+        runId: operationId,
+        usageOperationKind: "setup",
+        onUsage: async (event) => {
+          await recordUsage(deps.prisma, event, usage);
+        },
+        prompt: goalJudgePrompt({ condition: goal.condition, transcript, ...options }),
+        instructions: GOAL_JUDGE_INSTRUCTIONS,
+        history: [],
+        tools: [],
+        model: {
+          ...model,
+          thinkingLevel: "low",
+          callObserver: spendLimit?.observer(model.callObserver) ?? model.callObserver,
+        },
+        // Hidden from content traces, as in the bot's own turns.
+        secrets: await loadLoginPasswordRedactions(deps.prisma, deps.secretStore, goal),
+        // An empty answer must fail the check below, not become the runtime's fallback text.
+        allowSilentEmpty: true,
       },
-      prompt: goalJudgePrompt({ condition: goal.condition, transcript, ...options }),
-      instructions: GOAL_JUDGE_INSTRUCTIONS,
-      history: [],
-      tools: [],
-      model: { ...model, thinkingLevel: "low" },
-      // Hidden from content traces, as in the bot's own turns.
-      secrets: await loadLoginPasswordRedactions(deps.prisma, deps.secretStore, goal),
-      // An empty answer must fail the check below, not become the runtime's fallback text.
-      allowSilentEmpty: true,
-    },
-    {
-      operationId,
-      traceId: operationId,
-      spaceId: goal.spaceId,
-      userId: goal.userId,
-      signal: AbortSignal.timeout(GOAL_JUDGE_TIMEOUT_MS),
-    },
-  )) {
-    if (event.type === "usage" && !event.accounted) await recordUsage(deps.prisma, event, usage);
-    if (event.type === "done" && event.text) answer = event.text;
+      {
+        operationId,
+        traceId: operationId,
+        spaceId: goal.spaceId,
+        userId: goal.userId,
+        signal: AbortSignal.timeout(GOAL_JUDGE_TIMEOUT_MS),
+      },
+    )) {
+      if (event.type === "usage" && !event.accounted) await recordUsage(deps.prisma, event, usage);
+      if (event.type === "done" && event.text) answer = event.text;
+    }
+  } catch (error) {
+    if (!spendLimit?.reached) throw error;
   }
+  if (spendLimit?.reached) return undefined;
   const verdict = parseModelJson(answer, VerdictSchema);
   if (!verdict) throw new Error("The goal check returned no verdict");
   return { verdict: verdict.verdict, reason: verdict.reason.trim().slice(0, GOAL_NOTE_MAX_LENGTH) };

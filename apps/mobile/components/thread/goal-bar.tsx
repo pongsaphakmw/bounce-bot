@@ -2,6 +2,7 @@ import { MenuView } from "@expo/ui/community/menu";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { ThreadGoal } from "@rakazo/contracts";
+import { parseSpendLimit, spendLimitText } from "@rakazo/contracts";
 import { useIsFocused } from "expo-router";
 import { useRef } from "react";
 import { Alert, Text, View } from "react-native";
@@ -11,6 +12,7 @@ import { goalActions } from "../../lib/goals/goal-actions";
 import { goalPauseReasonLabel } from "../../lib/messages/goal-event-label";
 import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
 import { useSave } from "../../lib/query/query";
+import { useTextEditDialog } from "../bots/profile-edit-dialog";
 import { GlassSurface } from "../native/glass-surface";
 import { NativeSymbol } from "../native/native-symbol";
 
@@ -35,10 +37,12 @@ export function GoalBar({
   const focused = useRef(false);
   focused.current = useIsFocused();
   const change = useSave({
-    save: (action: GoalAction, send) =>
+    save: ({ action, limitCents }: { action: GoalAction; limitCents?: number }, send) =>
       action === "stop"
         ? send("threads/stop", { botId })
-        : send(action === "resume" ? "goals/resume" : "goals/clear", { botId }),
+        : action === "clear"
+          ? send("goals/clear", { botId })
+          : send("goals/resume", { botId, limitCents }),
     onFailed: (error) => {
       if (focused.current) Alert.alert(t`Could not update goal`, errorText(error, t`Try again.`));
     },
@@ -50,6 +54,26 @@ export function GoalBar({
     title: titles[id],
     destructive: id === "clear",
   }));
+  // A goal that reached its limit goes on only with a higher one.
+  const reached = paused && goal.pauseReason === "spend_limit" ? (goal.limitCents ?? 0) : null;
+  const oldLimit = `$${spendLimitText(reached ?? 0)}`;
+  const limitLabel = t`New limit, above ${ph({ oldLimit })}`;
+  const askLimit = useTextEditDialog(limitLabel, 12, {
+    saveLabel: titles.resume,
+    hint: "USD",
+    keyboardType: "decimal-pad",
+  });
+  function act(action: GoalAction) {
+    if (action !== "resume" || reached === null) {
+      change.run({ action });
+      return;
+    }
+    askLimit.ask("", (text) => {
+      const limitCents = parseSpendLimit(text) ?? 0;
+      if (limitCents > reached) change.run({ action, limitCents });
+      else Alert.alert(limitLabel);
+    });
+  }
   const status = paused
     ? goal.pauseReason
       ? t`Paused: ${ph({ reason: goalPauseReasonLabel(goal.pauseReason) })}`
@@ -100,7 +124,7 @@ export function GoalBar({
           colorScheme={colorScheme}
           onPressAction={({ nativeEvent }) => {
             const entry = entries.find((candidate) => candidate.id === nativeEvent.event);
-            if (entry) change.run(entry.id);
+            if (entry) act(entry.id);
           }}
         >
           {row}
@@ -108,6 +132,7 @@ export function GoalBar({
       ) : (
         row
       )}
+      {askLimit.dialog}
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import type { AgentRunRequest } from "@rakazo/adapter-kit";
+import type { AgentRunRequest, RunSpendLimit } from "@rakazo/adapter-kit";
 import { meetingSummaryInstruction, recordedSpeech } from "@rakazo/contracts";
 import {
   expandSkillReferencesInPrompt,
@@ -87,6 +87,7 @@ export async function createRunContext(
     computerInstructions: ComputerInstructions;
     meetingChat: boolean;
     media: RunMediaSources;
+    spendLimit: RunSpendLimit | undefined;
   },
 ) {
   const { mediaGeneration, paidServices, credentialProxy, browser } = services;
@@ -297,6 +298,7 @@ export async function createRunContext(
     allowSilentEmptyRun,
     groupReplyOptional,
     emptyResponseText,
+    spendLimit: parts.spendLimit,
     replyMode,
     state,
     settleRunningHelpers: settleHelpers,

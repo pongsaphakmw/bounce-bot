@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { parseUsdCents } from "../billing/spend-limit.js";
 import { Id } from "../ids.js";
 import { PersonSchema } from "./person.js";
 
@@ -97,8 +98,5 @@ export type OrganizationList = z.infer<typeof OrganizationListSchema>;
 
 /** Blank removes a limit. Invalid input must never remove it. */
 export function parseCreditBudget(text: string): number | null | undefined {
-  const value = text.trim().replace(",", ".");
-  if (!value) return null;
-  if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return undefined;
-  return MonthlyCreditBudgetSchema.safeParse(Math.round(Number(value) * 100)).data;
+  return MonthlyCreditBudgetSchema.safeParse(parseUsdCents(text)).data;
 }

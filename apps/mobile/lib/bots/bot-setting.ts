@@ -15,7 +15,13 @@ type BotSettingKey =
   | "crossSpaceCommunication"
   | "fleetManagement"
   | "replyMode"
-  | "conversationMode";
+  | "conversationMode"
+  | "runLimitCents";
+
+/** What a setting holds: null is a value of its own for a limit that is not set. */
+type SettingValue<K extends BotSettingKey> = K extends "runLimitCents"
+  ? number | null
+  : NonNullable<Bot[K]>;
 
 /**
  * The bot's reads in the Space a save was started in, its settings form's among them. A save
@@ -51,13 +57,13 @@ export function botReadsIn(botId: string, spaceId = selectedSpaceId() ?? undefin
 export function useBotSetting<K extends BotSettingKey>(
   botId: string,
   key: K,
-  saved: NonNullable<Bot[K]>,
+  saved: SettingValue<K>,
   options: {
-    onSaved?: (value: NonNullable<Bot[K]>, updated: RpcOutput<"bots/update">) => Promise<void>;
+    onSaved?: (value: SettingValue<K>, updated: RpcOutput<"bots/update">) => Promise<void>;
     onFailed: (error: Error) => void;
   },
 ) {
-  type Value = NonNullable<Bot[K]>;
+  type Value = SettingValue<K>;
   const latest = useRef(saved);
   // Counts changes, so a failed write can tell a newer change replaced it.
   const changes = useRef(0);

@@ -18,6 +18,7 @@ import {
 import type { AutoReviewCandidate } from "../../approvals/auto-review-backups.js";
 import { checkerCandidates, reviewWithBackups } from "../../approvals/auto-review-backups.js";
 import { changedTextReviewArgs } from "../../approvals/changed-text-review-args.js";
+import { SpendLimitReachedError } from "../../billing/run-spend-limit.js";
 import type { RunContext, RunTrust } from "../assembly/run-context.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { autoReviewCheckerProvider, includedAutoReviewChecker } from "../turn/run-auto-review.js";
@@ -156,6 +157,7 @@ export async function reviewToolCall(
           botId: bot.id,
           threadId: thread.id,
           operationId,
+          spendLimit: ctx.spendLimit,
         },
         {
           injectedReview,
@@ -182,6 +184,7 @@ export async function reviewToolCall(
       context.signal,
     );
     if (context.signal.aborted) return;
+    if (judge.decision === "error" && ctx.spendLimit?.reached) throw new SpendLimitReachedError();
     const verdict = {
       reason: judge.reason,
       decision: applyJudgeDecision({ decision: judge.decision, consequential: gated }),
@@ -199,9 +202,18 @@ export async function reviewToolCall(
     }
     await auditAutoReview(ctx, name, applied, judge.decision, judge.model);
     return verdict;
-  } catch {
+  } catch (error) {
     // Cancellation must not write a review the next attempt would reuse.
     if (context.signal.aborted) return;
+    // The run is ending: the call is not made, and nobody is asked to approve it.
+    if (error instanceof SpendLimitReachedError) {
+      if (applied)
+        await deps.prisma.externalEffect.updateMany({
+          where: { id: applied.effect.id, status: "intended" },
+          data: { status: "denied", result: { error: error.message } },
+        });
+      throw error;
+    }
     // Auth/refresh failures must fail closed like a checker error, not fail the run.
     const reviewReason = "Checker could not authenticate.";
     const verdict = {

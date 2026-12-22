@@ -163,6 +163,7 @@ async function checkGoal(
   if (!(await canViewBot(deps.prisma, goal, goal.botId)))
     return { kind: "pause", reason: "stopped" };
   if (run.status === "failed") return { kind: "pause", reason: "run_failed" };
+  if (run.endReason === "goal_spend_limit") return { kind: "pause", reason: "spend_limit" };
   const reply = await deps.prisma.message.findFirst({
     where: { runId, role: "bot" },
     orderBy: { seq: "desc" },
@@ -212,7 +213,10 @@ async function checkGoal(
   if (check)
     return { kind: "verdict", verdict: { verdict: "not_met", reason: "" }, check, usedTools };
   try {
-    const verdict = await judgeGoal(deps, goal, { checkPassed: Boolean(goal.verifyCommand) });
+    const verdict = await judgeGoal(deps, goal, runId, {
+      checkPassed: Boolean(goal.verifyCommand),
+    });
+    if (!verdict) return { kind: "pause", reason: "spend_limit" };
     return { kind: "verdict", verdict, usedTools };
   } catch (error) {
     if (!lastTry) throw error;

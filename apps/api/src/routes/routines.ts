@@ -345,6 +345,8 @@ export function routinesRoutes(ctx: RouterContext) {
         assertRoutineSchedule(input);
         const bot = await repos.getBot(context.actor, input.botId);
         await assertCanChangeBot(deps.prisma, context.actor, bot, { ignorePrivateMode: true });
+        // A routine's limit replaces the bot's, so setting one takes the right to edit the bot.
+        if (input.runLimitCents) await assertCanChangeBot(deps.prisma, context.actor, bot);
         // Webhook, GitHub, and email deliveries run as the bot's creator and select only their routines.
         if (
           (input.webhookEnabled || input.githubEnabled || input.emailSenders) &&
@@ -409,6 +411,8 @@ export function routinesRoutes(ctx: RouterContext) {
         }
         const bot = await repos.getBot(context.actor, existing.botId);
         await assertCanChangeBot(deps.prisma, context.actor, bot, { ignorePrivateMode: true });
+        if (input.runLimitCents !== undefined && input.runLimitCents !== existing.runLimitCents)
+          await assertCanChangeBot(deps.prisma, context.actor, bot);
         const active = input.active ?? existing.active;
         const crons = input.crons ?? existing.crons;
         const timezone = input.timezone ?? existing.timezone;
@@ -672,6 +676,7 @@ export function routinesRoutes(ctx: RouterContext) {
               inChat,
               sendToMessagingApp: input.sendToMessagingApp,
               rememberItems: input.rememberItems,
+              runLimitCents: input.runLimitCents,
               // Changing the prompt without this clears it (see the routines table's trigger).
               ...(computerPromptHash === undefined ? {} : { computerPromptHash }),
               webhookEnabled: input.webhookEnabled,

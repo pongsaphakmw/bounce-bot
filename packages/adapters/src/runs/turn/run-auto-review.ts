@@ -1,4 +1,9 @@
-import type { AgentRuntimeEvent, AutoReviewProvider, DecisionProvider } from "@rakazo/adapter-kit";
+import type {
+  AgentRuntimeEvent,
+  AutoReviewProvider,
+  DecisionProvider,
+  RunSpendLimit,
+} from "@rakazo/adapter-kit";
 import { recordUsage } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import type { AutoReviewChecker, LlmAutoReviewOptions } from "../../approvals/auto-review.js";
@@ -42,6 +47,8 @@ type CheckerScope = {
   threadId: string;
   /** Names the reviewed action on the review's usage records. */
   operationId: string;
+  /** The run's spending limit, which its checks count toward. */
+  spendLimit?: Pick<RunSpendLimit, "observer">;
 };
 
 /** How to reach one checker choice, with its key, funding and usage recording settled. */
@@ -86,7 +93,7 @@ export async function resolveCheckerConnection(
   options: { memberChecker: boolean; registerSecrets: (values: string[]) => void },
   checker: AutoReviewChecker,
 ): Promise<CheckerConnection> {
-  const { runId, spaceId, userId, botId, threadId, operationId } = scope;
+  const { runId, spaceId, userId, botId, threadId, operationId, spendLimit } = scope;
   const { memberChecker, registerSecrets } = options;
   const deploymentChoice = !memberChecker && !checker.credentialId && !checker.creditOfferingId;
   const kind =
@@ -141,7 +148,7 @@ export async function resolveCheckerConnection(
   if (kind === "jev" || kind === "scripted") {
     return {
       kind,
-      callObserver: operatorObserver,
+      callObserver: spendLimit?.observer(operatorObserver) ?? operatorObserver,
       onUsage: operatorFunded ? undefined : onUsage,
     };
   }
@@ -176,7 +183,8 @@ export async function resolveCheckerConnection(
           operatorFunded,
         },
       );
-  const callObserver = operatorObserver ?? judgeKey?.callObserver;
+  const creditObserver = operatorObserver ?? judgeKey?.callObserver;
+  const callObserver = spendLimit?.observer(creditObserver) ?? creditObserver;
   if (decision && judgeKey?.zeroDataRetention && !decision.dataRetentionControl) {
     throw new DataRetentionRefusedError("Selected checker cannot restrict data retention");
   }

@@ -21,7 +21,10 @@ import {
 import type { FinishedShellCommand } from "../../../computers/sandbox/shell-command-stream.js";
 import { liftMcpResultImages } from "../../../mcp/mcp-result-images.js";
 import { isVerbatimMcpResult } from "../../../mcp/verbatim-mcp-result.js";
-import { WRAP_UP_SKIPPED_TOOL_RESULT } from "../../../runs/assembly/continuation.prompt.js";
+import {
+  SPEND_LIMIT_SKIPPED_TOOL_RESULT,
+  WRAP_UP_SKIPPED_TOOL_RESULT,
+} from "../../../runs/assembly/continuation.prompt.js";
 import { NO_RESPONSE } from "../../../runs/assembly/silent-reply.js";
 import { providerToolCallId } from "../../../runs/turn/tool-call-ids.js";
 import { toolResultError } from "../../../runs/turn/tool-result-error.js";
@@ -72,7 +75,7 @@ export interface ToolCallBudget {
 /** Calls left in the budget when results start telling the model to wrap up. */
 const TOOL_CALL_BUDGET_WARNING_AT = 3;
 /** Refused calls allowed within that one response before the turn stops anyway. */
-const TOOL_CALL_BUDGET_MAX_REFUSALS = 5;
+export const TOOL_CALL_BUDGET_MAX_REFUSALS = 5;
 // Optional fuse kept in memory across a pause; a turn resumed elsewhere starts from its saved count.
 const toolCallBudgetsByRun = new Map<string, ToolCallBudget>();
 
@@ -409,6 +412,11 @@ function toAgentTool(
           signal?.throwIfAborted();
           if (host.pausePending)
             return { content: [], details: { skipped: true }, terminate: true };
+          if (host.request.spendLimit?.reached)
+            return {
+              content: [{ type: "text", text: SPEND_LIMIT_SKIPPED_TOOL_RESULT }],
+              details: { skipped: true },
+            };
           // Checked right before the count goes up, so calls running together cannot all pass.
           const wrapUpAfter = host.request.wrapUpAfterToolCalls;
           if (wrapUpAfter && host.toolCallBudget.count >= wrapUpAfter)

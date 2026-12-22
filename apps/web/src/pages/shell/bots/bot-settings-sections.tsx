@@ -21,6 +21,7 @@ import { X } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { SpendLimitInput } from "../../../components/settings/SpendLimitInput";
 import { ChatModelPicker } from "../chat/chat-model-picker";
 
 export function ComputerModePicker({
@@ -166,6 +167,36 @@ export function ModelRow({
         </Field>
       ) : null}
     </>
+  );
+}
+
+/** The most one run of the bot may spend. */
+export function RunLimitRow({
+  ids,
+  cents,
+  disabled,
+  onChange,
+}: {
+  ids: string;
+  cents: number | null | undefined;
+  disabled?: boolean;
+  onChange: (cents: number | null) => Promise<void>;
+}) {
+  const { t } = useLingui();
+  return (
+    <Field orientation="horizontal" className="min-h-12 justify-between gap-3">
+      <FieldLabel htmlFor={`${ids}-run-limit`} className="font-normal text-foreground">
+        <Trans>Spending limit per run</Trans>
+      </FieldLabel>
+      <SpendLimitInput
+        id={`${ids}-run-limit`}
+        className="w-28 shrink-0"
+        cents={cents}
+        placeholder={t`No limit`}
+        disabled={disabled}
+        onChange={onChange}
+      />
+    </Field>
   );
 }
 

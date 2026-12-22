@@ -54,6 +54,9 @@ vi.mock("../../../lib/query/rpc", () => {
 });
 vi.mock("@rakazo/ui-web", async (importOriginal) => ({
   OptionSelect: (await importOriginal<typeof UiWeb>()).OptionSelect,
+  InputGroup: (await importOriginal<typeof UiWeb>()).InputGroup,
+  InputGroupAddon: (await importOriginal<typeof UiWeb>()).InputGroupAddon,
+  InputGroupInput: (await importOriginal<typeof UiWeb>()).InputGroupInput,
   SectionHeading: ({ variant, ...props }: ComponentProps<"h3"> & { variant?: string }) => (
     <h3 data-variant={variant} {...props} />
   ),

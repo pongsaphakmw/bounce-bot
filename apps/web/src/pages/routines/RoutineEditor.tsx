@@ -69,7 +69,7 @@ export function RoutineEditor({
   onRevealWebhook,
   onHideWebhook,
 }: {
-  bot: { id: string; name: string };
+  bot: { id: string; name: string; canEdit?: boolean };
   draft: RoutineDraftState;
   onChange: (next: RoutineDraftState) => void;
   editing: Routine | null;
@@ -275,6 +275,7 @@ export function RoutineEditor({
               onChange={onChange}
               fieldId={fieldId}
               computerOffered={editing?.useComputer !== undefined}
+              limitOffered={bot.canEdit !== false}
             />
           </div>
 

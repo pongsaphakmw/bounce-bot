@@ -32,6 +32,7 @@ import { AvatarPackPicker } from "../components/bots/avatar-pack-picker";
 import { BotAvatar } from "../components/bots/bot-avatar";
 import { BotContextCards } from "../components/bots/bot-context-cards";
 import { BotLookPicker } from "../components/bots/bot-look-picker";
+import { BotRunLimit } from "../components/bots/bot-run-limit";
 import { BotSharing } from "../components/bots/bot-sharing";
 import { useMeetingSpeechSettings } from "../components/bots/meeting-speech-settings";
 import { MemorySuggestions } from "../components/bots/memory-suggestions";
@@ -170,6 +171,9 @@ function BotSettings() {
     bot?.conversationMode ?? "shared",
     { onFailed: saveFailed },
   );
+  const runLimit = useBotSetting(botId, "runLimitCents", bot?.runLimitCents ?? null, {
+    onFailed: saveFailed,
+  });
   // Save leaves the screen, so it waits for the settings that save at once.
   const settingsSaving =
     nameSetting.pending ||
@@ -179,6 +183,7 @@ function BotSettings() {
     crossSpace.pending ||
     fleet.pending ||
     replyMode.pending ||
+    runLimit.pending ||
     conversationMode.pending;
 
   // The form starts from the bot as read; a later read moves only the fields not edited since.
@@ -693,6 +698,7 @@ function BotSettings() {
                 />
               ) : null}
             </SettingsGroup>
+            <BotRunLimit limit={runLimit} disabled={!canEdit} />
             <SettingsGroup>
               <SettingsSwitch
                 label={t`Own computer`}

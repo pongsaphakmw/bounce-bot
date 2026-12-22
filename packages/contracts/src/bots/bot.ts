@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { SpendLimitCentsSchema } from "../billing/spend-limit.js";
 import { ComputerModeSchema } from "../computers/computer.js";
 import { ConversationModeSchema, Id, ReplyModeSchema, ThinkingLevelSchema } from "../ids.js";
 import { AGENT_SECRET_NAME_PATTERN } from "./agent-secret-name.js";
@@ -136,6 +137,8 @@ export const BotSchema = z.object({
   dailyCheckIns: z.boolean().optional(),
   fleetManagement: z.boolean().default(true),
   replyMode: ReplyModeSchema.default("chat"),
+  /** The most one run may spend. Absent on older servers. */
+  runLimitCents: SpendLimitCentsSchema.nullable().optional(),
   conversationMode: ConversationModeSchema.default("shared"),
   /** "space": every Space member can reach the bot. "selected": bot owner, Space owners, and bot_members. */
   access: BotAccessSchema.optional(),

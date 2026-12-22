@@ -20,6 +20,7 @@ import { withoutSavedToolEvidence } from "../../runs/turn/turn-checkpoint.js";
 import { openWorkPlanSteps } from "../../tasks/work-plan.js";
 import type { RejectedProviderRequest } from "../provider-request-shape.js";
 import { attachRejectedRequests } from "../provider-request-shape.js";
+import { spendLimitNote } from "../spend-limit-note.js";
 import { withModelServerCheck } from "./models/pi-model-server-check.js";
 import { shouldRecordFinishedToolCall } from "./pi-runtime-checkpoint.js";
 import { partsPassedOver } from "./pi-runtime-ending.js";
@@ -107,6 +108,8 @@ export function createTurnOutput(host: ToolHost, quotaContinuation?: { text: str
     queue.push({ type: "text", text });
   };
   let toolWorkPendingFinal = false;
+  // Where the reply that closes a turn at its spending limit starts, once it was asked for.
+  let closingReplyFrom: number | undefined;
   // Text streamed before this point is tool-turn narration. Only text after
   // it counts as the final reply, including when the completed message omits it.
   let streamedBeforePendingFinal = 0;
@@ -359,6 +362,21 @@ export function createTurnOutput(host: ToolHost, quotaContinuation?: { text: str
     },
   ) {
     const { fallbackState, providerFailures, rejectedRequests } = options;
+    const limit = request.spendLimit;
+    if (limit?.reached && closingReplyFrom !== undefined && !signal.aborted) {
+      const note = spendLimitNote(limit, streamed.slice(closingReplyFrom));
+      if (note) {
+        const text = streamed.trim() ? `\n\n${note}` : note;
+        queue.push({ type: "text", text });
+        streamed += text;
+      }
+      return {
+        streamed,
+        budgetExceeded: true,
+        endReason: limit.reached,
+        terminalMessage: undefined,
+      };
+    }
     const activeStreamTarget = fallbackState.getActive();
     // Budget abort stops the agent underneath the model, which leaves
     // errorMessage set. Treat that as a soft stop so the turn still ends
@@ -522,6 +540,10 @@ export function createTurnOutput(host: ToolHost, quotaContinuation?: { text: str
     },
     endAtToolResult(reply: string | undefined) {
       terminatedReply = reply ?? terminatedReply;
+    },
+    startClosingReply() {
+      toolWorkPendingFinal = false;
+      closingReplyFrom = streamed.length;
     },
     expectFinalReply() {
       toolWorkPendingFinal = true;

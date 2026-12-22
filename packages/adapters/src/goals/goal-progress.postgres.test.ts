@@ -11,6 +11,7 @@ import {
   runAsSystem,
   runAsTenant,
   setGoal,
+  setGoalLimit,
 } from "@rakazo/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunContext } from "../runs/assembly/run-context.js";
@@ -327,6 +328,23 @@ describePostgres("the goals a bot's panel lists (PostgreSQL)", () => {
 
     expect(await use("goal_clear", context())).toEqual({ cleared: true });
     expect(await system.goal.count({ where: { threadId: owner.threadId } })).toBe(0);
+
+    // A spending limit outlives both tools: neither a new condition nor clearing takes it away.
+    const limited = await goal(owner);
+    await system.$transaction((tx) => setGoalLimit(tx, limited, 500));
+    const row = () => system.goal.findUnique({ where: { threadId: owner.threadId } });
+    expect(await use("goal_set", context())).toMatchObject({ set: true });
+    expect(await row()).toMatchObject({
+      id: limited.id,
+      condition: "All tests pass",
+      limitCents: 500,
+    });
+    expect(await use("goal_clear", context())).toMatchObject({ stopped: true });
+    expect(await row()).toMatchObject({ id: limited.id, status: "paused", limitCents: 500 });
+
+    await system.goal.update({ where: { id: limited.id }, data: { pauseReason: "spend_limit" } });
+    expect(await use("goal_set", context())).toEqual({ error: expect.any(String) });
+    expect(await row()).toMatchObject({ status: "paused", pauseReason: "spend_limit" });
   });
 
   it("starts a goal that replaces another with no plan", async () => {
