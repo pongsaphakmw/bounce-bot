@@ -1,5 +1,6 @@
 import { unescapePromptData } from "@rakazo/core";
 import * as z from "zod";
+import { authoredLines } from "../assembly/authored-text.js";
 import {
   lineQuestion,
   listInstructions,
@@ -25,7 +26,9 @@ const hasWords = (text: string) => /[\p{L}\p{N}]/u.test(text);
  * list stays with the line that introduces it, which can turn what its items say ("Do not:").
  */
 export function ownParagraphs(text: string): string[] {
-  const own = withoutQuotes(text);
+  const own = authoredLines(text)
+    .map((line) => line ?? LEFT_OUT)
+    .join("\n");
   const spans: { start: number; end: number }[] = [];
   let offset = 0;
   let afterBlank = true;
@@ -42,32 +45,6 @@ export function ownParagraphs(text: string): string[] {
     afterBlank = !line.trim();
   }
   return spans.map(({ start, end }) => own.slice(start, end).trim()).filter(hasWords);
-}
-
-function withoutQuotes(text: string): string {
-  const lines: string[] = [];
-  let fence: string | undefined;
-  // A quote runs on to the next blank line, as Markdown reads it.
-  let quoting = false;
-  const leaveOut = () => {
-    if (lines.at(-1) !== LEFT_OUT) lines.push(LEFT_OUT);
-  };
-  for (const line of text.split("\n")) {
-    const marker = /^\s*(```|~~~)/.exec(line)?.[1];
-    if (fence) {
-      if (marker === fence) fence = undefined;
-    } else if (marker) {
-      fence = marker;
-      leaveOut();
-    } else if (/^\s*>/.test(line)) {
-      quoting = true;
-      leaveOut();
-    } else if (!quoting || !line.trim()) {
-      quoting = false;
-      lines.push(line);
-    }
-  }
-  return lines.join("\n");
 }
 
 type Part = { words: string; paragraph: number };

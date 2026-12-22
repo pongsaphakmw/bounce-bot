@@ -1,9 +1,9 @@
 import type { HistoryLimit } from "@rakazo/contracts";
-import { containsMeetingTranscript, isLiveCallClientNonce } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { canViewBot, readMessageBlocks } from "@rakazo/db";
+import { canViewBot } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import * as z from "zod";
+import { authoredLines, typedTexts } from "../../runs/assembly/authored-text.js";
 import {
   limitWords,
   MAX_HISTORY_LIMIT_CHARS,
@@ -20,54 +20,20 @@ type LimitSourceMessage = {
   blocks: unknown;
 };
 
-/** Words of these are another sender's, or carry text from outside the chat. */
-const OUTSIDE_BLOCKS = new Set(["channel_message", "bot_message_received", "delivery"]);
-
 /**
  * The passages of a message that its author wrote: none for anything a person did not send
  * themselves. Markdown quotes and code blocks are someone else's text, and cut the passages.
  */
 export function ownPassages(message: LimitSourceMessage): string[] {
   if (message.role !== "user" || !message.authorUserId) return [];
-  // A live call's delegated text is the voice model's wording.
-  if (isLiveCallClientNonce(message.clientNonce)) return [];
-  const read = readMessageBlocks(message);
-  if (!read.intact || read.blocks.some((block) => OUTSIDE_BLOCKS.has(block.kind))) return [];
-  return read.blocks.flatMap((block) =>
-    block.kind === "text" && !containsMeetingTranscript(block.text)
-      ? unquotedPassages(block.text)
-      : [],
-  );
-}
-
-function unquotedPassages(text: string): string[] {
-  const passages: string[] = [];
-  let lines: string[] = [];
-  let fence: string | undefined;
-  // A quote runs on to the next blank line, as Markdown reads it.
-  let quoting = false;
-  const cut = () => {
-    if (lines.length) passages.push(lines.join("\n"));
-    lines = [];
-  };
-  for (const line of text.split("\n")) {
-    const marker = /^\s*(```|~~~)/.exec(line)?.[1];
-    if (fence) {
-      if (marker === fence) fence = undefined;
-    } else if (marker) {
-      fence = marker;
-      cut();
-    } else if (/^\s*>/.test(line)) {
-      quoting = true;
-      cut();
-    } else if (quoting) {
-      quoting = line.trim() !== "";
-    } else {
-      lines.push(line);
+  return typedTexts(message).flatMap((text) => {
+    const passages: string[][] = [[]];
+    for (const line of authoredLines(text)) {
+      if (line === undefined) passages.push([]);
+      else passages.at(-1)!.push(line);
     }
-  }
-  cut();
-  return passages;
+    return passages.map((lines) => lines.join("\n").trim()).filter(Boolean);
+  });
 }
 
 /**

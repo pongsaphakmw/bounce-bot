@@ -1,19 +1,14 @@
 import type { AgentSteeringMessage } from "@rakazo/adapter-kit";
-import {
-  containsMeetingTranscript,
-  isLiveCallClientNonce,
-  parseGoalCommand,
-  redactSecrets,
-} from "@rakazo/core";
+import { parseGoalCommand, redactSecrets } from "@rakazo/core";
 import type { OpenRequestPart, Prisma } from "@rakazo/db";
 import {
   carryRunRequests,
   loadRunRequests,
   RunHistoryWriteError,
-  readMessageBlocks,
   saveRunRequest,
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
+import { typedTexts } from "../assembly/authored-text.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { mayContainSkillBody } from "../lifecycle/routine-skills.js";
 import { mayAskSeveral, ownParagraphs, splitRequest } from "./request-parts.js";
@@ -21,9 +16,6 @@ import { withCheckModel } from "./run-check.js";
 
 // The system's own list of what a person asked a run for, so nothing asked is lost in a long run.
 // It is made beside the turn and stored with the run; the model neither writes nor reads it.
-
-/** Words of these are another sender's, or carry text from outside the chat. */
-const OUTSIDE_BLOCKS = new Set(["channel_message", "bot_message_received", "delivery"]);
 
 /**
  * Starts the list with what the run was started for: its message or its routine's instruction,
@@ -103,13 +95,7 @@ async function textsAsking(
   ctx: RunContext,
   message: { id: string; blocks: unknown; clientNonce: string | null },
 ): Promise<string[]> {
-  // A live call's text is the voice model's wording.
-  if (isLiveCallClientNonce(message.clientNonce)) return [];
-  const { blocks, intact } = readMessageBlocks(message);
-  if (!intact || blocks.some((block) => OUTSIDE_BLOCKS.has(block.kind))) return [];
-  const texts = blocks.flatMap((block) =>
-    block.kind === "text" && !containsMeetingTranscript(block.text) ? [block.text] : [],
-  );
+  const texts = typedTexts(message);
   const command = parseGoalCommand(texts[0] ?? "");
   if (!command) return texts;
   if (command.kind !== "set") return [];
