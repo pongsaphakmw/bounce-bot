@@ -183,6 +183,13 @@ describePostgres("the goals a bot's panel lists (PostgreSQL)", () => {
         await expect(loadGoalActivity(system, other, { goalId })).rejects.toMatchObject({
           kind: "NOT_FOUND",
         });
+      // Row security hides the private goal too, from a query with no filter of its own.
+      const visibleTo = async (reader: typeof other) =>
+        (await runAsTenant(reader, () => db.prisma.goal.findMany({ select: { id: true } })))
+          .map((row) => row.id)
+          .sort();
+      expect(await visibleTo(owner)).toEqual([own.id, shared.id].sort());
+      expect(await visibleTo(other)).toEqual([shared.id]);
     } finally {
       await system.bot.update({
         where: { id: owner.botId },
@@ -190,10 +197,6 @@ describePostgres("the goals a bot's panel lists (PostgreSQL)", () => {
       });
       await system.thread.delete({ where: { id: chat.id } });
     }
-    // This login owns the tables, which row security does not bind, so the policy is read.
-    const [policy] = await system.$queryRaw<Array<{ qual: string }>>`
-      SELECT qual FROM pg_policies WHERE tablename = 'goals' AND policyname = 'goals_tenant'`;
-    expect(policy?.qual).toContain("memberUserId");
   });
 
   it("keeps a work plan's progress on the chat's active goal", async () => {

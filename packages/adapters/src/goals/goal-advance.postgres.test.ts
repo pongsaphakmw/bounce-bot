@@ -15,6 +15,7 @@ import {
   pauseGoal,
   provisionMessagingIdentity,
   runAsSystem,
+  runAsTenant,
   setGoal,
   storedMessageBlocks,
 } from "@rakazo/db";
@@ -328,6 +329,39 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     }
     expect(await stored(set.id)).toMatchObject({ status: "paused", pauseReason: "stopped" });
     expect(await queuedRuns()).toEqual([]);
+  });
+
+  it("advances a goal in a member's private chat under row security", async () => {
+    const shared = identity;
+    const { spaceId, userId, botId } = shared;
+    const chat = await system.thread.create({
+      data: { spaceId, memberBotId: botId, memberUserId: userId, userId },
+    });
+    const mode = (conversationMode: string) =>
+      system.bot.update({ where: { id: botId }, data: { conversationMode } });
+    await mode("private");
+    identity = { ...shared, threadId: chat.id };
+    try {
+      const set = await goal();
+      const run = await endedRun();
+      const visibleTo = (reader: string) =>
+        runAsTenant({ spaceId, userId: reader }, () =>
+          db.prisma.goal.count({ where: { id: set.id } }),
+        );
+      expect(await visibleTo(userId)).toBe(1);
+      expect(await visibleTo(randomUUID())).toBe(0);
+
+      await advanceGoal({ ...deps, prisma: db.prisma }, set.id, run.id);
+
+      expect(judged).toBe(1);
+      expect(await stored(set.id)).toMatchObject({ status: "active", turns: 1 });
+      expect(woken).toEqual((await queuedRuns()).map((queued) => queued.id));
+      expect(woken).toHaveLength(1);
+    } finally {
+      identity = shared;
+      await mode("shared");
+      await system.thread.delete({ where: { id: chat.id } });
+    }
   });
 
   it("never takes an answer it cannot read as the goal being met", async () => {
