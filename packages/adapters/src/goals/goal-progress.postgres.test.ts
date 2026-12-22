@@ -18,6 +18,7 @@ import type { ToolCall } from "../runs/tools/run-tool-gate.js";
 import { planTools } from "../runs/tools/run-tools-plan.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { loadGoalActivity } from "./goal-activity.js";
+import { goalRunNonce } from "./goal-advance.js";
 import { goalSetRefusal } from "./goal-command.js";
 import { listGoalProgress } from "./goal-progress.js";
 
@@ -115,6 +116,25 @@ describePostgres("the goals a bot's panel lists (PostgreSQL)", () => {
       await queue.cancel(goalAdvanceJobKey(lead.id));
       await queue.close();
     }
+  });
+
+  it("does not call a goal whose turn waits for a usage limit to reset stalled", async () => {
+    const lead = await goal(owner);
+    const chat = chatOf(owner);
+    const task = await system.task.create({ data: { ...chat, prompt: "work", status: "running" } });
+    await system.run.create({
+      data: {
+        ...chat,
+        taskId: task.id,
+        trigger: "follow_up",
+        clientNonce: goalRunNonce(lead.id, 1),
+        status: "queued",
+        checkpoint: "quota",
+        wakeAt: new Date(Date.now() + 5 * 60 * 60_000),
+      },
+    });
+
+    expect((await list(owner.botId, later()))[0]).toMatchObject({ id: lead.id, state: "working" });
   });
 
   it("lists the goals of the bots it created, working or paused", async () => {

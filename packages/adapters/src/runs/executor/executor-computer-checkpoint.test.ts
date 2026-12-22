@@ -421,6 +421,7 @@ function fixture(runId = "run-1") {
   return {
     effects,
     choice,
+    row: run,
     browserAct,
     browserPage,
     runtimeRun,
@@ -511,6 +512,18 @@ async function paused(tail: ToolCall[] = []) {
   fake.stream.mockReset();
   return { ...f, effect: effect!, checkpoint: checkpoint! };
 }
+it.each([
+  { trigger: "user", waits: true },
+  { trigger: "follow_up", clientNonce: "goal:goal-1:2", waits: true },
+  { trigger: "follow_up", waits: false },
+])("waits for a usage limit only in a person's or goal's turn: %o", async ({ waits, ...run }) => {
+  const f = fixture();
+  Object.assign(f.row, run);
+  fake.stream.mockImplementation((target: Model<"openai-completions">) => respond(target));
+  await f.run();
+  expect(f.runtimeRun.mock.calls[0]?.[0].allowQuotaWait).toBe(waits);
+});
+
 it("resumes a tool approval on the backup connection selected after overflow", async () => {
   const f = fixture();
   f.prisma.userModelRoleChoice.findMany.mockImplementation(async ({ where }) =>

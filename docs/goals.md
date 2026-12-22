@@ -82,6 +82,8 @@ A goal pauses, and the chat says why, when:
   message.
 - In a shared Space anyone in the chat can stop a goal. Only the person who set it can resume, clear
   or replace it, because its turns act with their connected accounts.
+- When a model reaches its usage limit and says when it resets, the goal's turn waits for the reset
+  or for you to choose another model, instead of pausing the goal.
 - Each turn and each check is a model call billed like any other. The turn limit, the pause on no
   progress and Stop are what bound a goal.
 - Turns follow your [approval](./approvals.md) mode: a turn that needs your approval waits for it.

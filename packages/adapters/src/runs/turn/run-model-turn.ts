@@ -13,6 +13,7 @@ import {
   saveRunTurnCheckpoint,
 } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
+import { isGoalRun } from "../../goals/goal-advance.js";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
 import { prepareRoutineScript } from "../../routines/routine-script.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
@@ -400,8 +401,12 @@ function modelTurnRequest(
     resumeFromCheckpoint: takeoverResume?.checkpoint,
     turnCheckpoint,
     yieldSignal: deps.stoppingSignal,
+    // A goal's own turn waits too: failing it would pause work its owner left running.
     allowQuotaWait:
-      run.trigger === "user" && !run.modelPinned && !turn.records.modelLocked && !thread.groupId,
+      (run.trigger === "user" || isGoalRun(run)) &&
+      !run.modelPinned &&
+      !turn.records.modelLocked &&
+      !thread.groupId,
     onCheckpoint: async (capture, executionId) => {
       effects.pendingTurnCheckpoints.set(executionId, capture);
     },
