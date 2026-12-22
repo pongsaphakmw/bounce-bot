@@ -361,24 +361,22 @@ function PromptAskCard({
     }
     return (
       <Collapsible data-testid="settled-approval" className="max-w-lg">
-        {onRedo ? (
-          <div className="float-end ms-2">
-            <RedoSkippedButton onRedo={onRedo} />
-          </div>
-        ) : null}
-        <CollapsibleTrigger className="group flex min-h-7 max-w-full cursor-pointer items-center gap-2 rounded-md py-0.5 pe-1.5 text-start text-body-sm text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-          <ChevronRight
-            aria-hidden
-            size={14}
-            strokeWidth={1.8}
-            className="shrink-0 transition-transform duration-150 group-data-panel-open:rotate-90 motion-reduce:transition-none"
-          />
-          {icon}
-          <span className="min-w-0 truncate font-medium group-data-panel-open:overflow-visible group-data-panel-open:whitespace-normal">
-            {title}
-          </span>
-          <span className="shrink-0 text-muted-foreground">{statusLabel}</span>
-        </CollapsibleTrigger>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <CollapsibleTrigger className="group flex min-h-7 max-w-full cursor-pointer items-center gap-2 rounded-md py-0.5 pe-1.5 text-start text-body-sm text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+            <ChevronRight
+              aria-hidden
+              size={14}
+              strokeWidth={1.8}
+              className="shrink-0 transition-transform duration-150 group-data-panel-open:rotate-90 motion-reduce:transition-none"
+            />
+            {icon}
+            <span className="min-w-0 truncate font-medium group-data-panel-open:overflow-visible group-data-panel-open:whitespace-normal">
+              {title}
+            </span>
+            <span className="shrink-0 text-muted-foreground">{statusLabel}</span>
+          </CollapsibleTrigger>
+          {onRedo ? <RedoSkippedButton onRedo={onRedo} /> : null}
+        </div>
         <CollapsibleContent>
           <pre
             data-testid="ask-detail"
