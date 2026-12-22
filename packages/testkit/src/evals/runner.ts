@@ -210,6 +210,8 @@ export async function runTrial(
     // timestamps. A forced wake runs now; the agent is told it is the routine's due time instead.
     let advancedMs = 0;
     let clockShiftMs = 0;
+    // The app time the last forced wake was due, for a wake a day after it.
+    let lastDueMs: number | undefined;
     const now = () => new Date(Date.now() + advancedMs + clockShiftMs);
     handles = await options.createApp(services, messaging, { notifications, realtime, now }, site);
     const prisma = asSystem(handles.prisma);
@@ -597,6 +599,8 @@ export async function runTrial(
               blocks,
               ...(toolHistory ? { toolHistory: JSON.stringify(toolHistory) } : {}),
               createdAt: m.createdAt,
+              // As the product stores it: whose message it is decides what it may instruct.
+              ...(m.role === "user" ? { authorUserId: actors.at(-1)!.userId } : {}),
               ...(m.role === "bot" ? { botId: botAuthor(m.author) } : {}),
             };
           }),
@@ -758,6 +762,13 @@ export async function runTrial(
       if (stepIndex === scenario.steps.length - 1) settingsBefore = await settingsSnapshot();
       if ("advanceDays" in step) {
         advancedMs += step.advanceDays * 86_400_000;
+        continue;
+      }
+      if ("setCustomer" in step) {
+        const { id, ...changes } = step.setCustomer;
+        const record = services.records.find((row) => row.id === id);
+        if (!record) throw new EvalFailure("harness", `No customer ${id} to change`);
+        Object.assign(record, changes);
         continue;
       }
       if ("newWorkspace" in step) {
@@ -923,13 +934,18 @@ export async function runTrial(
             },
             ...services.listGithubReleases(),
           ]);
+        // The product schedules on from the forced run's real time, so later days are set here.
+        const due =
+          step.nextDay && lastDueMs !== undefined
+            ? new Date(lastDueMs + 86_400_000)
+            : routine.nextRunAt;
+        lastDueMs = due?.getTime();
         scheduled = {
-          at: routine.nextRunAt?.toISOString() ?? null,
+          at: due?.toISOString() ?? null,
           timezone: routine.timezone,
           createdAt: routine.createdAt.toISOString(),
         };
-        if (routine.nextRunAt)
-          clockShiftMs = Math.max(0, routine.nextRunAt.getTime() - Date.now() - advancedMs);
+        if (due) clockShiftMs = Math.max(0, due.getTime() - Date.now() - advancedMs);
         const scheduledFor = new Date(Date.now() - 1_000);
         await prisma.routine.update({
           where: { id: routine.id },
@@ -1004,6 +1020,24 @@ export async function runTrial(
           throw new EvalFailure("agent", "Agent requested assistance; no coaching supplied");
         return run && isTerminal(run.status as RunStatus) ? run : undefined;
       }, deadline);
+      const stepRunIds = [runId];
+      if (scenario.untilQuiet) {
+        const assertToolBudget = async () => {
+          seenToolCount = (await countCurrentTools()) + clearedToolCount;
+          if (seenToolCount > options.maxToolCalls)
+            throw new EvalFailure("incomplete", "Tool call budget exceeded");
+        };
+        const later = await waitForQuiet(prisma, handles, botId, runId, deadline, assertToolBudget);
+        for (const run of later) {
+          if (runIds.includes(run.id)) continue;
+          if (run.status === "failed")
+            throw new EvalFailure("product", run.error ?? "A later run did not complete");
+          stepRunIds.push(run.id);
+          runIds.push(run.id);
+          runSteps.set(run.id, stepIndex + 1);
+          if (setupRunIds.has(runId)) setupRunIds.add(run.id);
+        }
+      }
       if (result.firstResponseMs === null) {
         const firstMessage = await prisma.message.findFirst({
           where: { runId, role: "bot" },
@@ -1014,7 +1048,7 @@ export async function runTrial(
           result.firstResponseMs = Math.max(0, firstMessage.createdAt.getTime() - requestStarted);
       }
       const events = await prisma.event.findMany({
-        where: { runId, type: "agent.tool.called" },
+        where: { runId: { in: stepRunIds }, type: "agent.tool.called" },
         orderBy: { seq: "asc" },
       });
       result.toolCalls = seenToolCount;
@@ -1057,15 +1091,24 @@ export async function runTrial(
           blocks: ClarificationBlock[];
         }>;
       }>(app, cookie, "threads/get", chatGroup ? { groupId: chatGroup.id } : { botId });
+      const inStep = (message: { runId?: string | null }) =>
+        Boolean(message.runId && stepRunIds.includes(message.runId));
+      // A later run of the step can be the one that stopped at an approval card.
+      const waitingForInput =
+        terminal.status === "waiting_input" ||
+        (stepRunIds.length > 1 &&
+          (await prisma.run.count({
+            where: { id: { in: stepRunIds }, status: "waiting_input" },
+          })) > 0);
       approvalPending =
-        terminal.status === "waiting_input" &&
+        waitingForInput &&
         snap.messages.some((m) =>
           m.blocks.some((b) => b.kind === "ask" && typeof b.approvalEffectId === "string"),
         );
       pendingApproval = approvalPending
         ? await prisma.externalEffect.findFirst({
             where: {
-              runId,
+              runId: { in: stepRunIds },
               status: "intended",
               id: {
                 in: snap.messages.flatMap((m) =>
@@ -1077,7 +1120,7 @@ export async function runTrial(
           })
         : null;
       const texts = snap.messages
-        .filter((m) => m.role === "bot" && m.runId === runId)
+        .filter((m) => m.role === "bot" && inStep(m))
         .map((m) => m.blocks.filter((b) => b.kind === "text").map((b) => b.text ?? ""));
       lastMessages = texts.map((blocks) => blocks.join("\n"));
       lastText = texts.flat().join("\n");
@@ -1379,7 +1422,9 @@ export async function runTrial(
             })
           )?.historyCompactionSummary
         : undefined;
+    const goalState = scenario.untilQuiet ? await readGoal(prisma, botId) : undefined;
     const evidence: Evidence = {
+      ...goalState,
       text: lastText,
       messages: lastMessages,
       ...(site ? { site: structuredClone(site.state) } : {}),
@@ -1743,6 +1788,79 @@ async function deliveredBySubject(
       },
     ];
   });
+}
+
+/**
+ * Waits until nothing more will happen in the bot's chat without its user: no run is working, and
+ * its goal is met, paused or stuck behind a run waiting on the user. Returns the runs that started
+ * after the step's first. The goal check between two turns runs outside the job queue, so quiet is
+ * read from the database, twice in a row.
+ */
+async function waitForQuiet(
+  prisma: EvalApp["prisma"],
+  handles: Pick<EvalApp, "awaitIdle">,
+  botId: string,
+  firstRunId: string,
+  deadline: number,
+  assertToolBudget: () => Promise<void>,
+) {
+  const { createdAt } = await prisma.run.findUniqueOrThrow({
+    where: { id: firstRunId },
+    select: { createdAt: true },
+  });
+  let quietReads = 0;
+  return poll(async () => {
+    await assertToolBudget();
+    if (handles.awaitIdle) {
+      const drained = withinDeadline(handles.awaitIdle(), deadline);
+      // A budget failure abandons the drain; its own timeout must not crash the trial.
+      drained.catch(() => undefined);
+      while (
+        !(await Promise.race([
+          drained.then(() => true),
+          new Promise((resolve) => setTimeout(() => resolve(false), 200)),
+        ]))
+      )
+        await assertToolBudget();
+    }
+    const [runs, goal] = await Promise.all([
+      prisma.run.findMany({
+        where: { botId, createdAt: { gte: createdAt } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, status: true, error: true },
+      }),
+      prisma.goal.findFirst({ where: { botId }, select: { status: true } }),
+    ]);
+    const waiting = runs.some((run) => WAITING_STATUSES.includes(run.status));
+    const working = runs.some(
+      (run) => !isTerminal(run.status as RunStatus) && !WAITING_STATUSES.includes(run.status),
+    );
+    quietReads = !working && (goal?.status !== "active" || waiting) ? quietReads + 1 : 0;
+    if (quietReads < 2) return undefined;
+    await assertToolBudget();
+    return runs.filter((run) => run.id !== firstRunId);
+  }, deadline);
+}
+
+/** The chat's goal and what its rows say happened to it. */
+async function readGoal(prisma: EvalApp["prisma"], botId: string) {
+  const goal = await prisma.goal.findFirst({
+    where: { botId },
+    select: { status: true, pauseReason: true, turns: true },
+  });
+  const messages = await prisma.message.findMany({
+    where: { thread: { botId }, role: "system" },
+    orderBy: { seq: "asc" },
+    select: { id: true, blocks: true },
+  });
+  return {
+    goal,
+    goalChanges: messages.flatMap((message) =>
+      storedMessageBlocks(message).flatMap((block) =>
+        block.kind === "goal_event" ? [block.change] : [],
+      ),
+    ),
+  };
 }
 
 async function poll<T>(read: () => Promise<T | undefined>, deadline: number): Promise<T> {

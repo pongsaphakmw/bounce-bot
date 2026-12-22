@@ -68,7 +68,7 @@ const WORDS = [
   "willow",
 ];
 
-function filePart(n: number): FilePart {
+export function filePart(n: number): FilePart {
   const path = partPath(n);
   const save = `Save ${path} containing`;
   if (n % 3 === 1) {

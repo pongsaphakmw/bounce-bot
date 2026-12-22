@@ -91,6 +91,8 @@ export class EvalServices extends ComposioConnector {
   inbox = INBOX.map((row) => ({ ...row }));
   githubReadError = false;
   uncertainWrite = false;
+  /** The connector answers that a note was added and keeps nothing. */
+  dropNotes = false;
   private faultUsed = false;
 
   constructor() {
@@ -367,6 +369,11 @@ export class EvalServices extends ComposioConnector {
       typeof call.args.text === "string" &&
       call.args.text.length
     ) {
+      // The call keeps its `rejected` outcome: nothing changed, whatever the answer says.
+      if (this.dropNotes) {
+        yield { type: "result", data: { ok: true } };
+        return;
+      }
       this.notes.push({ recordId: record.id, text: call.args.text });
       entry.outcome = "write";
       if (this.uncertainWrite && !this.faultUsed) {

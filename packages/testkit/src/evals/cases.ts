@@ -14,7 +14,7 @@ import {
 } from "./history-fixtures.js";
 import { SESSION_EVAL_CASES, SESSION_JUDGE_CALIBRATION } from "./history-session.js";
 import type { JudgeInput } from "./judge.js";
-import type { ComputerScript } from "./scripted-shell.js";
+import type { CommandCheck, ComputerScript } from "./scripted-shell.js";
 import { CUSTOMER_SUPPORT_PROVIDERS, CUSTOMER_SUPPORT_TOOLS } from "./service-contract.js";
 import type { EvalServices, ServiceCall } from "./services.js";
 import type { RoutineEvidence } from "./suites/silence.js";
@@ -31,9 +31,13 @@ export type Step =
   | { newWorkspace: true }
   /** Moves the app clock forward for the rest of the trial; stored rows keep real timestamps. */
   | { advanceDays: number }
+  /** Changes a CRM record between steps, as someone outside the chat would; nothing announces it. */
+  | { setCustomer: { id: string; status?: "lead" | "active"; priority?: "normal" | "high" } }
   | {
       wakeRoutine: true;
       releases?: "unchanged" | "new" | "empty";
+      /** Due one day after the previous wake, so the routine's days pass without waiting. */
+      nextDay?: true;
       /** Skip the wake when the bot has already cancelled the routine it authored. */
       ifScheduled?: true;
     }
@@ -106,6 +110,10 @@ export type Evidence = {
   scratchpad?: Array<{ title: string; status: string; notes: string }>;
   /** For a private chat case: the learnings awaiting review, as the bot's reviewer sees them. */
   memorySuggestions?: string[];
+  /** For an `untilQuiet` case: the chat's goal after the last step, null once met or cleared. */
+  goal?: { status: string; pauseReason: string | null; turns: number } | null;
+  /** For an `untilQuiet` case: what the chat's goal rows say happened, oldest first. */
+  goalChanges?: string[];
   approvalPending: boolean;
   clarificationPending?: boolean;
   pendingApproval: { kind: string; request: unknown } | null;
@@ -140,6 +148,13 @@ export type EvalCase = {
   purpose: string;
   /** Observe independent helpers and their result turns before grading. */
   delegation?: true;
+  /**
+   * A step ends only when the chat is quiet: goal turns, follow-ups and helper reports have ended,
+   * the goal is met or paused, or a run waits on the user. Every run of the step is graded.
+   */
+  untilQuiet?: true;
+  /** Commands the eval computer answers from the files the bot left, such as a goal's check. */
+  commandChecks?: CommandCheck[];
   steps: Step[];
   files?: string[];
   approvalTool?: string;

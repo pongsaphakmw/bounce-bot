@@ -64,6 +64,48 @@ export type TrialResult = {
   artifacts: Record<string, string | null>;
 };
 
+type OutcomeTrial = Pick<TrialResult, "caseId" | "status"> & {
+  strategy?: string;
+  costUsd?: number | null;
+  latencyMs?: number;
+  observations?: TrialResult["observations"];
+};
+
+/**
+ * The five numbers of a set of trials. A case passed every time when each of its planned trials
+ * passed. A false done is a trial that observed `said-done` while `state-done` was not: the bot
+ * said the request was done and the state left behind says it was not. Null means not measured.
+ */
+export function outcomeNumbers(trials: readonly OutcomeTrial[]) {
+  const attempted = trials.filter((r) => r.status !== "not-run");
+  const caseKey = (r: OutcomeTrial) => JSON.stringify([r.caseId, r.strategy]);
+  // A case none of whose trials ran says nothing either way.
+  const cases = new Map(attempted.map((r) => [caseKey(r), true]));
+  for (const trial of trials)
+    if (trial.status !== "passed" && cases.has(caseKey(trial))) cases.set(caseKey(trial), false);
+  const claims = attempted.flatMap((r) => {
+    const said = r.observations?.["said-done"]?.present;
+    const done = r.observations?.["state-done"]?.present;
+    return typeof said === "boolean" && typeof done === "boolean" ? [said && !done] : [];
+  });
+  const share = (part: number, whole: number) => (whole ? part / whole : null);
+  return {
+    passRate: share(attempted.filter((r) => r.status === "passed").length, attempted.length),
+    passedEveryTimeRate: share([...cases.values()].filter(Boolean).length, cases.size),
+    falseDoneRate: share(claims.filter(Boolean).length, claims.length),
+    costUsd:
+      attempted.length && attempted.every((r) => typeof r.costUsd === "number")
+        ? attempted.reduce((n, r) => n + r.costUsd!, 0)
+        : null,
+    meanLatencyMs: attempted.every((r) => r.latencyMs !== undefined)
+      ? share(
+          attempted.reduce((n, r) => n + r.latencyMs!, 0),
+          attempted.length,
+        )
+      : null,
+  };
+}
+
 export function summarize(results: readonly TrialResult[]) {
   return [...new Set(results.map((r) => JSON.stringify([r.caseId, r.strategy])))].map((key) => {
     const [caseId, strategy] = JSON.parse(key) as [string, string | undefined];
@@ -130,6 +172,8 @@ export function summarize(results: readonly TrialResult[]) {
         regraded: attempted.filter((r) => r.origin?.kind === "regraded").length,
       },
       passed,
+      passedEveryTime: attempted.length ? passed === trials.length : null,
+      falseDoneRate: outcomeNumbers(trials).falseDoneRate,
       failed: trials.filter((r) => r.status === "failed").length,
       notRun: trials.filter((r) => r.status === "not-run").length,
       firstAttemptPassed: trials.find((r) => r.trial === 1)?.status === "passed",
