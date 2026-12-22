@@ -118,6 +118,7 @@ export type RunOutcomeKind =
   | "skipped"
   | "stuck"
   | "tool_cap"
+  | "spend_limit"
   | "no_reply"
   | "goal_paused";
 

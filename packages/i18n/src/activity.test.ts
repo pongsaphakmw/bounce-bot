@@ -161,6 +161,7 @@ describe("runOutcomeLabel", () => {
     [{ kind: "skipped", count: 3 }, "Skipped 3 steps"],
     [{ kind: "stuck" }, "Stuck"],
     [{ kind: "tool_cap" }, "Stopped at tool limit"],
+    [{ kind: "spend_limit" }, "Stopped at spending limit"],
     [{ kind: "no_reply" }, "No reply"],
     [{ kind: "goal_paused", pauseReason: "turn_limit" }, "Goal paused: turn limit"],
     [{ kind: "goal_paused", pauseReason: "from_a_newer_server" }, "Goal paused"],

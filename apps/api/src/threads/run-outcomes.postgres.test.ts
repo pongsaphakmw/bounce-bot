@@ -96,6 +96,8 @@ describe.skipIf(!enabled)("how a run ended, in activity (PostgreSQL)", () => {
 
         const stuck = await saveRun({ endReason: "stuck" });
         const capped = await saveRun({ endReason: "tool_cap" });
+        const spent = await saveRun({ endReason: "spend_limit" });
+        const goalSpent = await saveRun({ endReason: "goal_spend_limit" });
         const empty = await saveRun({ endReason: "empty_reply" });
         const silent = await saveRun({ endReason: "silent_after_tools" });
         const plain = await saveRun({ endReason: "completed" });
@@ -132,6 +134,8 @@ describe.skipIf(!enabled)("how a run ended, in activity (PostgreSQL)", () => {
         const expected = [
           [stuck, { kind: "stuck" }],
           [capped, { kind: "tool_cap" }],
+          [spent, { kind: "spend_limit" }],
+          [goalSpent, { kind: "spend_limit" }],
           [empty, { kind: "no_reply" }],
           [silent, { kind: "no_reply" }],
           [plain, undefined],

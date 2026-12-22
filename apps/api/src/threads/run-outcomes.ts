@@ -8,6 +8,8 @@ import { storedMessageBlocks } from "@rakazo/db";
 const END_REASON_OUTCOMES: Record<Exclude<RunEndReason, "completed" | "failed">, RunOutcomeKind> = {
   stuck: "stuck",
   tool_cap: "tool_cap",
+  spend_limit: "spend_limit",
+  goal_spend_limit: "spend_limit",
   empty_reply: "no_reply",
   silent_after_tools: "no_reply",
 };

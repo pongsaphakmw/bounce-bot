@@ -79,6 +79,8 @@ export function runOutcomeLabel(outcome: RunOutcome | undefined): string | undef
       return t`Stuck`;
     case "tool_cap":
       return t`Stopped at tool limit`;
+    case "spend_limit":
+      return t`Stopped at spending limit`;
     case "no_reply":
       return t`No reply`;
     case "goal_paused":
