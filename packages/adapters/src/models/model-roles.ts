@@ -58,8 +58,9 @@ export function deploymentModelRole(
       backups: [],
     };
   }
-  // No computer model means the main model works the screen itself.
-  if (role === "computer") return { primary: null, backups: [] };
+  // No computer model means the main model works the screen itself. Checks follow the approval
+  // model (effectiveCheckModel), never the main one.
+  if (role === "computer" || role === "check") return { primary: null, backups: [] };
   // So the grant pays for many replies rather than a few expensive ones. Without offerings the
   // deployment's one model is the only one there is.
   const cheapest = defaults.unspentCreditGrant
@@ -150,6 +151,21 @@ export async function effectiveApprovalModel(
   return saved.primary?.credentialId || saved.backups.some((row) => row.credentialId)
     ? { ...role, reviewerBlocked: true }
     : role;
+}
+
+/**
+ * The model that answers narrow questions about a run: the member's own choice, else whatever
+ * checks approvals. A choice organization policy hides counts as no choice.
+ */
+export async function effectiveCheckModel(
+  deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load"> },
+  scope: { userId: string; spaceId: string },
+  defaults: DeploymentModelDefaults,
+): Promise<EffectiveModelRole> {
+  const role = await effectiveModelRole(deps.prisma, scope, "check", defaults);
+  if (role.primarySource === "member") return role;
+  const approval = await effectiveApprovalModel(deps, scope, defaults);
+  return role.backups.length ? { ...approval, backups: role.backups } : approval;
 }
 
 /**

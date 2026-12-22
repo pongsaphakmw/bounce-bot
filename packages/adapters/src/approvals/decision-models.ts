@@ -1,4 +1,8 @@
-import type { DecisionProvider, DecisionProviderOptions } from "@rakazo/adapter-kit";
+import type {
+  DecisionAnswer,
+  DecisionProvider,
+  DecisionProviderOptions,
+} from "@rakazo/adapter-kit";
 import type { ModelCatalogEntry } from "@rakazo/contracts";
 import { openRouterDecisionHost } from "../providers/decision/openrouter/decision-host.js";
 import { DECISION_MODEL_SPECS, decisionInputCost } from "./decision-specs.js";
@@ -94,17 +98,58 @@ export function includedDecisionModel(env: NodeJS.ProcessEnv = process.env) {
   return defaults.length === 1 ? defaults[0] : undefined;
 }
 
-/** Each scale's confidence for a chosen answer of probability p among n options; a new scale must add its own. */
-const confidenceAt: Record<
+/**
+ * Each scale's confidence for a chosen answer of probability p among n options, and the reverse;
+ * a new scale must add its own.
+ */
+const scales: Record<
   DecisionCalibration["confidenceScale"],
-  (p: number, options: number) => number
+  {
+    confidenceAt: (p: number, options: number) => number;
+    probabilityAt: (confidence: number, options: number) => number;
+  }
 > = {
-  linear: (p, options) => (p - 1 / options) / (1 - 1 / options),
+  linear: {
+    confidenceAt: (p, options) => (p - 1 / options) / (1 - 1 / options),
+    probabilityAt: (confidence, options) => 1 / options + confidence * (1 - 1 / options),
+  },
 };
 
 /** The model's own confidence that matches its pass probability floor, so the gate compares like with like. */
 export function passConfidenceFloor(calibration: DecisionCalibration, options: number): number {
-  const floor = confidenceAt[calibration.confidenceScale](calibration.minPassProbability, options);
+  const floor = scales[calibration.confidenceScale].confidenceAt(
+    calibration.minPassProbability,
+    options,
+  );
   // Rounded so a model reporting exactly the floor (0.32 for p 0.66) is not lost to float error.
   return Math.round(floor * 1e9) / 1e9;
+}
+
+/** How likely the chosen answer is right, from whichever figure the host reports. */
+export function answerProbability(
+  calibration: DecisionCalibration,
+  answer: DecisionAnswer,
+  options: number,
+): number | undefined {
+  const reported = answer.probabilities?.[answer.choice];
+  if (reported !== undefined) return reported;
+  return answer.confidence === undefined
+    ? undefined
+    : scales[calibration.confidenceScale].probabilityAt(answer.confidence, options);
+}
+
+/** Whether an answer clears the floor: the operator's on confidence, else the calibration's. */
+export function clearsConfidenceFloor(
+  calibration: DecisionCalibration,
+  answer: DecisionAnswer,
+  options: number,
+  operatorFloor: number | undefined,
+): boolean {
+  const probability = answer.probabilities?.[answer.choice];
+  if (operatorFloor === undefined && typeof probability === "number")
+    return probability >= calibration.minPassProbability;
+  return (
+    typeof answer.confidence === "number" &&
+    answer.confidence >= (operatorFloor ?? passConfidenceFloor(calibration, options))
+  );
 }

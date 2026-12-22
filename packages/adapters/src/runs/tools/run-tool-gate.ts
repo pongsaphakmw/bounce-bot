@@ -52,6 +52,7 @@ import {
   isAutoReviewCheckerConfigured,
   resolveAutoReviewChecker,
 } from "../../approvals/auto-review.js";
+import { checkerFromChoice } from "../../approvals/auto-review-backups.js";
 import { reviewRefusalError } from "../../approvals/review-refusal.prompt.js";
 import { pagePaymentPrecheck, paysWithWallet } from "../../billing/spending-gate.js";
 import { resumeDeviceInvocation } from "../../devices/execution/device-invocations.js";
@@ -429,14 +430,7 @@ export async function gateToolCall(
     ? undefined
     : reviewSettings
       ? reviewSettings.primary
-        ? {
-            provider: reviewSettings.primary.provider,
-            model: reviewSettings.primary.modelId,
-            thinkingLevel: reviewSettings.primary.thinkingLevel,
-            credentialId: reviewSettings.primary.credentialId,
-            creditOfferingId: reviewSettings.primary.creditOfferingId,
-            protocol: reviewSettings.primary.protocol,
-          }
+        ? checkerFromChoice(reviewSettings.primary)
         : null
       : resolveAutoReviewChecker();
   const checkerConfigured =

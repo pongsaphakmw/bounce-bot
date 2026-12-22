@@ -1,4 +1,5 @@
 import type { AutoReviewResult } from "@rakazo/adapter-kit";
+import type { SavedModelRoleChoice } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import type { AutoReviewChecker } from "./auto-review.js";
 import { AUTO_REVIEW_FAILURE_REASONS, autoReviewFailureCode } from "./auto-review-failures.js";
@@ -7,6 +8,44 @@ import { AUTO_REVIEW_FAILURE_REASONS, autoReviewFailureCode } from "./auto-revie
 export type AutoReviewCheckerRole = "default" | "member" | "backup";
 
 export type AutoReviewCandidate = AutoReviewChecker & { role: AutoReviewCheckerRole };
+
+/** A saved role choice as a checker. */
+export function checkerFromChoice(choice: SavedModelRoleChoice): AutoReviewChecker {
+  return {
+    provider: choice.provider,
+    model: choice.modelId,
+    thinkingLevel: choice.thinkingLevel,
+    credentialId: choice.credentialId,
+    creditOfferingId: choice.creditOfferingId,
+    protocol: choice.protocol,
+  };
+}
+
+/** The checkers to try in order: the leading one, its backups, then the included reviewer. */
+export function checkerCandidates(input: {
+  primary: AutoReviewChecker | null | undefined;
+  memberPrimary: boolean;
+  backups: readonly SavedModelRoleChoice[];
+  included: AutoReviewChecker | null | undefined;
+}): AutoReviewCandidate[] {
+  const { primary, memberPrimary, backups, included } = input;
+  const includedIsPrimary =
+    included &&
+    primary &&
+    !memberPrimary &&
+    primary.provider === included.provider &&
+    primary.model === included.model &&
+    !primary.credentialId &&
+    !primary.creditOfferingId;
+  return [
+    ...(primary
+      ? [{ ...primary, role: memberPrimary ? ("member" as const) : ("default" as const) }]
+      : []),
+    ...backups.map((choice) => ({ ...checkerFromChoice(choice), role: "backup" as const })),
+    // A member's unusable choice falls back to the deployment's included reviewer.
+    ...(included && !includedIsPrimary ? [{ ...included, role: "default" as const }] : []),
+  ];
+}
 
 /** A deliberate ask is final. Only unavailable checkers advance to an ordered backup. */
 export async function reviewWithBackups(

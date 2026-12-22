@@ -206,7 +206,6 @@
   "packages/adapters/src/approvals/approval-effect.ts:ExternalEffectStore",
   "packages/adapters/src/approvals/approval-effect.ts:UncertainEffectResult",
   "packages/adapters/src/approvals/auto-review-backups.ts:AutoReviewCheckerRole",
-  "packages/adapters/src/approvals/auto-review-factory.ts:CreateAutoReviewProviderOptions",
   "packages/adapters/src/approvals/auto-review.prompt.ts:AUTO_REVIEW_READ_PASS",
   "packages/adapters/src/approvals/auto-review.prompt.ts:NEW_SITE_ASK",
   "packages/adapters/src/approvals/auto-review.prompt.ts:NEW_SITE_PASS",
