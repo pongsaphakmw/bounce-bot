@@ -214,7 +214,7 @@ it("names both bots in the header and closes the read-only chat", async () => {
   expect(back).toHaveBeenCalledOnce();
 });
 
-it("keeps rich replies visible using native pages and the chart text fallback", async () => {
+it("keeps rich replies visible using native pages and the chart and product text fallbacks", async () => {
   const screen = await open([
     {
       id: "wake",
@@ -231,6 +231,25 @@ it("keeps rich replies visible using native pages and the chart text fallback", 
       runId: "run",
       createdAt: "2",
       blocks: [{ kind: "chart", name: "Daily chart", spec: {}, data: [] }],
+    },
+    {
+      id: "products",
+      role: "bot",
+      runId: "run",
+      createdAt: "2",
+      blocks: [
+        {
+          kind: "products",
+          items: [
+            {
+              title: "Kettle",
+              price: "$32",
+              store: "Shop",
+              images: ["https://images.example.test/photo.png"],
+            },
+          ],
+        },
+      ],
     },
     {
       id: "page1",
@@ -251,6 +270,7 @@ it("keeps rich replies visible using native pages and the chart text fallback", 
     },
   ]);
   expect(screen.textContent).toContain("[chart: Daily chart]");
+  expect(screen.textContent).toContain("Kettle: $32 (Shop)");
   expect(screen.textContent).toContain("Latest report");
   expect(
     [...screen.querySelectorAll('[data-testid="peer-page"]')].map((node) => [

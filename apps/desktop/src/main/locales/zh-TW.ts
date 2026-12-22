@@ -4,9 +4,15 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
   "Computer Access…": "電腦存取權…",
   "Revoke Local Computer Access": "撤銷本機電腦存取權",
   "Change Bounce Bot Server…": "更換 Bounce Bot 伺服器…",
+  "Switch Server": "切換伺服器",
+  "Add Server…": "新增伺服器…",
   "Hide {name}": "隱藏 {name}",
   "Hide Others": "隱藏其他",
   "Show All": "顯示全部",
+  "Quick Ask": "快速提問",
+  "Open Bounce Bot": "開啟 Bounce Bot",
+  "1 unread chat": "1 則未讀聊天",
+  "{count} unread chats": "{count} 則未讀聊天",
   "Quit {name}": "結束 {name}",
   "Quit and Stop Bots": "結束並停止機器人",
   File: "檔案",
@@ -72,7 +78,8 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
     "已有登入正在進行。請取消後再試一次。",
   "Could not open browser sign-in. Close other sign-in attempts and retry.":
     "無法開啟瀏覽器登入。請關閉其他登入嘗試後再試一次。",
-  "Sign-in callback rejected. Return to Bounce Bot to retry.": "登入回應遭拒。請返回 Bounce Bot 再試一次。",
+  "Sign-in callback rejected. Return to Bounce Bot to retry.":
+    "登入回應遭拒。請返回 Bounce Bot 再試一次。",
   "You can close this tab and return to Bounce Bot.": "你可以關閉此分頁並返回 Bounce Bot。",
   "Set up Bounce Bot": "設定 Bounce Bot",
   "Quit Bounce Bot": "結束 Bounce Bot",
@@ -106,7 +113,8 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
   "Could not start the local stack. Try again.": "無法啟動本機服務堆疊。請再試一次。",
   "Could not run the connection check. Try again.": "無法檢查連線。請再試一次。",
   "Setup bridge unavailable.": "無法使用設定橋接。",
-  "Setup could not start. Quit Bounce Bot and try again.": "無法開始設定。請結束 Bounce Bot 後再試一次。",
+  "Setup could not start. Quit Bounce Bot and try again.":
+    "無法開始設定。請結束 Bounce Bot 後再試一次。",
   "Enter a server address.": "請輸入伺服器位址。",
   "Enter a valid http:// or https:// address.": "請輸入有效的 http:// 或 https:// 位址。",
   "Enter a valid server address. Public servers require HTTPS; a new local instance must use localhost.":
@@ -202,7 +210,8 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
   "Connect to a server you or your team already run.": "連線到你或你的團隊已在執行的伺服器。",
   "Bounce Bot needs Docker Desktop to run on this computer.":
     "Bounce Bot 需要 Docker Desktop 才能在這台電腦上執行。",
-  "Bounce Bot needs Docker to run on this computer.": "Bounce Bot 需要 Docker 才能在這台電腦上執行。",
+  "Bounce Bot needs Docker to run on this computer.":
+    "Bounce Bot 需要 Docker 才能在這台電腦上執行。",
   "Docker Desktop is a free app that runs Bounce Bot in the background. Install it and open it once.":
     "Docker Desktop 是一款免費應用程式，可在背景執行 Bounce Bot。安裝並開啟一次即可。",
   "Install Docker Engine and start it.": "安裝並啟動 Docker Engine。",
@@ -223,4 +232,14 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
   "Restart Bounce Bot": "重新啟動 Bounce Bot",
   "Not Now": "稍後再說",
   "Restart Bounce Bot to finish setup": "重新啟動 Bounce Bot 以完成設定",
+  // Page apps
+  "Keep on Top": "保持在最上層",
+  "Open in Bounce Bot": "在 Bounce Bot 中打開",
+  "Uninstall…": "解除安裝…",
+  "Uninstall {name}?": "要解除安裝「{name}」嗎？",
+  Uninstall: "解除安裝",
+  "Allow {name} to ask its bot?": "允許「{name}」向它的機器人提問嗎？",
+  "Allow {name} to show notifications?": "允許「{name}」顯示通知嗎？",
+  "{name} was removed.": "「{name}」已被移除。",
+  "Move to Trash": "丟到垃圾桶",
 };

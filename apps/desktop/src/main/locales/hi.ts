@@ -4,9 +4,15 @@ export const HI_MESSAGES: Record<string, string> = {
   "Computer Access…": "कंप्यूटर एक्सेस…",
   "Revoke Local Computer Access": "लोकल कंप्यूटर एक्सेस वापस लें",
   "Change Bounce Bot Server…": "Bounce Bot सर्वर बदलें…",
+  "Switch Server": "सर्वर बदलें",
+  "Add Server…": "सर्वर जोड़ें…",
   "Hide {name}": "{name} छिपाएँ",
   "Hide Others": "अन्य छिपाएँ",
   "Show All": "सभी दिखाएँ",
+  "Quick Ask": "झटपट पूछें",
+  "Open Bounce Bot": "Bounce Bot खोलें",
+  "1 unread chat": "1 अपठित चैट",
+  "{count} unread chats": "{count} अपठित चैट",
   "Quit {name}": "{name} बंद करें",
   "Quit and Stop Bots": "बंद करें और बॉट रोकें",
   File: "फ़ाइल",
@@ -120,7 +126,8 @@ export const HI_MESSAGES: Record<string, string> = {
   "Invalid custom headers": "कस्टम हेडर अमान्य हैं",
   "That address redirects elsewhere. Enter the final Bounce Bot server address.":
     "वह पता कहीं और रीडायरेक्ट करता है। Bounce Bot सर्वर का अंतिम पता डालें।",
-  "That address did not respond like a Bounce Bot server.": "उस पते ने Bounce Bot सर्वर की तरह जवाब नहीं दिया।",
+  "That address did not respond like a Bounce Bot server.":
+    "उस पते ने Bounce Bot सर्वर की तरह जवाब नहीं दिया।",
   "The server answered with HTTP {status}.": "सर्वर ने HTTP {status} के साथ जवाब दिया।",
   "Timed out reaching that address.": "उस पते तक पहुँचने में समय सीमा खत्म हो गई।",
   "Nothing is listening at that address yet.": "उस पते पर अभी कुछ भी सुन नहीं रहा है।",
@@ -211,7 +218,8 @@ export const HI_MESSAGES: Record<string, string> = {
     "उस सर्वर से कनेक्ट करें जिसे आप या आपकी टीम पहले से चलाते हैं।",
   "Bounce Bot needs Docker Desktop to run on this computer.":
     "इस कंप्यूटर पर चलने के लिए Bounce Bot को Docker Desktop चाहिए।",
-  "Bounce Bot needs Docker to run on this computer.": "इस कंप्यूटर पर चलने के लिए Bounce Bot को Docker चाहिए।",
+  "Bounce Bot needs Docker to run on this computer.":
+    "इस कंप्यूटर पर चलने के लिए Bounce Bot को Docker चाहिए।",
   "Docker Desktop is a free app that runs Bounce Bot in the background. Install it and open it once.":
     "Docker Desktop एक मुफ़्त ऐप है जो Bounce Bot को बैकग्राउंड में चलाता है। इसे इंस्टॉल करें और एक बार खोलें।",
   "Install Docker Engine and start it.": "Docker Engine इंस्टॉल करके शुरू करें।",
@@ -232,4 +240,14 @@ export const HI_MESSAGES: Record<string, string> = {
   "Restart Bounce Bot": "Bounce Bot रीस्टार्ट करें",
   "Not Now": "अभी नहीं",
   "Restart Bounce Bot to finish setup": "सेटअप पूरा करने के लिए Bounce Bot रीस्टार्ट करें",
+  // Page apps
+  "Keep on Top": "सबसे ऊपर रखें",
+  "Open in Bounce Bot": "Bounce Bot में खोलें",
+  "Uninstall…": "अनइंस्टॉल करें…",
+  "Uninstall {name}?": "{name} अनइंस्टॉल करें?",
+  Uninstall: "अनइंस्टॉल करें",
+  "Allow {name} to ask its bot?": "{name} को अपने बॉट से पूछने दें?",
+  "Allow {name} to show notifications?": "{name} को सूचनाएँ दिखाने दें?",
+  "{name} was removed.": "{name} हटा दिया गया।",
+  "Move to Trash": "ट्रैश में ले जाएँ",
 };

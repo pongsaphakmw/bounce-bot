@@ -5,6 +5,7 @@ import {
   LoginFieldLabels,
   OneTimeCodeTarget,
 } from "../bots/bot-secrets.js";
+import { FEEDBACK_KINDS } from "../bots/builtin-tools.js";
 import { GoalEventChange, GoalPauseReason } from "../goals/goals.js";
 import { Id, ThinkingLevelSchema } from "../ids.js";
 import { AgentImportSetupItemSchema } from "../integrations/agent-import-setup.js";
@@ -51,6 +52,24 @@ const ChartBlock = z
       message: `Chart data exceeds the ${MAX_CHART_DATA_ROWS.toLocaleString("en-US")}-row limit`,
     });
   });
+
+export const ProductItemSchema = z.strictObject({
+  title: z.string().trim().min(1).max(200),
+  href: z.string().max(2_048).optional(),
+  images: z.array(z.string().max(2_048)).min(1).max(5),
+  price: z.string().max(80).optional(),
+  badge: z.string().max(80).optional(),
+  store: z.string().max(120).optional(),
+  rating: z.number().min(0).max(5).optional(),
+  reviews: z.number().int().nonnegative().optional(),
+});
+
+const MAX_PRODUCTS = 10;
+export const ProductsInputSchema = z.strictObject({
+  items: z.array(ProductItemSchema).min(1).max(MAX_PRODUCTS),
+});
+export const ProductsBlock = ProductsInputSchema.extend({ kind: z.literal("products") });
+export type ProductItem = z.infer<typeof ProductItemSchema>;
 
 /** What a routine row in the chat says happened. */
 export const RoutineEventChange = z.enum([
@@ -202,6 +221,7 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     /** Inline app authorization card: logo, name, one-line
         description, and an Authorize button that flips to connected. */
     kind: z.literal("app_connect"),
+    organizationConnectionId: z.string().optional(),
     /** Absent on cards stored before connector ids; the server reads those as its default. */
     connectorId: z.string().optional(),
     provider: z.string(),
@@ -246,6 +266,12 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     durationSeconds: z.number().int().nonnegative().optional(),
   }),
   z.object({ kind: z.literal("meta"), text: z.string() }),
+  z.object({
+    kind: z.literal("feedback_receipt"),
+    reportId: Id,
+    reportKind: z.enum(FEEDBACK_KINDS),
+    description: z.string(),
+  }),
   /**
    * A routine was created, changed, switched on or off, or deleted. The name only, never the
    * prompt, and no `text` field on purpose: clients word the row, and the model never sees it.
@@ -344,6 +370,7 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     status: z.enum(["draft", "saved"]),
   }),
   ChartBlock,
+  ProductsBlock,
   z.object({
     /** Approval card for an agent-created MCP server. The user completes the
         OAuth popup (or confirms no authorization is needed) in the UI. The

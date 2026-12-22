@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Bounce Bot dùng camera để bạn đính kèm ảnh vào tin nhắn gửi trợ lý.",
+    "NSPhotoLibraryUsageDescription": "Bounce Bot dùng thư viện ảnh để bạn đính kèm ảnh vào tin nhắn gửi trợ lý.",
+    "NSPhotoLibraryAddUsageDescription": "Bounce Bot lưu ảnh và video bạn tải từ tác phẩm vào thư viện ảnh của bạn.",
+    "NSLocalNetworkUsageDescription": "Bounce Bot kết nối tới máy chủ Bounce Bot tự lưu trữ trong mạng nội bộ của bạn.",
+    "NSMicrophoneUsageDescription": "Bounce Bot dùng micro khi bạn trò chuyện bằng giọng nói với trợ lý.",
+    "NSSpeechRecognitionUsageDescription": "Bounce Bot chuyển lời nói của bạn thành chữ khi trò chuyện bằng giọng nói.",
+    "NSFaceIDUsageDescription": "Cho phép Bounce Bot dùng Face ID"
+  }
+}

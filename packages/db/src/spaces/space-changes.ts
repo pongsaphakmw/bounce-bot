@@ -11,6 +11,8 @@ export const accountPreferencesChangesScope = (userId: string) => `preferences:$
 /** One member's own calendar in a Space, which no other member reads. */
 export const calendarChangesScope = (spaceId: string, userId: string) =>
   `calendar:${JSON.stringify([spaceId, userId])}`;
+/** A member's vaults: the account's, and those of the Spaces that keep their own. */
+export const vaultChangesScope = (userId: string) => `vault:${userId}`;
 
 const spaceChangesTopic = (spaceId: string) => `space-changes:${spaceId}`;
 

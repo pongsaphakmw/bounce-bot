@@ -37,9 +37,9 @@ Run it on your own machine or server, with your own model.
   models your own connected provider serves (OpenRouter today), including free ones. Backup
   approval models are tried when the first checker cannot decide. See [Models](./docs/models.md)
   and [Self-hosted models](./docs/self-host-models.md).
-- **Web search providers.** Besides the built-in providers, a deployment can use Brave Search,
-  Firecrawl, or SerpAPI, or a fallback chain of them. Each user can also connect their own search
-  keys and order their providers under **Settings → Tools**. Bots can read those settings with the
+- **Web search providers.** Besides the providers Rakazo supports, a deployment can use Firecrawl or
+  SerpAPI, alone or in a fallback chain. Each user can also connect their own search keys and order
+  their providers under **Settings → Tools**. Bots can read those settings with the
   `web_search_settings` tool. See [Tools and integrations](./docs/self-host-integrations.md).
 - **Charts everywhere.** A chart a bot renders is also stored as a picture, so connected messaging
   apps and the mobile app show it. A built-in Visuals skill tells bots when a diagram, a chart, or a
@@ -211,7 +211,7 @@ WEB_PROVIDER=brave,firecrawl,serpapi,keyless-http
 BRAVE_API_KEY=
 FIRECRAWL_API_KEY=
 SERPAPI_API_KEY=
-# Append keyless-http automatically when the configured provider errors or finds nothing:
+# Append keyless-http, used when the configured providers are busy or time out:
 WEB_FALLBACK_KEYLESS=true
 ```
 
@@ -250,7 +250,7 @@ package scopes (`@rakazo/*`), environment variables (`RAKAZO_*`), Docker image a
 names, and much of the documentation. Read "Rakazo" in those places as Bounce Bot.
 
 The translated READMEs ([简体中文](./README.zh-CN.md), [日本語](./README.ja.md),
-[ไทย](./README.th-TH.md)) still describe upstream Rakazo.
+[ไทย](./README.th-TH.md), [Tiếng Việt](./README.vi-VN.md)) still describe upstream Rakazo.
 
 ## Development
 

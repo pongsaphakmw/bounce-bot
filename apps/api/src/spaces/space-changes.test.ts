@@ -1,6 +1,11 @@
 import { createRouterClient } from "@orpc/server";
 import type { Actor } from "@rakazo/contracts";
-import { accountPreferencesChangesScope, calendarChangesScope, pageChangesScope } from "@rakazo/db";
+import {
+  accountPreferencesChangesScope,
+  calendarChangesScope,
+  pageChangesScope,
+  vaultChangesScope,
+} from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
@@ -12,6 +17,8 @@ const actor: Actor = {
   email: "user@rakazo.test",
   isDeploymentOwner: true,
 };
+
+const unpausedSpace = { findUnique: async () => null };
 
 const followChatAlerts = async function* (_userId: string, _spaceId: string, signal: AbortSignal) {
   await new Promise((resolve) => signal.addEventListener("abort", resolve));
@@ -27,6 +34,7 @@ describe("notifications.subscribe space change signals", () => {
     });
     const client = createRouterClient(
       createRouter({
+        prisma: { space: unpausedSpace },
         events: { followChatAlerts, followSpaceChanges },
       } as unknown as RouterDeps),
       { context: { actor, signal: controller.signal } },
@@ -45,9 +53,13 @@ describe("notifications.subscribe space change signals", () => {
   it.each([
     ["pages", pageChangesScope],
     ["preferences", accountPreferencesChangesScope],
+    ["vault", vaultChangesScope],
   ] as const)(
     "delivers opening %s signals only on the signed-in account's topic",
     async (kind, scopeForUser) => {
+      // Vault signals come only from credential providers, so only people with one follow them.
+      if (kind === "vault")
+        vi.stubEnv("RAKAZO_CREDENTIAL_PROVIDER_ORIGINS", "https://gateway.example.test");
       const controller = new AbortController();
       const followSpaceChanges = vi.fn(async function* (scope: string) {
         if (scope === actor.spaceId || scope === scopeForUser(actor.userId)) {
@@ -55,7 +67,10 @@ describe("notifications.subscribe space change signals", () => {
         }
       });
       const client = createRouterClient(
-        createRouter({ events: { followChatAlerts, followSpaceChanges } } as unknown as RouterDeps),
+        createRouter({
+          prisma: { space: unpausedSpace },
+          events: { followChatAlerts, followSpaceChanges },
+        } as unknown as RouterDeps),
         { context: { actor, signal: controller.signal } },
       );
       try {
@@ -67,6 +82,7 @@ describe("notifications.subscribe space change signals", () => {
         );
       } finally {
         controller.abort();
+        vi.unstubAllEnvs();
       }
     },
   );
@@ -86,7 +102,10 @@ describe("notifications.subscribe space change signals", () => {
     });
     const delivered: unknown[] = [];
     const client = createRouterClient(
-      createRouter({ events: { followChatAlerts, followSpaceChanges } } as unknown as RouterDeps),
+      createRouter({
+        prisma: { space: unpausedSpace },
+        events: { followChatAlerts, followSpaceChanges },
+      } as unknown as RouterDeps),
       { context: { actor, signal: controller.signal } },
     );
     try {
@@ -108,6 +127,7 @@ describe("notifications.subscribe space change signals", () => {
     });
     const client = createRouterClient(
       createRouter({
+        prisma: { space: unpausedSpace },
         events: { followChatAlerts, followSpaceChanges },
       } as unknown as RouterDeps),
       { context: { actor, signal: controller.signal } },
@@ -145,7 +165,7 @@ describe("computer.dismissUpdate", () => {
     const publishSpaceChange = vi.fn(async () => {});
     const client = createRouterClient(
       createRouter({
-        prisma: { computerUpdate: { updateMany } },
+        prisma: { computerUpdate: { updateMany }, space: unpausedSpace },
         events: { publishSpaceChange },
       } as unknown as RouterDeps),
       { context: { actor } },
@@ -164,6 +184,7 @@ describe("space change procedures", () => {
     const client = createRouterClient(
       createRouter({
         prisma: {
+          space: unpausedSpace,
           routine: {
             findFirst: vi.fn(async () => ({ id: "routine-1" })),
             delete: vi.fn(async () => ({})),

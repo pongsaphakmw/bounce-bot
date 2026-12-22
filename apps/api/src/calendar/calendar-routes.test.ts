@@ -16,10 +16,12 @@ it("refuses every calendar route after reading only the account's labs", async (
     throw new Error("Unexpected database access");
   });
   const findUnique = vi.fn(async () => ({ labs: ["board"] }));
-  const prisma = new Proxy(
-    { user: { findUnique } },
-    { get: (target, key) => (key === "user" ? target.user : query) },
-  );
+  // A route that writes also checks first that the Space is not paused.
+  const fakes: Record<PropertyKey, unknown> = {
+    user: { findUnique },
+    space: { findUnique: async () => ({ pausedAt: null }) },
+  };
+  const prisma = new Proxy(fakes, { get: (target, key) => target[key] ?? query });
   const calendar = new Proxy({}, { get: () => query });
   const client = createRouterClient(
     createRouter({ prisma, env: {}, calendar } as unknown as RouterDeps),

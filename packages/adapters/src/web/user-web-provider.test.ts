@@ -1,4 +1,4 @@
-import type { WebProvider } from "@rakazo/adapter-kit";
+import type { AdapterContext, WebProvider } from "@rakazo/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
 import {
   describeUserWebSearch,
@@ -22,7 +22,7 @@ function fakeWebProvider(id: string): WebProvider {
       },
     }),
     search: vi.fn(async () => []),
-    fetch: vi.fn(async (req) => ({ url: req.url, title: "", content: "" })),
+    fetch: vi.fn(async (req) => ({ url: req.url, title: "", text: "", truncated: false })),
   };
 }
 
@@ -43,7 +43,7 @@ describe("resolveUserWebProvider", () => {
     expect(result.redact).toEqual([]);
   });
 
-  it("resolves a user's ordered fallback chain and redacts decrypted keys", async () => {
+  it("tries a user's providers in their order with their keys, and redacts those keys", async () => {
     const fallback = fakeWebProvider("deployment-default");
     const prisma = {
       userSearchProviderChoice: {
@@ -81,20 +81,42 @@ describe("resolveUserWebProvider", () => {
       },
     };
     const secretStore = {
-      load: vi.fn(async (_cipher: string, id?: string) =>
+      load: vi.fn(async (_ref: string, id: unknown) =>
         id === "s1"
           ? serializeSearchSecret({ apiKey: "brave-secret-key" })
           : serializeSearchSecret({ apiKey: "firecrawl-secret-key" }),
       ),
     };
 
+    const calls: Array<[string, string | null]> = [];
     const result = await resolveUserWebProvider(
       { prisma: prisma as never, secretStore },
       "user-1",
       fallback,
+      {
+        resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
+        fetch: async (input, init) => {
+          const { hostname } = new URL(String(input));
+          const headers = new Headers(init?.headers);
+          calls.push([
+            hostname,
+            headers.get("x-subscription-token") ?? headers.get("authorization"),
+          ]);
+          if (hostname !== "html.duckduckgo.com") return new Response("", { status: 429 });
+          return new Response(
+            '<div class="result"><a class="result__a" href="https://example.test/">Hit</a></div>',
+          );
+        },
+      },
     );
 
-    expect(result.provider.describe().id).toBe("fallback(brave,firecrawl,keyless-http)");
+    const context = { signal: new AbortController().signal } as AdapterContext;
+    expect(await result.provider.search({ query: "q" }, context)).toMatchObject([{ title: "Hit" }]);
+    expect(calls).toEqual([
+      ["api.search.brave.com", "brave-secret-key"],
+      ["fc.example.test", "Bearer firecrawl-secret-key"],
+      ["html.duckduckgo.com", null],
+    ]);
     expect(result.redact).toEqual(["brave-secret-key", "firecrawl-secret-key"]);
   });
 
@@ -135,7 +157,7 @@ describe("resolveUserWebProvider", () => {
       },
     };
     const secretStore = {
-      load: vi.fn(async (_cipher: string, id?: string) => {
+      load: vi.fn(async (_ref: string, id: unknown) => {
         if (id === "s1") throw new Error("decryption failed");
         return serializeSearchSecret({ apiKey: "serpapi-secret-key" });
       }),

@@ -42,7 +42,9 @@ import {
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { markExpectedFailure } from "@rakazo/logging/hono";
 import type { Context, Hono } from "hono";
+import type { isTrustedOrigin } from "../auth/trusted-origins.js";
 import { readBoundedBody } from "../http/http-body.js";
+import { crossSiteCookieRequest } from "../http/rpc-route.js";
 import type { DeploymentVoice } from "../voice/deployment-config.js";
 import { hasDeploymentVoiceConsent } from "../voice/deployment-consent.js";
 import { voiceHttpError } from "../voice/http-errors.js";
@@ -391,6 +393,7 @@ export async function resolveVoiceTarget(
 ) {
   let botVoiceId: string | null = null;
   if (input.botId) {
+    if (input.botId.includes("\u0000")) throw new IsolationError();
     const bot = await deps.prisma.bot.findFirst({
       where: { id: input.botId, spaceId: actor.spaceId },
       select: { voiceId: true },
@@ -882,7 +885,15 @@ export function mountVoiceHttpRoutes(
   app: Hono,
   deps: VoiceDeps,
   authenticate: (c: Context) => Promise<Actor | null>,
+  env: Parameters<typeof isTrustedOrigin>[1],
 ) {
+  app.use("/api/voice/*", async (c, next) => {
+    if (crossSiteCookieRequest(c.req.raw, env)) {
+      return c.json({ error: "Request origin is not allowed." }, 403);
+    }
+    return next();
+  });
+
   app.post("/api/voice/speak", async (c) => {
     const actor = await authenticate(c);
     if (!actor) return c.json({ error: "Unauthorized" }, 401);

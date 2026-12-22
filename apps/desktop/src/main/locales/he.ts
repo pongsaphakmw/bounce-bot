@@ -4,9 +4,15 @@ export const HE_MESSAGES: Record<string, string> = {
   "Computer Access…": "גישה למחשב…",
   "Revoke Local Computer Access": "ביטול הגישה למחשב המקומי",
   "Change Bounce Bot Server…": "החלפת שרת Bounce Bot…",
+  "Switch Server": "החלפת שרת",
+  "Add Server…": "הוספת שרת…",
   "Hide {name}": "הסתרת {name}",
   "Hide Others": "הסתרת אחרים",
   "Show All": "הצגת הכל",
+  "Quick Ask": "שאלה מהירה",
+  "Open Bounce Bot": "פתיחת Bounce Bot",
+  "1 unread chat": "צ׳אט אחד שלא נקרא",
+  "{count} unread chats": "{count} צ׳אטים שלא נקראו",
   "Quit {name}": "יציאה מ-{name}",
   "Quit and Stop Bots": "יציאה ועצירת הבוטים",
   File: "קובץ",
@@ -76,7 +82,8 @@ export const HE_MESSAGES: Record<string, string> = {
     "לא ניתן היה לפתוח התחברות בדפדפן. יש לסגור ניסיונות התחברות אחרים ולנסות שוב.",
   "Sign-in callback rejected. Return to Bounce Bot to retry.":
     "תגובת ההתחברות נדחתה. יש לחזור ל-Bounce Bot כדי לנסות שוב.",
-  "You can close this tab and return to Bounce Bot.": "אפשר לסגור את הכרטיסייה הזו ולחזור ל-Bounce Bot.",
+  "You can close this tab and return to Bounce Bot.":
+    "אפשר לסגור את הכרטיסייה הזו ולחזור ל-Bounce Bot.",
   "Set up Bounce Bot": "הגדרת Bounce Bot",
   "Quit Bounce Bot": "יציאה מ-Bounce Bot",
   "Welcome to Bounce Bot": "ברוכים הבאים ל-Bounce Bot",
@@ -120,7 +127,8 @@ export const HE_MESSAGES: Record<string, string> = {
   "Invalid custom headers": "כותרות מותאמות אישית לא תקינות",
   "That address redirects elsewhere. Enter the final Bounce Bot server address.":
     "הכתובת הזו מפנה למקום אחר. יש להזין את הכתובת הסופית של שרת Bounce Bot.",
-  "That address did not respond like a Bounce Bot server.": "הכתובת הזו לא הגיבה כמו שרת Bounce Bot.",
+  "That address did not respond like a Bounce Bot server.":
+    "הכתובת הזו לא הגיבה כמו שרת Bounce Bot.",
   "The server answered with HTTP {status}.": "השרת הגיב עם HTTP {status}.",
   "Timed out reaching that address.": "תם הזמן לחיבור לכתובת הזו.",
   "Nothing is listening at that address yet.": "עדיין אין שום דבר שמאזין בכתובת הזו.",
@@ -212,7 +220,8 @@ export const HE_MESSAGES: Record<string, string> = {
     "התחברות לשרת שאתם או הצוות שלכם כבר מפעילים.",
   "Bounce Bot needs Docker Desktop to run on this computer.":
     "Bounce Bot צריך את Docker Desktop כדי לפעול במחשב הזה.",
-  "Bounce Bot needs Docker to run on this computer.": "Bounce Bot צריך את Docker כדי לפעול במחשב הזה.",
+  "Bounce Bot needs Docker to run on this computer.":
+    "Bounce Bot צריך את Docker כדי לפעול במחשב הזה.",
   "Docker Desktop is a free app that runs Bounce Bot in the background. Install it and open it once.":
     "Docker Desktop היא אפליקציה חינמית שמפעילה את Bounce Bot ברקע. מתקינים ופותחים אותה פעם אחת.",
   "Install Docker Engine and start it.": "מתקינים את Docker Engine ומפעילים אותו.",
@@ -233,4 +242,14 @@ export const HE_MESSAGES: Record<string, string> = {
   "Restart Bounce Bot": "הפעלה מחדש של Bounce Bot",
   "Not Now": "לא עכשיו",
   "Restart Bounce Bot to finish setup": "הפעילו מחדש את Bounce Bot כדי להשלים את ההגדרה",
+  // Page apps
+  "Keep on Top": "השאר למעלה",
+  "Open in Bounce Bot": "פתח ב-Bounce Bot",
+  "Uninstall…": "הסר התקנה…",
+  "Uninstall {name}?": "להסיר את {name}?",
+  Uninstall: "הסר התקנה",
+  "Allow {name} to ask its bot?": "לאפשר ל-{name} לשאול את הבוט שלו?",
+  "Allow {name} to show notifications?": "לאפשר ל-{name} להציג התראות?",
+  "{name} was removed.": "{name} הוסר.",
+  "Move to Trash": "העבר לפח",
 };

@@ -4,9 +4,15 @@ export const TH_MESSAGES: Record<string, string> = {
   "Computer Access…": "การเข้าถึงคอมพิวเตอร์…",
   "Revoke Local Computer Access": "ยกเลิกการเข้าถึงคอมพิวเตอร์ในเครื่อง",
   "Change Bounce Bot Server…": "เปลี่ยนเซิร์ฟเวอร์ Bounce Bot…",
+  "Switch Server": "สลับเซิร์ฟเวอร์",
+  "Add Server…": "เพิ่มเซิร์ฟเวอร์…",
   "Hide {name}": "ซ่อน {name}",
   "Hide Others": "ซ่อนอื่น ๆ",
   "Show All": "แสดงทั้งหมด",
+  "Quick Ask": "ถามด่วน",
+  "Open Bounce Bot": "เปิด Bounce Bot",
+  "1 unread chat": "แชทที่ยังไม่ได้อ่าน 1 รายการ",
+  "{count} unread chats": "แชทที่ยังไม่ได้อ่าน {count} รายการ",
   "Quit {name}": "ออกจาก {name}",
   "Quit and Stop Bots": "ออกและหยุดบอท",
   File: "ไฟล์",
@@ -204,7 +210,8 @@ export const TH_MESSAGES: Record<string, string> = {
   "Connect to a server you or your team already run.": "เชื่อมต่อกับเซิร์ฟเวอร์ที่คุณหรือทีมของคุณเปิดใช้อยู่แล้ว",
   "Bounce Bot needs Docker Desktop to run on this computer.":
     "Bounce Bot ต้องมี Docker Desktop จึงจะทำงานบนคอมพิวเตอร์เครื่องนี้ได้",
-  "Bounce Bot needs Docker to run on this computer.": "Bounce Bot ต้องมี Docker จึงจะทำงานบนคอมพิวเตอร์เครื่องนี้ได้",
+  "Bounce Bot needs Docker to run on this computer.":
+    "Bounce Bot ต้องมี Docker จึงจะทำงานบนคอมพิวเตอร์เครื่องนี้ได้",
   "Docker Desktop is a free app that runs Bounce Bot in the background. Install it and open it once.":
     "Docker Desktop เป็นแอปฟรีที่รัน Bounce Bot อยู่เบื้องหลัง ให้ติดตั้งแล้วเปิดสักครั้ง",
   "Install Docker Engine and start it.": "ติดตั้ง Docker Engine แล้วเริ่มทำงาน",
@@ -225,4 +232,14 @@ export const TH_MESSAGES: Record<string, string> = {
   "Restart Bounce Bot": "เริ่ม Bounce Bot ใหม่",
   "Not Now": "ไว้ก่อน",
   "Restart Bounce Bot to finish setup": "เริ่ม Bounce Bot ใหม่เพื่อตั้งค่าให้เสร็จ",
+  // Page apps
+  "Keep on Top": "อยู่ด้านบนเสมอ",
+  "Open in Bounce Bot": "เปิดใน Bounce Bot",
+  "Uninstall…": "ถอนการติดตั้ง…",
+  "Uninstall {name}?": "ถอนการติดตั้ง {name} หรือไม่",
+  Uninstall: "ถอนการติดตั้ง",
+  "Allow {name} to ask its bot?": "อนุญาตให้ {name} ถามบอทของตนหรือไม่",
+  "Allow {name} to show notifications?": "อนุญาตให้ {name} แสดงการแจ้งเตือนหรือไม่",
+  "{name} was removed.": "{name} ถูกลบแล้ว",
+  "Move to Trash": "ย้ายไปที่ถังขยะ",
 };

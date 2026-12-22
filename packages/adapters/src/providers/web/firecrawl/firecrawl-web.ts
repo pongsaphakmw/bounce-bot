@@ -6,8 +6,10 @@ import type {
   WebSearchHit,
   WebSearchRequest,
 } from "@rakazo/adapter-kit";
+import { parseRetryAfter } from "@rakazo/core";
 import { z } from "zod";
 import { combineSignals } from "../../../integrations/connector-safety.js";
+import { webProviderBusy } from "../../../web/web-fetch-fallback.js";
 import {
   clampMaxChars,
   clampMaxResults,
@@ -16,9 +18,9 @@ import {
 } from "../../../web/web-limits.js";
 import {
   MAX_WEB_TITLE_CHARS,
-  WEB_TOOLS_USER_AGENT,
   mapPublicSearchHits,
   publicPageUrl,
+  WEB_TOOLS_USER_AGENT,
 } from "../../../web/web-provider-utils.js";
 import type { ResolveHostname } from "../../../web/web-ssrf.js";
 import { assertSafeWebUrl, decodeWebText, fetchSafeHttpRequest } from "../../../web/web-ssrf.js";
@@ -38,10 +40,7 @@ const firecrawlSearchSchema = z.object({
   success: z.boolean().optional(),
   error: z.string().optional(),
   data: z
-    .union([
-      z.array(firecrawlHitSchema),
-      z.object({ web: z.array(firecrawlHitSchema).optional() }),
-    ])
+    .union([z.array(firecrawlHitSchema), z.object({ web: z.array(firecrawlHitSchema).optional() })])
     .optional(),
 });
 
@@ -210,7 +209,11 @@ export class FirecrawlWebProvider implements WebProvider {
     );
 
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`Firecrawl ${operation} failed with HTTP ${response.status}`);
+      throw (
+        webProviderBusy(response.status, {
+          retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
+        }) ?? new Error(`Firecrawl ${operation} failed with HTTP ${response.status}`)
+      );
     }
 
     const body = decodeWebText(response.body, response.headers.get("content-type"));

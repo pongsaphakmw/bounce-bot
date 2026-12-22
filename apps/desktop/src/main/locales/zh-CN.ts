@@ -4,9 +4,15 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Computer Access…": "电脑访问权限…",
   "Revoke Local Computer Access": "撤销本地电脑访问权限",
   "Change Bounce Bot Server…": "更换 Bounce Bot 服务器…",
+  "Switch Server": "切换服务器",
+  "Add Server…": "添加服务器…",
   "Hide {name}": "隐藏 {name}",
   "Hide Others": "隐藏其他",
   "Show All": "全部显示",
+  "Quick Ask": "快速提问",
+  "Open Bounce Bot": "打开 Bounce Bot",
+  "1 unread chat": "1 个未读聊天",
+  "{count} unread chats": "{count} 个未读聊天",
   "Quit {name}": "退出 {name}",
   "Quit and Stop Bots": "退出并停止 Bot",
   File: "文件",
@@ -50,7 +56,8 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Automatic updates are turned off for this install.": "此安装已关闭自动更新。",
   "Automatic updates only run in an installed build.": "自动更新仅在已安装的版本中运行。",
   "No desktop releases are published for this build yet.": "此版本尚未发布桌面版。",
-  "Move Bounce Bot to Applications to install updates.": "将 Bounce Bot 移到“应用程序”文件夹以安装更新。",
+  "Move Bounce Bot to Applications to install updates.":
+    "将 Bounce Bot 移到“应用程序”文件夹以安装更新。",
   "Free up disk space to install updates.": "释放磁盘空间以安装更新。",
   "This update could not be verified. Reinstall Bounce Bot from a trusted download.":
     "无法验证此更新。请从可信来源重新下载并安装 Bounce Bot。",
@@ -70,7 +77,8 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "A sign-in attempt is already active. Cancel it and retry.": "已有登录正在进行。请取消后重试。",
   "Could not open browser sign-in. Close other sign-in attempts and retry.":
     "无法打开浏览器登录。请关闭其他登录尝试后重试。",
-  "Sign-in callback rejected. Return to Bounce Bot to retry.": "登录回调被拒绝。请返回 Bounce Bot 重试。",
+  "Sign-in callback rejected. Return to Bounce Bot to retry.":
+    "登录回调被拒绝。请返回 Bounce Bot 重试。",
   "You can close this tab and return to Bounce Bot.": "你可以关闭此标签页并返回 Bounce Bot。",
   "Set up Bounce Bot": "设置 Bounce Bot",
   "Quit Bounce Bot": "退出 Bounce Bot",
@@ -104,7 +112,8 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Could not start the local stack. Try again.": "无法启动本地服务栈。请重试。",
   "Could not run the connection check. Try again.": "无法检查连接。请重试。",
   "Setup bridge unavailable.": "设置桥接不可用。",
-  "Setup could not start. Quit Bounce Bot and try again.": "无法开始设置。请退出 Bounce Bot 后重试。",
+  "Setup could not start. Quit Bounce Bot and try again.":
+    "无法开始设置。请退出 Bounce Bot 后重试。",
   "Enter a server address.": "请输入服务器地址。",
   "Enter a valid http:// or https:// address.": "请输入有效的 http:// 或 https:// 地址。",
   "Enter a valid server address. Public servers require HTTPS; a new local instance must use localhost.":
@@ -172,7 +181,7 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Next Bot": "下一个 Bot",
   "Previous Bot": "上一个 Bot",
   "Command Menu…": "命令菜单…",
-  "Toggle Sidebar": "切换边栏",
+  "Toggle Sidebar": "切换侧边栏",
   "Find…": "查找…",
   "Search Bots…": "搜索 Bot…",
   "The window closed before the app loaded.": "应用加载完成前窗口已关闭。",
@@ -191,7 +200,7 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
     "你的 Bounce Bot 数据在另一个电脑运行时中。请退出正在运行的那个，然后重试。",
   "Run Bounce Bot without Docker?": "不使用 Docker 运行 Bounce Bot？",
   "Your bots and data move over. Docker is stopped, not removed.":
-    "你的机器人和数据会一并迁移。Docker 只会被停止，不会被删除。",
+    "你的 Bot 和数据会一并迁移。Docker 只会被停止，不会被删除。",
   Move: "迁移",
   "Keep Docker": "继续使用 Docker",
   "Nothing to install.": "无需安装。",
@@ -199,7 +208,8 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Connect to a server you or your team already run.": "连接到你或你的团队已在运行的服务器。",
   "Bounce Bot needs Docker Desktop to run on this computer.":
     "Bounce Bot 需要 Docker Desktop 才能在这台电脑上运行。",
-  "Bounce Bot needs Docker to run on this computer.": "Bounce Bot 需要 Docker 才能在这台电脑上运行。",
+  "Bounce Bot needs Docker to run on this computer.":
+    "Bounce Bot 需要 Docker 才能在这台电脑上运行。",
   "Docker Desktop is a free app that runs Bounce Bot in the background. Install it and open it once.":
     "Docker Desktop 是一款免费应用，可在后台运行 Bounce Bot。安装并打开一次即可。",
   "Install Docker Engine and start it.": "安装并启动 Docker Engine。",
@@ -220,4 +230,14 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Restart Bounce Bot": "重新启动 Bounce Bot",
   "Not Now": "暂不",
   "Restart Bounce Bot to finish setup": "重新启动 Bounce Bot 以完成设置",
+  // Page apps
+  "Keep on Top": "保持在最前面",
+  "Open in Bounce Bot": "在 Bounce Bot 中打开",
+  "Uninstall…": "卸载…",
+  "Uninstall {name}?": "要卸载“{name}”吗？",
+  Uninstall: "卸载",
+  "Allow {name} to ask its bot?": "允许“{name}”向它的 Bot 提问吗？",
+  "Allow {name} to show notifications?": "允许“{name}”显示通知吗？",
+  "{name} was removed.": "“{name}”已被移除。",
+  "Move to Trash": "移到废纸篓",
 };

@@ -36,7 +36,8 @@ verify: pnpm test checkout
 ```
 
 The command runs after every turn, in the bot's folder, for up to 10 minutes. A goal with a check
-command needs a bot that has a [computer](./computer.md).
+command needs a bot that has a [computer](./computer.md) and its shell turned on; with the shell
+turned off the goal pauses instead of running the command.
 
 ## See, stop, resume and clear it
 
@@ -67,10 +68,11 @@ A goal pauses, and the chat says why, when:
 - the check command fails the same way three turns in a row.
 - the bot needs an answer, a decision or access only you can give.
 - a turn fails, for example because the model's account has no credit left.
-- the check cannot run: the bot's computer will not start, or the check itself keeps failing.
+- the check cannot run: the bot's computer will not start, its shell is turned off, or the check
+  itself keeps failing.
 - the check finds the goal cannot be reached as stated. Resume it if you disagree, or clear it.
-- its work is cancelled another way, for example the bot is archived or the person who set it
-  leaves the Space.
+- its work is cancelled another way, for example the bot is archived, the person who set it
+  leaves the Space, or an operator pauses the Space while a turn is running.
 
 ## Limits
 

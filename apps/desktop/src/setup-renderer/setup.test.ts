@@ -94,6 +94,7 @@ function mount(saved: DesktopSetup | null, locale = ENGLISH, platform = "linux")
 
   const bridge: RakazoSetup = {
     platform,
+    thisComputer: true,
     locale,
     state: () => {
       const call = deferred<DesktopSetupState>();
@@ -272,7 +273,7 @@ describe("setup", () => {
     currentCheck.resolve({ ok: true, url: "https://two.example" });
     await flush();
     expect(field.value).toBe("https://two.example");
-    expect(element("status").textContent).toBe("Rakazo answered at https://two.example.");
+    expect(element("status").textContent).toBe("Bounce Bot answered at https://two.example.");
     expect(element("status").getAttribute("data-tone")).toBe("ok");
     expect(element<HTMLButtonElement>("check").disabled).toBe(false);
     expect(element<HTMLButtonElement>("continue").disabled).toBe(false);

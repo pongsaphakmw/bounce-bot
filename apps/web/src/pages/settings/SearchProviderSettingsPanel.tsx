@@ -290,7 +290,7 @@ export function SearchProviderSettingsPanel({
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             className="-me-1.5 shrink-0 text-muted-foreground"
             aria-label={t`Close`}
             disabled={busy}
@@ -495,7 +495,7 @@ export function SearchProviderSettingsPanel({
                       render={
                         <Button
                           variant="ghost"
-                          size="icon-sm"
+                          size="icon"
                           className="shrink-0 text-muted-foreground"
                           aria-label={t`${choiceLabel(choice)} options`}
                           disabled={busy}

@@ -49,7 +49,7 @@ import { useComposerHardwareEnterPreference } from "../../lib/composer/composer-
 import { composerGoalDraft } from "../../lib/composer/composer-goal";
 import type { ComposerModel } from "../../lib/composer/composer-model";
 import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
-import type { ComposerSnapshot } from "../../lib/thread/send/thread-feedback";
+import type { ComposerSnapshot, ReplyQuoteInput } from "../../lib/thread/send/thread-feedback";
 import { GlassSurface } from "../native/glass-surface";
 import { NativeSymbol } from "../native/native-symbol";
 import { ComposerKeyboard } from "./composer-keyboard";
@@ -92,7 +92,7 @@ type ThreadComposerProps = {
   composerMentionTargets: ReturnType<typeof buildComposerMentionOptions>;
   composerPrompt: string;
   replyTargetId?: string;
-  replyQuote: string | null;
+  replyQuotes: ReplyQuoteInput[];
   attachmentIds: string[];
   botId?: string;
   onCall: boolean;
@@ -118,7 +118,7 @@ export function ThreadComposer({
   composerMentionTargets,
   composerPrompt,
   replyTargetId,
-  replyQuote,
+  replyQuotes,
   attachmentIds,
   botId,
   onCall,
@@ -248,7 +248,7 @@ export function ThreadComposer({
       mentions: composerMentionsForPrompt(draft, selectedSkill, mentionBindings),
       skill: selectedSkill,
       replyTargetId,
-      replyQuote,
+      replyQuotes,
       attachmentIds,
     }),
     reset: () => {
@@ -488,7 +488,11 @@ export function ThreadComposer({
   // Lines the controls up with a single line of text; under the text they center on each other.
   const pillInset = stacked ? 0 : (lineHeight - composerPillStyle.height) / 2;
 
-  const canSend = Boolean(draft.trim()) || selectedSkill !== null || attachmentIds.length > 0;
+  const canSend =
+    Boolean(draft.trim()) ||
+    selectedSkill !== null ||
+    attachmentIds.length > 0 ||
+    replyQuotes.length > 0;
   useEffect(() => {
     if (!sendAfterDictation || recording) return;
     setSendAfterDictation(false);

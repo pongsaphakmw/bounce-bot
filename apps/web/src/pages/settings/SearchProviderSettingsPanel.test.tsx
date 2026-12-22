@@ -25,13 +25,7 @@ vi.mock("@rakazo/ui-web", () => ({
   Command: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   CommandEmpty: () => null,
   CommandGroup: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  CommandItem: ({
-    children,
-    onSelect,
-  }: {
-    children?: ReactNode;
-    onSelect?: () => void;
-  }) => (
+  CommandItem: ({ children, onSelect }: { children?: ReactNode; onSelect?: () => void }) => (
     <button type="button" onClick={onSelect}>
       {children}
     </button>
@@ -62,7 +56,9 @@ vi.mock("@rakazo/ui-web", () => ({
   DropdownMenuTrigger: ({ render }: { render?: ReactNode }) => <>{render}</>,
   Field: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   FieldLabel: ({ children, ...props }: React.ComponentProps<"label">) => (
-    <label {...props}>{children}</label>
+    <label htmlFor={props.htmlFor} {...props}>
+      {children}
+    </label>
   ),
   Input: (props: React.ComponentProps<"input">) => <input {...props} />,
   OptionSelect: ({
@@ -178,6 +174,7 @@ const { mockState, rpcMock } = vi.hoisted(() => {
 });
 
 vi.mock("../../lib/query/rpc", () => ({
+  rpc: rpcMock,
   createSpaceRpc: () => rpcMock,
   rpcForSpace: () => rpcMock,
   selectedSpaceId: () => "space-1",
@@ -214,7 +211,9 @@ it("lists Brave Search, Firecrawl, and SerpAPI and connects a provider with an A
     );
   });
 
-  expect(container.querySelector('[data-testid="search-provider-item-brave"]')).not.toBeNull();
+  await vi.waitFor(() =>
+    expect(container.querySelector('[data-testid="search-provider-item-brave"]')).not.toBeNull(),
+  );
   expect(container.querySelector('[data-testid="search-provider-item-firecrawl"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="search-provider-item-serpapi"]')).not.toBeNull();
 

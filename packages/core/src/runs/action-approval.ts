@@ -9,6 +9,8 @@ import { BUILTIN_TOOL_NAMES } from "@rakazo/contracts";
 export { isSecretAskBlock } from "../asks/ask-kind.js";
 
 import { humanizeToolName } from "../messages/events.js";
+import { argumentGiven, writesRoutinePrompt } from "./given-arguments.js";
+import { HTTP_LINK, productLinks } from "./show-products-links.js";
 
 const APPROVAL_EXEMPT_TOOLS = new Set([
   "computer_observe",
@@ -69,7 +71,6 @@ const OUTSIDE_RUN_SAFE_BUILTIN_TOOLS = new Set([
   "schedule_list",
   "scratchpad_list",
   "search_history",
-  "service_search",
   "skill_read",
   "task_catalog",
   "web_fetch",
@@ -237,6 +238,15 @@ export function toolRequiresExplicitApproval(toolName: string): boolean {
   return EXPLICIT_APPROVAL_BUILTIN_TOOLS.has(toolName);
 }
 
+const MCP_CONTINUATION_RULE_NAME =
+  /^(?:resume|installed\.resume(?:\.\d+)?|(?:installed\.)?installed__[^.]+__resume(?:\.\d+)?|(?:mcp\.)?mcp__[^.]+__resume(?:\.\d+)?)$/;
+
+/** Standing rules store only names, including legacy names from approval cards. */
+export function toolAllowsStandingApproval(toolName: string): boolean {
+  const name = toolName.trim().toLowerCase();
+  return !toolRequiresExplicitApproval(name) && !MCP_CONTINUATION_RULE_NAME.test(name);
+}
+
 /**
  * A run the owner started: their own message in the app or a chat app they linked, a follow-up
  * they wrote, the close of their call, or a routine, whose prompt they wrote. A chat-app message
@@ -317,6 +327,7 @@ const OWN_STATE_RESULT_TOOLS = new Set([
   "reflect_memory",
   "remember",
   "render_plot",
+  "show_products",
   "request_secret",
   "save_memory",
   "save_page",
@@ -379,12 +390,6 @@ export async function savedContextWriteNeedsReview(
 
 export type LastingWrite = "memory" | "routine" | "instructions";
 
-/** Providers send omitted optional fields as null or blank; only anything else counts as given. */
-export function argumentGiven(value: unknown): boolean {
-  if (value === undefined || value === null) return false;
-  return typeof value !== "string" || value.trim().length > 0;
-}
-
 /**
  * The write that outlives the run an Auto Review is about, which gets its own narrow question:
  * a memory or skill save after outside content, a routine's words, or the bot's own instructions.
@@ -406,7 +411,7 @@ export function lastingWriteKind(input: {
   if (input.toolName === "goal_set") return "routine"; // Its condition starts unattended turns.
   if (
     input.toolName === "schedule_update" &&
-    (argumentGiven(input.args.prompt) || argumentGiven(input.args.on))
+    (writesRoutinePrompt(input.args) || argumentGiven(input.args.on))
   )
     return "routine";
   // A blank value leaves the instructions as they are, and a paged read (an offset) only returns
@@ -420,8 +425,6 @@ export function lastingWriteKind(input: {
   return undefined;
 }
 
-/** What open_path opens as a page rather than a workspace file, as its handler decides. */
-const HTTP_LINK = /^https?:\/\//i;
 /** Page actions that put text or files the bot chose into the page. */
 const PAGE_TYPING_KINDS = new Set(["fill", "type", "upload"]);
 
@@ -438,10 +441,9 @@ function actionsOf(args: Record<string, unknown>): Record<string, unknown>[] {
  * model in Auto once outside text entered the run (see isRunTainted): a shell command, which can
  * reach anything; a page opened, or typed or uploaded into, on a site the run was not given
  * (`pageSiteGiven`, see outboundSiteGate); desktop typing or key presses (which can paste), or an
- * app opened with a URI. Page clicks, pointer moves, scrolling and opening a file or app send
- * nothing the bot chose. Like every taint check it only informs the review; Ask and Never ask treat
- * the call as they treat any other. The predicates are only checked for calls that could send
- * something.
+ * app opened with a URI, or products shown with photo or store addresses. Page clicks, pointer
+ * moves, scrolling and opening a file or app send nothing the bot chose. Like every taint check it
+ * only informs the review. The predicates are only checked for calls that could send something.
  */
 export async function ownComputerActionNeedsReview(
   toolName: string,
@@ -480,6 +482,8 @@ function whatCouldSend(
         : undefined;
     case "launch_app":
       return String(args.uri ?? "").trim() ? "other" : undefined;
+    case "show_products":
+      return productLinks(args).length > 0 ? "other" : undefined;
     default:
       return undefined;
   }
@@ -876,7 +880,7 @@ export function approvalRuleEffectChoices(
   rule: ActionApprovalRule,
 ): ReadonlyArray<ActionApprovalRule["effect"]> {
   if (rule.matchKind === "category") return [];
-  if (rule.matchKind === "tool" && toolRequiresExplicitApproval(rule.matchValue)) {
+  if (rule.matchKind === "tool" && !toolAllowsStandingApproval(rule.matchValue)) {
     return APPROVAL_RULE_EFFECTS.filter((effect) => effect !== "always_allow");
   }
   return APPROVAL_RULE_EFFECTS;

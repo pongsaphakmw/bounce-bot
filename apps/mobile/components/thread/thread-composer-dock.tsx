@@ -1,9 +1,11 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { REPLY_QUOTE_COMMENT_MAX_LENGTH } from "@rakazo/contracts";
 import { replyAttachment } from "@rakazo/core";
+import { typeScale } from "@rakazo/ui-tokens";
 import type { ReactNode } from "react";
 import { useContext, useEffect, useRef } from "react";
-import { Image, Platform, Pressable, Text, View } from "react-native";
+import { Image, Platform, Pressable, Text, TextInput, View } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
 import Animated, { interpolate, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,6 +15,7 @@ import type { MobileArtifactTarget } from "../../lib/artifacts/artifact-open";
 import { CallKeyboardContext } from "../../lib/calls/call-keyboard-context";
 import type { ThreadColumnPadding } from "../../lib/thread/scroll/thread-edges";
 import type { PendingAttachment } from "../../lib/thread/send/thread-attachments";
+import type { ArmedQuote } from "../../lib/thread/send/thread-send";
 import { previewMessageText } from "../../lib/thread/thread-message-text";
 import { ComposerReplyPreview } from "../composer/composer-reply-preview";
 import { ReplyDismissButton } from "../composer/reply-dismiss-button";
@@ -32,8 +35,10 @@ export function ThreadComposerDock({
   onHeight,
   goalBar,
   replyTarget,
-  replyAuthor,
-  replyQuote,
+  authorOf,
+  replyQuotes,
+  onRemoveQuote,
+  onCommentQuote,
   threadTarget,
   onDismissReply,
   attachmentNotice,
@@ -53,8 +58,11 @@ export function ThreadComposerDock({
   /** The bot chat's goal, above the reply being written. */
   goalBar?: ReactNode;
   replyTarget: MobileMessage | null;
-  replyAuthor: string;
-  replyQuote: string | null;
+  authorOf: (message: MobileMessage) => string;
+  /** The passages the reply quotes; none for a reply to the whole message. */
+  replyQuotes: readonly ArmedQuote[];
+  onRemoveQuote: (index: number) => void;
+  onCommentQuote: (index: number, comment: string) => void;
   threadTarget?: MobileArtifactTarget;
   onDismissReply: () => void;
   attachmentNotice: string | null;
@@ -140,37 +148,47 @@ export function ThreadComposerDock({
             style={{ display: selectionBar || hidden ? "none" : "flex", flexShrink: 1 }}
           >
             {goalBar}
-            {replyTarget ? (
-              <GlassSurface
-                style={{
-                  marginTop: 12,
-                  borderRadius: 999,
-                  paddingStart: 16,
-                  paddingEnd: 10,
-                  paddingVertical: 8,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-                fallbackStyle={{
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: tokens.glassStroke,
-                  backgroundColor: tokens.glassFill,
-                  paddingStart: 12,
-                  paddingEnd: 12,
-                  paddingVertical: 10,
-                }}
-              >
+            {replyQuotes.length ? (
+              replyQuotes.map((quote, index) => (
+                <ReplySurface key={`${quote.message.id}:${quote.text}`}>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <ComposerReplyPreview
+                        author={authorOf(quote.message)}
+                        quote={quote.text}
+                        text={quote.text}
+                      />
+                      <ReplyDismissButton onPress={() => onRemoveQuote(index)} />
+                    </View>
+                    {replyQuotes.length > 1 || quote.comment ? (
+                      <TextInput
+                        value={quote.comment ?? ""}
+                        onChangeText={(comment) => onCommentQuote(index, comment)}
+                        maxLength={REPLY_QUOTE_COMMENT_MAX_LENGTH}
+                        placeholder={t`Add a comment`}
+                        placeholderTextColor={tokens.mutedForeground}
+                        accessibilityLabel={t`Add a comment`}
+                        returnKeyType="done"
+                        style={{
+                          color: tokens.foreground,
+                          ...typeScale.footnote,
+                          paddingVertical: 4,
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                </ReplySurface>
+              ))
+            ) : replyTarget ? (
+              <ReplySurface>
                 <ComposerReplyPreview
-                  author={replyAuthor}
-                  quote={replyQuote}
+                  author={authorOf(replyTarget)}
                   text={previewMessageText(replyTarget)}
                   attachment={replyAttachment(replyTarget.blocks)}
                   threadTarget={threadTarget}
                 />
                 <ReplyDismissButton onPress={onDismissReply} />
-              </GlassSurface>
+              </ReplySurface>
             ) : null}
             {attachmentNotice ? (
               <Text style={{ color: tokens.warning, marginTop: 12, fontSize: 13 }}>
@@ -237,5 +255,35 @@ export function ThreadComposerDock({
         </View>
       </Animated.View>
     </View>
+  );
+}
+
+/** The glass row the reply, or each quote, sits in above the composer. */
+function ReplySurface({ children }: { children: ReactNode }) {
+  const tokens = mobileTokens();
+  return (
+    <GlassSurface
+      style={{
+        marginTop: 12,
+        borderRadius: 999,
+        paddingStart: 16,
+        paddingEnd: 10,
+        paddingVertical: 8,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+      }}
+      fallbackStyle={{
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: tokens.glassStroke,
+        backgroundColor: tokens.glassFill,
+        paddingStart: 12,
+        paddingEnd: 12,
+        paddingVertical: 10,
+      }}
+    >
+      {children}
+    </GlassSurface>
   );
 }

@@ -1,18 +1,20 @@
 import type {
   AdapterContext,
+  WebFetchProvider,
   WebFetchRequest,
   WebFetchResult,
   WebProvider,
   WebSearchHit,
   WebSearchRequest,
 } from "@rakazo/adapter-kit";
+import { parseRetryAfter } from "@rakazo/core";
 import { z } from "zod";
 import { combineSignals, sanitizeConnectorError } from "../../../integrations/connector-safety.js";
+import { webProviderBusy } from "../../../web/web-fetch-fallback.js";
 import { clampMaxResults } from "../../../web/web-limits.js";
-import { WEB_TOOLS_USER_AGENT, mapPublicSearchHits } from "../../../web/web-provider-utils.js";
+import { mapPublicSearchHits, WEB_TOOLS_USER_AGENT } from "../../../web/web-provider-utils.js";
 import type { ResolveHostname } from "../../../web/web-ssrf.js";
 import { decodeWebText, fetchSafeHttpRequest } from "../../../web/web-ssrf.js";
-import { KeylessHttpWebProvider } from "../keyless-http/keyless-http-web.js";
 
 const DEFAULT_SERPAPI_ENDPOINT = "https://serpapi.com/search.json";
 const MAX_SEARCH_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -37,33 +39,26 @@ export type SerpApiWebOptions = {
   engine?: string;
   endpoint?: string;
   searchTimeoutMs?: number;
-  fetchTimeoutMs?: number;
-  maxBufferBytes?: number;
   userAgent?: string;
 };
 
-/** Web search via SerpAPI, paired with SSRF-guarded page fetching. */
+/** Web search via SerpAPI, reading pages with the reader it is given. */
 export class SerpApiWebProvider implements WebProvider {
   private readonly apiKey: string | undefined;
   private readonly engine: string;
   private readonly endpoint: string;
   private readonly searchTimeoutMs: number;
   private readonly userAgent: string;
-  private readonly pageFetcher: KeylessHttpWebProvider;
 
-  constructor(private readonly options: SerpApiWebOptions = {}) {
+  constructor(
+    private readonly reader: WebFetchProvider,
+    private readonly options: SerpApiWebOptions = {},
+  ) {
     this.apiKey = (options.apiKey ?? process.env.SERPAPI_API_KEY)?.trim() || undefined;
     this.engine = (options.engine ?? process.env.SERPAPI_ENGINE)?.trim() || "google";
     this.endpoint = options.endpoint?.trim() || DEFAULT_SERPAPI_ENDPOINT;
     this.searchTimeoutMs = options.searchTimeoutMs ?? 20_000;
     this.userAgent = options.userAgent ?? WEB_TOOLS_USER_AGENT;
-    this.pageFetcher = new KeylessHttpWebProvider({
-      fetch: options.fetch,
-      resolveHostname: options.resolveHostname,
-      fetchTimeoutMs: options.fetchTimeoutMs,
-      maxBufferBytes: options.maxBufferBytes,
-      userAgent: this.userAgent,
-    });
   }
 
   describe() {
@@ -95,7 +90,7 @@ export class SerpApiWebProvider implements WebProvider {
     searchUrl.searchParams.set("num", String(maxResults));
     searchUrl.searchParams.set("api_key", this.apiKey);
 
-    let response;
+    let response: Awaited<ReturnType<typeof fetchSafeHttpRequest>>;
     try {
       response = await fetchSafeHttpRequest(
         searchUrl.href,
@@ -113,13 +108,20 @@ export class SerpApiWebProvider implements WebProvider {
         },
       );
     } catch (error) {
+      // A provider chain knows a timeout by its name; any other message may quote the keyed URL.
+      if (error instanceof Error && error.name === "TimeoutError")
+        throw new DOMException("SerpAPI search timed out", "TimeoutError");
       throw new Error(
         `SerpAPI search failed: ${sanitizeConnectorError(error, [this.apiKey, encodeURIComponent(this.apiKey)])}`,
       );
     }
 
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`SerpAPI search failed with HTTP ${response.status}`);
+      throw (
+        webProviderBusy(response.status, {
+          retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
+        }) ?? new Error(`SerpAPI search failed with HTTP ${response.status}`)
+      );
     }
 
     const body = decodeWebText(response.body, response.headers.get("content-type"));
@@ -147,6 +149,6 @@ export class SerpApiWebProvider implements WebProvider {
   }
 
   async fetch(request: WebFetchRequest, context: AdapterContext): Promise<WebFetchResult> {
-    return this.pageFetcher.fetch(request, context);
+    return this.reader.fetch(request, context);
   }
 }

@@ -162,4 +162,21 @@ describe("selectBuiltinToolsForRun", () => {
     for (const trigger of ["messaging", "webhook", "bot_message"])
       expect(offered(trigger), trigger).toBe(false);
   });
+
+  it("names create_child_routine in schedule_create only for a run with teammates offered it", () => {
+    const scheduleFor = (fleetManagement: boolean, hasTeammates = true) =>
+      selectBuiltinToolsForRun({
+        graphicalToolsAllowed: true,
+        groupId: null,
+        trigger: "user",
+        semanticMemoryEnabled: false,
+        messagingChannelRun: false,
+        fleetManagement,
+        hasTeammates,
+      }).find((tool) => tool.name === "schedule_create")?.description;
+
+    expect(scheduleFor(true)).toContain("create_child_routine");
+    expect(scheduleFor(false)).not.toContain("create_child_routine");
+    expect(scheduleFor(true, false)).not.toContain("create_child_routine");
+  });
 });

@@ -5,9 +5,15 @@ export const ES_MESSAGES: Record<string, string> = {
   "Computer Access…": "Acceso a la computadora…",
   "Revoke Local Computer Access": "Revocar el acceso a la computadora local",
   "Change Bounce Bot Server…": "Cambiar servidor de Bounce Bot…",
+  "Switch Server": "Cambiar de servidor",
+  "Add Server…": "Añadir servidor…",
   "Hide {name}": "Ocultar {name}",
   "Hide Others": "Ocultar otros",
   "Show All": "Mostrar todo",
+  "Quick Ask": "Pregunta rápida",
+  "Open Bounce Bot": "Abrir Bounce Bot",
+  "1 unread chat": "1 chat sin leer",
+  "{count} unread chats": "{count} chats sin leer",
   "Quit {name}": "Salir de {name}",
   "Quit and Stop Bots": "Salir y detener bots",
   File: "Archivo",
@@ -86,7 +92,8 @@ export const ES_MESSAGES: Record<string, string> = {
     "No se pudo abrir el inicio de sesión en el navegador. Cierra los otros intentos de inicio de sesión y vuelve a intentarlo.",
   "Sign-in callback rejected. Return to Bounce Bot to retry.":
     "Se rechazó la respuesta del inicio de sesión. Vuelve a Bounce Bot para intentarlo de nuevo.",
-  "You can close this tab and return to Bounce Bot.": "Puedes cerrar esta pestaña y volver a Bounce Bot.",
+  "You can close this tab and return to Bounce Bot.":
+    "Puedes cerrar esta pestaña y volver a Bounce Bot.",
 
   // Setup window
   "Set up Bounce Bot": "Configurar Bounce Bot",
@@ -255,4 +262,14 @@ export const ES_MESSAGES: Record<string, string> = {
   "Restart Bounce Bot": "Reiniciar Bounce Bot",
   "Not Now": "Ahora no",
   "Restart Bounce Bot to finish setup": "Reinicia Bounce Bot para finalizar la configuración",
+  // Page apps
+  "Keep on Top": "Mantener encima",
+  "Open in Bounce Bot": "Abrir en Bounce Bot",
+  "Uninstall…": "Desinstalar…",
+  "Uninstall {name}?": "¿Desinstalar {name}?",
+  Uninstall: "Desinstalar",
+  "Allow {name} to ask its bot?": "¿Permitir que {name} pregunte a su bot?",
+  "Allow {name} to show notifications?": "¿Permitir que {name} muestre notificaciones?",
+  "{name} was removed.": "{name} se eliminó.",
+  "Move to Trash": "Trasladar a la papelera",
 };

@@ -51,7 +51,9 @@ describe("FirecrawlWebProvider", () => {
       resolveHostname: publicResolver,
     });
     expect(provider.describe().id).toBe("firecrawl");
-    expect(await webSearchFromTool(provider, context, { query: "firecrawl docs", maxResults: 3 })).toEqual({
+    expect(
+      await webSearchFromTool(provider, context, { query: "firecrawl docs", maxResults: 3 }),
+    ).toEqual({
       results: [
         {
           url: "https://example.test/fc",

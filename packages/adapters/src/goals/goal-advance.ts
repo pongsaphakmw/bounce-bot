@@ -11,6 +11,7 @@ import {
 import type { GoalRow, Prisma } from "@rakazo/db";
 import {
   accountDeactivated,
+  assertSpaceNotPaused,
   endGoal,
   goalSelect,
   HOLDS_CHAT,
@@ -19,6 +20,8 @@ import {
   pauseGoal,
   runAsSystem,
   runAsTenant,
+  SpacePausedError,
+  spacePaused,
   spaceTakesWork,
   storedMessageBlocks,
   THREAD_LOCK_TRANSACTION_OPTIONS,
@@ -123,6 +126,8 @@ async function advance(
     return;
   }
   await runAsTenant({ spaceId: goal.spaceId, userId: goal.userId }, async () => {
+    // A paused Space checks nothing; the backup job holds the check until the Space resumes.
+    await assertSpaceNotPaused(deps.prisma, goal.spaceId);
     const outcome = await checkGoal(deps, goal, runId, attempt);
     const next = await settleGoal(deps, goal, runId, outcome);
     await deps.jobs.cancel(goalAdvanceJobKey(goalId));
@@ -233,6 +238,8 @@ async function settleGoal(
   if (await accountDeactivated(deps.prisma, checked.userId)) return { seqs: [] };
   await loadSpaceContentKeys(deps.prisma, checked.spaceId);
   return deps.prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<GoalSettlement> => {
+    const takesWork = await spaceTakesWork(tx, checked.spaceId);
+    if (!takesWork && (await spacePaused(tx, checked.spaceId))) throw new SpacePausedError();
     await tx.$queryRaw`SELECT id FROM threads WHERE id = ${checked.threadId} FOR UPDATE`;
     const goal = await tx.goal.findUnique({ where: { id: checked.id }, select: goalSelect });
     if (goal?.status !== "active" || goal.evaluatedRunId === runId) return { seqs: [] };
@@ -293,8 +300,7 @@ async function settleGoal(
       where: { id: goal.botId },
       select: { archivedAt: true },
     });
-    if (!bot || bot.archivedAt || !(await spaceTakesWork(tx, goal.spaceId)))
-      return paused("stopped");
+    if (!bot || bot.archivedAt || !takesWork) return paused("stopped");
     const nextRunId = await startGoalTurn(tx, goal, turn, {
       note: verdict.reason,
       ...(check ? { check } : {}),

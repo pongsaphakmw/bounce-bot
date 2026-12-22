@@ -5,40 +5,51 @@ messaging, cloud coding agents and payments.
 
 ## Web search and page reading
 
-Builtin `web_search` and `web_fetch` use keyless HTTP search (DuckDuckGo HTML) and local
-Readability extraction by default. To choose [Parallel Search MCP](https://docs.parallel.ai/integrations/mcp/search-mcp),
-set `WEB_PROVIDER=parallel` in `.env` and restart both the API and worker. The same bot tools
-then return search excerpts and extracted page markdown through HTTPS MCP at
-`https://search.parallel.ai/mcp`. Search uses Fast mode without an account or API key.
+Builtin `web_search` and `web_fetch` use DuckDuckGo HTML search and local Readability
+extraction by default. To opt into another provider, configure the API and worker and
+restart both.
 
-This option sends search queries and requested page URLs to Parallel, which retrieves pages
-on its servers. Conversation accounting uses an HMAC of internal IDs keyed by
-`ENCRYPTION_KEY` (shared by the API and worker), so deployments with distinct secrets send
-distinct session IDs. Rotating that secret resets the session IDs; the existing development-only
-encryption-key fallback also applies here. Anonymous access has service limits; rate-limit and provider errors are returned
-to the bot without switching providers. Per-bot disabled web tools remain disabled. Set
-`WEB_PROVIDER=keyless-http` (or remove the setting) to return to the default.
+| `WEB_PROVIDER` | Search configuration                                                                                                                                                                 | Page reading      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| `keyless-http` | Default. No key required.                                                                                                                                                            | Local Readability |
+| `parallel`     | [Parallel MCP](https://docs.parallel.ai/integrations/mcp/quickstart) in Fast mode. Set `PARALLEL_API_KEY` for account rate limits and billing. Anonymous requests have lower limits. | Parallel          |
+| `keenable`     | [Keenable MCP](https://docs.keenable.ai). Set `KEENABLE_API_KEY` for higher limits.                                                                                                  | Keenable          |
+| `brave`        | [Brave LLM Context](https://api-dashboard.search.brave.com/documentation/services/llm-context). Set `WEB_SEARCH_API_KEY` to a Brave key.                                             | Local Readability |
+| `exa`          | [Exa Search](https://exa.ai/docs/reference/search). Set `WEB_SEARCH_API_KEY` to an Exa key.                                                                                          | Local Readability |
+| `octen`        | [Octen Search](https://docs.octen.ai/introduction/getting-started/quickstart). Set `WEB_SEARCH_API_KEY` to an Octen key.                                                             | Local Readability |
+| `searxng`      | [SearXNG](https://docs.searxng.org/dev/search_api.html). Set `WEB_SEARCH_URL` to the instance's exact `/search` URL and enable the JSON response format in SearXNG.                  | Local Readability |
 
-To choose [Keenable](https://docs.keenable.ai) instead, set `WEB_PROVIDER=keenable` and restart
-both the API and worker. The same bot tools then return search snippets and extracted page
-markdown through HTTPS MCP at `https://api.keenable.ai/mcp`, without an account or API key. This
-option sends search queries and requested page URLs to Keenable, which retrieves pages on its
-servers. Anonymous access is rate limited per IP address; set `KEENABLE_API_KEY` on the API and
-worker to send a key and lift those limits. Errors, per-bot disabled tools and the way back to
-the default work as described for Parallel.
+Use a comma-separated list to try backups in order. For example, set
+`WEB_PROVIDER=parallel,brave,keyless-http` and configure a Brave key in `WEB_SEARCH_API_KEY`.
+Search moves to the next provider after rate limits, temporary HTTP errors, or provider timeouts.
+Page reading follows the configured readers in the same order, with local Readability available
+as a final fallback. Brave uses local Readability for page reading. Each list can include only
+one provider that reads `WEB_SEARCH_API_KEY`: Exa, Octen, or Brave without its own key (see below).
 
-Additional search and extraction providers can also be configured on the API and worker:
+Each attempted search service receives the query. Each attempted remote page reader receives
+the URL. A successful empty result ends the search, as do cancellation and permanent errors.
+Bots keep their disabled-tool settings. Remove `WEB_PROVIDER` to restore the default.
 
-- **Brave Search** (`WEB_PROVIDER=brave`): uses `BRAVE_API_KEY` against Brave's web search API
-  (override with `BRAVE_SEARCH_BASE_URL` if needed) and local SSRF-guarded Readability for `web_fetch`.
-- **Firecrawl** (`WEB_PROVIDER=firecrawl`): uses `FIRECRAWL_API_KEY` (and optional `FIRECRAWL_BASE_URL`,
-  default `https://api.firecrawl.dev`) for both search and markdown page scraping.
+To try cited research and other tools exposed by [Parallel MCP](https://docs.parallel.ai/integrations/mcp/quickstart),
+add it in [Integrations](./integrations.md#add-your-own-tools) and choose which bots can
+use it. Parallel offers separate authenticated [Shopping](https://docs.parallel.ai/shopping-search/shopping-search-quickstart)
+and [Flights](https://docs.parallel.ai/flight-search/flight-search-quickstart) APIs.
+
+These providers have their own key settings, also set on the API and worker:
+
+- **Brave Search** (`WEB_PROVIDER=brave`): set `BRAVE_API_KEY` to use Brave's web search API instead
+  of LLM Context (override its address with `BRAVE_SEARCH_BASE_URL`). When either is set,
+  `WEB_SEARCH_API_KEY` is not used for Brave and stays free for Exa or Octen. Pages are read with
+  local Readability.
+- **Firecrawl** (`WEB_PROVIDER=firecrawl`): uses `FIRECRAWL_API_KEY` (and optional
+  `FIRECRAWL_BASE_URL`, default `https://api.firecrawl.dev`) for both search and page reading. When
+  Firecrawl is busy, pages are read with local Readability.
 - **SerpAPI** (`WEB_PROVIDER=serpapi`): uses `SERPAPI_API_KEY` (and optional `SERPAPI_ENGINE`, default
-  `google`) for search and local SSRF-guarded Readability for `web_fetch`.
-- **Fallback chain**: list providers in priority order separated by commas (for example
-  `WEB_PROVIDER=brave,firecrawl,serpapi,keyless-http`), or set `WEB_FALLBACK_KEYLESS=true` to append
-  `keyless-http` automatically if the configured provider errors or returns no search results. SSRF
-  and invalid-URL refusals are never retried across fallbacks.
+  `google`) for search and local Readability for page reading.
+
+Set `WEB_FALLBACK_KEYLESS=true` to add `keyless-http` to the end of the list. It follows the same
+rules as any other backup. A member who connects their own keys under **Settings → Tools** uses
+their own providers and order instead.
 
 ## Self-hosted memory
 
@@ -73,7 +84,8 @@ listed there, including banks created by another app using that prefix.
 
 Remote MCP servers and installed API / GraphQL connectors default to public HTTPS. The deployment
 owner can attach one on localhost, the same LAN, or a Docker network. Set
-`MCP_ALLOW_PRIVATE_ENDPOINT=true` on the API and worker to allow these for every user. Cloud
+`MCP_ALLOW_PRIVATE_ENDPOINT=true` on the API and worker to allow these for every user. It also
+lets bots send [saved credentials](./bot-secrets.md) to HTTPS origins on private addresses. Cloud
 metadata addresses stay blocked. Leave the flag unset on public installs.
 
 Remote MCP servers that use OAuth normally register Rakazo with their provider on the first
@@ -168,14 +180,22 @@ space or owner mismatch that keeps the server's tools from that bot.
 To offer a larger managed app catalog in Integrations, set a [Composio](https://composio.dev)
 Platform project key as `COMPOSIO_API_KEY` on the API and worker. Pipedream is another managed
 connector provider. Set `PIPEDREAM_CLIENT_ID`, `PIPEDREAM_CLIENT_SECRET`, `PIPEDREAM_PROJECT_ID`
-and `PIPEDREAM_ENVIRONMENT` (`development` or `production`) on both services. Recreate the
-services with the updated environment. People authorize their individual apps from Integrations.
+and `PIPEDREAM_ENVIRONMENT` (`development` or `production`) on both services. DigitalOcean Action
+Gateway is a third: set `DIGITALOCEAN_ACTION_GATEWAY_TOKEN` to a DigitalOcean API token with the
+Action Gateway scopes on both services. Apps that need your own OAuth app appear once you register
+one for them in Action Gateway. Recreate the services with the updated environment. People authorize their individual apps from Integrations.
 
 People can also bring a personal tool gateway as an MCP connection. The built-in **Executor**
 option uses browser sign-in and exposes the apps the person has configured in their Executor
 organization. [Composio Connect](https://docs.composio.dev/docs/composio-connect) offers a separate
 personal MCP connection at `https://connect.composio.dev/mcp`. It supports browser sign-in for
 compatible MCP clients and a consumer key for header-based clients.
+
+Browsing and importing plugins reads public repositories through the GitHub API, which gives
+anonymous callers a small hourly quota per address. If plugin previews start to fail, set
+`PLUGIN_GITHUB_TOKEN` on the API. The token is sent only to `api.github.com`.
+Anyone who can browse or import plugins triggers requests using this token, so use only
+a classic token with no scopes to avoid granting private repo or other access.
 
 A call on a shared mailbox is refused when the Outlook sign-in does not request the matching
 `.Shared` permission, and a connection made through Composio's default Outlook setup has been seen

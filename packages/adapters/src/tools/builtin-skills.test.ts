@@ -32,7 +32,7 @@ describe("built-in skills", () => {
       },
       {
         name: "Bounce Bot",
-        description: "What Bounce Bot is and how to use it: chat apps, computers, billing, hosting",
+        description: "What Bounce Bot is and how to use it: chats, computers, billing, hosting",
       },
       {
         name: "Visuals",

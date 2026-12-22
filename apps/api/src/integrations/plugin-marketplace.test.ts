@@ -33,6 +33,7 @@ function setup(approvedRows: (typeof approved)[] = [], pluginRepoFetcher?: Plugi
   });
   const router = createRouter({
     prisma: {
+      space: { findUnique: async () => null },
       pluginSubmission: { findMany: async () => approvedRows },
       user: { findUnique: async () => ({ email: actor.email, emailVerified: true }) },
     } as never,
@@ -72,7 +73,7 @@ describe("marketplace RPC", () => {
     const { client } = setup([approved]);
     const result = await client(actor).marketplace.catalog({ query: "notes" });
     expect(result.entries.map((row) => [row.registry, row.description])).toEqual([
-      ["Rakazo", "Reviewed notes."],
+      ["Bounce Bot", "Reviewed notes."],
       ["Cursor", ""],
     ]);
   });

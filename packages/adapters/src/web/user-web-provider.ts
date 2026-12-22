@@ -1,13 +1,14 @@
 import type { SecretStore, WebProvider } from "@rakazo/adapter-kit";
+import { ConnectableSearchProviderIdSchema } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import { getUserSearchProviderChoices, listUserSearchCredentials } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
-import { BraveWebProvider } from "../providers/web/brave/brave-web.js";
-import { FallbackWebProvider } from "../providers/web/fallback/fallback-web.js";
-import { FirecrawlWebProvider } from "../providers/web/firecrawl/firecrawl-web.js";
-import { KeylessHttpWebProvider } from "../providers/web/keyless-http/keyless-http-web.js";
-import { SerpApiWebProvider } from "../providers/web/serpapi/serpapi-web.js";
-import { resolveWebProviderKind, webProviderLabel } from "./web-provider-factory.js";
+import type { MemberWebChoice } from "./web-provider-factory.js";
+import {
+  createMemberWebProvider,
+  resolveWebProviderKind,
+  webProviderLabel,
+} from "./web-provider-factory.js";
 
 export function serializeSearchSecret(secret: { apiKey: string }): string {
   return JSON.stringify({ apiKey: secret.apiKey });
@@ -39,6 +40,7 @@ export async function resolveUserWebProvider(
   deps: SearchProviderResolveDeps,
   userId: string,
   fallbackProvider: WebProvider,
+  options?: Parameters<typeof createMemberWebProvider>[1],
 ): Promise<{ provider: WebProvider; redact: string[] }> {
   if (
     !userId ||
@@ -72,12 +74,12 @@ export async function resolveUserWebProvider(
       : [];
   const secretById = new Map(secrets.map((entry) => [entry.id, entry]));
 
-  const providers: WebProvider[] = [];
+  const chosen: MemberWebChoice[] = [];
   const redact: string[] = [];
 
   for (const choice of choices) {
     if (choice.provider === "keyless-http") {
-      providers.push(new KeylessHttpWebProvider());
+      chosen.push({ kind: "keyless-http" });
       continue;
     }
     const cred = credentialByProvider.get(choice.provider);
@@ -101,28 +103,14 @@ export async function resolveUserWebProvider(
       const parsed = parseSearchSecret(plaintext);
       if (!parsed) continue;
       redact.push(parsed.apiKey);
-      if (choice.provider === "brave") {
-        providers.push(
-          new BraveWebProvider({
-            apiKey: parsed.apiKey,
-            ...(cred.baseUrl ? { endpoint: cred.baseUrl } : {}),
-          }),
-        );
-      } else if (choice.provider === "firecrawl") {
-        providers.push(
-          new FirecrawlWebProvider({
-            apiKey: parsed.apiKey,
-            ...(cred.baseUrl ? { baseUrl: cred.baseUrl } : {}),
-          }),
-        );
-      } else if (choice.provider === "serpapi") {
-        providers.push(
-          new SerpApiWebProvider({
-            apiKey: parsed.apiKey,
-            ...(cred.engine ? { engine: cred.engine } : {}),
-          }),
-        );
-      }
+      const kind = ConnectableSearchProviderIdSchema.safeParse(choice.provider);
+      if (kind.success)
+        chosen.push({
+          kind: kind.data,
+          apiKey: parsed.apiKey,
+          baseUrl: cred.baseUrl ?? undefined,
+          engine: cred.engine ?? undefined,
+        });
     } catch (error) {
       getLogger().warn("Failed to load user search provider credential", {
         provider: choice.provider,
@@ -132,9 +120,9 @@ export async function resolveUserWebProvider(
     }
   }
 
-  if (providers.length === 0) return { provider: fallbackProvider, redact };
-  if (providers.length === 1) return { provider: providers[0]!, redact };
-  return { provider: new FallbackWebProvider(providers), redact };
+  const [first, ...rest] = chosen;
+  if (!first) return { provider: fallbackProvider, redact };
+  return { provider: createMemberWebProvider([first, ...rest], options), redact };
 }
 
 /** A user's saved search settings by provider name, without keys, endpoints or engines. */

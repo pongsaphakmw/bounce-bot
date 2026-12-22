@@ -9,25 +9,24 @@ import {
 } from "@rakazo/contracts";
 import {
   botLookState,
-  credentialForModel,
+  botModelKey,
+  botModelState,
   DEFAULT_BOT_AVATAR_COLOR,
   MODEL_SEARCH_THRESHOLD,
-  modelOptionKey,
-  modelThinkingLevels,
-  parseModelOptionKey,
-  resolveSelectableModelId,
 } from "@rakazo/core";
+import { localizeModelEntry } from "@rakazo/i18n/model-provider";
 import { thinkingLevelLabel } from "@rakazo/i18n/thinking-level";
 import { typeScale } from "@rakazo/ui-tokens";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { Voice } from "expo-speech";
 import type { Dispatch, SetStateAction } from "react";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ScrollViewInstance } from "react-native";
 import { Alert, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { BotAvatar } from "../components/bots/bot-avatar";
 import { BotContextCards } from "../components/bots/bot-context-cards";
 import { BotLookPicker } from "../components/bots/bot-look-picker";
+import { LoginBotGroup } from "../components/bots/login-bot-group";
 import { ProfileEditDialog } from "../components/bots/profile-edit-dialog";
 import { useComputerHomeVersionRows } from "../components/computers/computer-home-versions";
 import { useComputerMaintenanceRows } from "../components/computers/computer-maintenance-actions";
@@ -51,7 +50,6 @@ import { CallKeyboardContext } from "../lib/calls/call-keyboard-context";
 import { COMPUTER_LIFECYCLE_TIMEOUT_MS } from "../lib/computers/computer";
 import { useDateLocale } from "../lib/i18n/i18n";
 import { useSideInsets } from "../lib/layout/side-insets";
-import { chatModelPickerChoices } from "../lib/models/chat-model";
 import { native, useMobileTokens } from "../lib/native/native";
 import { formRead, rpcQuery, useSave } from "../lib/query/query";
 import { useScreenQuery } from "../lib/query/screen-query";
@@ -170,9 +168,7 @@ function BotSettings() {
     follow(setColor, (from) => from.color);
     follow(setAvatarSet, (from) => resolveBotAvatarSet(from.avatarSet));
     follow(setComputerMode, (from) => from.computerMode);
-    follow(setModelKey, (from) =>
-      from.modelProvider && from.modelId ? modelOptionKey(from.modelProvider, from.modelId) : "",
-    );
+    follow(setModelKey, botModelKey);
     follow<string>(setThinkingLevel, (from) => from.thinkingLevel ?? "");
     follow(setAutoSpeak, (from) => from.autoSpeak);
     setChanged(
@@ -187,57 +183,37 @@ function BotSettings() {
     );
   }, [botQuery.data]);
 
-  const storedModel = modelKey ? parseModelOptionKey(modelKey) : null;
-  const selectedModel = storedModel
-    ? {
-        provider: storedModel.provider,
-        modelId: resolveSelectableModelId(catalog, storedModel.provider, storedModel.modelId),
-      }
-    : null;
-  const selectedModelKey = selectedModel
-    ? modelOptionKey(selectedModel.provider, selectedModel.modelId)
-    : "";
+  // Read each render, so model names follow a change of language.
+  const modelState = botModelState({
+    credentials,
+    catalog: catalog.map(localizeModelEntry),
+    me,
+    modelKey,
+  });
+  const {
+    selectedModel,
+    selectedModelKey,
+    shownKey,
+    choices: modelChoices,
+    thinkingLevels: thinkingOptions,
+    defaultThinkingLevel,
+    savedModelKey,
+    savedThinkingLevel,
+  } = modelState;
 
-  const effectiveProvider = selectedModel?.provider ?? me?.defaultProvider ?? null;
-  const effectiveModelId = selectedModel?.modelId ?? me?.defaultModel ?? null;
-  const effectiveEntry =
-    effectiveProvider && effectiveModelId
-      ? catalog.find(
-          (entry) =>
-            entry.provider === effectiveProvider &&
-            resolveSelectableModelId(catalog, entry.provider, entry.id) === effectiveModelId,
-        )
-      : undefined;
-  const effectiveCredential = credentialForModel(credentials, effectiveProvider, effectiveModelId);
-  const thinkingOptions = modelThinkingLevels(
-    effectiveCredential,
-    effectiveEntry,
-    effectiveModelId,
-  ).filter((level) => level !== "off");
-
-  const modelChoices = useMemo(
-    () => chatModelPickerChoices(me, catalog, credentials, selectedModelKey),
-    [catalog, credentials, me, selectedModelKey, t],
-  );
-
-  const thinkingChoices: MenuPickerChoice[] = useMemo(
-    () => [
-      { key: "", label: t`Default` },
-      ...thinkingOptions.map((level) => ({
-        key: level,
-        label: thinkingLevelLabel(level),
-      })),
-    ],
-    [t, thinkingOptions],
-  );
+  const thinkingChoices: MenuPickerChoice[] = thinkingOptions.map((level) => ({
+    key: level,
+    label: thinkingLevelLabel(level),
+  }));
 
   useEffect(() => {
     if (focus === "model") setAdvancedOpen(true);
   }, [focus]);
 
   function selectModel(key: string) {
-    if (key === selectedModelKey) return;
-    setModelKey(key);
+    const saved = savedModelKey(key);
+    if (saved === selectedModelKey) return;
+    setModelKey(saved);
     setThinkingLevel("");
   }
 
@@ -361,6 +337,7 @@ function BotSettings() {
         avatarSet?: BotAvatarSet;
         modelProvider?: string | null;
         modelId?: string | null;
+        modelCredentialId?: string | null;
         thinkingLevel?: ThinkingLevel | null;
         autoSpeak?: boolean;
       } = { botId };
@@ -373,11 +350,13 @@ function BotSettings() {
       if (avatarSet !== resolveBotAvatarSet(bot.avatarSet)) update.avatarSet = avatarSet;
       const modelChanged =
         (selected?.provider ?? null) !== (bot.modelProvider ?? null) ||
-        (selected?.modelId ?? null) !== (bot.modelId ?? null);
+        (selected?.modelId ?? null) !== (bot.modelId ?? null) ||
+        (selected?.credentialId ?? null) !== (bot.modelCredentialId ?? null);
       const thinkingChanged = (thinkingLevel || null) !== (bot.thinkingLevel ?? null);
       if (modelChanged) {
         update.modelProvider = selected?.provider ?? null;
         update.modelId = selected?.modelId ?? null;
+        update.modelCredentialId = selected?.credentialId ?? null;
       }
       if (modelMetaReady && (modelChanged || thinkingChanged)) {
         update.thinkingLevel = thinkingOptions.length
@@ -438,6 +417,7 @@ function BotSettings() {
       autoSpeak !== bot.autoSpeak ||
       (selectedModel?.provider ?? null) !== (bot.modelProvider ?? null) ||
       (selectedModel?.modelId ?? null) !== (bot.modelId ?? null) ||
+      (selectedModel?.credentialId ?? null) !== (bot.modelCredentialId ?? null) ||
       (thinkingLevel || null) !== (bot.thinkingLevel ?? null));
 
   const hasVoiceMenu = !voiceError && voices.length > 1;
@@ -588,18 +568,20 @@ function BotSettings() {
                     ? () =>
                         router.push({
                           pathname: "/bot-model",
-                          params: { botId, value: selectedModelKey },
+                          params: { botId, value: shownKey },
                         })
                     : undefined
                 }
-                value={selectedModelKey}
+                value={shownKey}
               />
               {thinkingOptions.length ? (
                 <MenuPicker
                   choices={thinkingChoices}
                   label={t`Thinking`}
-                  onChange={setThinkingLevel}
-                  value={thinkingLevel}
+                  onChange={(level) =>
+                    setThinkingLevel(savedThinkingLevel(level as ThinkingLevel) ?? "")
+                  }
+                  value={thinkingLevel || defaultThinkingLevel}
                 />
               ) : null}
             </SettingsGroup>
@@ -666,6 +648,7 @@ function BotSettings() {
                 ) : null}
               </SettingsGroup>
             ) : null}
+            {botId ? <LoginBotGroup botId={botId} /> : null}
             <View style={{ gap: 7 }}>
               <View
                 style={{

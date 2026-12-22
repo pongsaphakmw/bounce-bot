@@ -1,12 +1,14 @@
 import { DEFAULT_CONTEXT_STRATEGY } from "@rakazo/adapter-kit";
 import type { ThreadEvents } from "@rakazo/db";
 import { retryWhileDatabaseUnavailable } from "@rakazo/db";
+import { bestEffort } from "@rakazo/logging";
 import { createBrowserProvider } from "../../browser/browser-provider-factory.js";
 import type { GoalDeps } from "../../goals/goal-advance.js";
 import { advanceGoal } from "../../goals/goal-advance.js";
 import { goalAwareFinalize } from "../../goals/goal-finalize.js";
 import { createMediaGenerationProvider } from "../../media/media-generation-factory.js";
 import { createPaidServiceProvider } from "../../payments/paid-services-factory.js";
+import { promptTaskCallback } from "../../tasks/task-callbacks.js";
 import { createWebProvider } from "../../web/web-provider-factory.js";
 import { assembleRunTurn } from "../assembly/run-assembly.js";
 import {
@@ -57,6 +59,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       if (result || (await runEndedForThisWorker(executorDeps.prisma, input))) {
         endRunConnectorState(input.runId);
       }
+      // A caller waiting on this task hears now rather than at its callback's next check.
+      if (result)
+        await bestEffort("prompt task callback", promptTaskCallback(executorDeps, input.taskId));
       return result;
     },
   };

@@ -5,9 +5,15 @@ export const PL_MESSAGES: Record<string, string> = {
   "Computer Access…": "Dostęp do komputera…",
   "Revoke Local Computer Access": "Cofnij dostęp do lokalnego komputera",
   "Change Bounce Bot Server…": "Zmień serwer Bounce Bot…",
+  "Switch Server": "Przełącz serwer",
+  "Add Server…": "Dodaj serwer…",
   "Hide {name}": "Ukryj {name}",
   "Hide Others": "Ukryj pozostałe",
   "Show All": "Pokaż wszystkie",
+  "Quick Ask": "Szybkie pytanie",
+  "Open Bounce Bot": "Otwórz Bounce Bot",
+  "1 unread chat": "1 nieprzeczytany czat",
+  "{count} unread chats": "Nieprzeczytane czaty: {count}",
   "Quit {name}": "Zakończ {name}",
   "Quit and Stop Bots": "Zakończ i zatrzymaj boty",
   File: "Plik",
@@ -43,7 +49,8 @@ export const PL_MESSAGES: Record<string, string> = {
   "Downloading Update…": "Pobieranie aktualizacji…",
   "Restart to Update…": "Uruchom ponownie, aby zaktualizować…",
   "Downloading Bounce Bot {version}…": "Pobieranie Bounce Bot {version}…",
-  "Bounce Bot {version} is ready to install.": "Bounce Bot {version} jest gotowe do zainstalowania.",
+  "Bounce Bot {version} is ready to install.":
+    "Bounce Bot {version} jest gotowe do zainstalowania.",
   Restart: "Uruchom ponownie",
   Later: "Później",
   "Could not install the update.": "Nie udało się zainstalować aktualizacji.",
@@ -86,7 +93,8 @@ export const PL_MESSAGES: Record<string, string> = {
     "Nie udało się otworzyć logowania w przeglądarce. Zamknij inne próby logowania i spróbuj ponownie.",
   "Sign-in callback rejected. Return to Bounce Bot to retry.":
     "Odrzucono odpowiedź logowania. Wróć do Bounce Bot i spróbuj ponownie.",
-  "You can close this tab and return to Bounce Bot.": "Możesz zamknąć tę kartę i wrócić do Bounce Bot.",
+  "You can close this tab and return to Bounce Bot.":
+    "Możesz zamknąć tę kartę i wrócić do Bounce Bot.",
 
   // Setup window
   "Set up Bounce Bot": "Skonfiguruj Bounce Bot",
@@ -253,4 +261,14 @@ export const PL_MESSAGES: Record<string, string> = {
   "Restart Bounce Bot": "Uruchom Bounce Bot ponownie",
   "Not Now": "Nie teraz",
   "Restart Bounce Bot to finish setup": "Uruchom Bounce Bot ponownie, aby ukończyć konfigurację",
+  // Page apps
+  "Keep on Top": "Zawsze na wierzchu",
+  "Open in Bounce Bot": "Otwórz w Bounce Bot",
+  "Uninstall…": "Odinstaluj…",
+  "Uninstall {name}?": "Odinstalować {name}?",
+  Uninstall: "Odinstaluj",
+  "Allow {name} to ask its bot?": "Pozwolić {name} zadawać pytania swojemu botowi?",
+  "Allow {name} to show notifications?": "Pozwolić {name} wyświetlać powiadomienia?",
+  "{name} was removed.": "{name} zostało usunięte.",
+  "Move to Trash": "Przenieś do kosza",
 };

@@ -5,6 +5,7 @@ import type {
   SandboxProvider,
   SecretStore,
 } from "@rakazo/adapter-kit";
+import { disabledBuiltinToolSet } from "@rakazo/contracts";
 import { redactSecrets } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import { parseComputerMode } from "@rakazo/db";
@@ -53,6 +54,9 @@ export async function runCheckCommand(
     include: { computer: true },
   });
   if (!bot?.computer) throw new CheckCommandUnavailable("This bot has no computer.");
+  // The bot could not run it itself. A strict login bot relies on this: nothing may run there.
+  if (disabledBuiltinToolSet(bot.disabledBuiltinTools).has("shell"))
+    throw new CheckCommandUnavailable("The bot's shell is turned off in its settings.");
   // The guard reads bash, so it protects the Linux desktop and never a native shell.
   const nativeShell = sandboxKindCapabilities(bot.computer.kind).nativeShell;
   const refusal =
