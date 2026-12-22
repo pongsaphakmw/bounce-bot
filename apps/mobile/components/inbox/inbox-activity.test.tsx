@@ -33,7 +33,9 @@ vi.mock("./inbox-rows", () => ({
     unread,
     actions,
     accessibilityLabel,
+    preview,
   }: {
+    preview?: string;
     title: string;
     unread: boolean;
     actions?: string[];
@@ -44,6 +46,7 @@ vi.mock("./inbox-rows", () => ({
       data-unread={unread || undefined}
       data-actions={actions?.join(" ")}
       aria-label={accessibilityLabel}
+      data-preview={preview || undefined}
     >
       {title}
     </button>
@@ -154,7 +157,7 @@ it("offers the inbox swipe actions on activity rows and leaves out archived chat
     }),
   );
   expect(markup).toContain(
-    '<section data-swipe="activity:bot:marketing"><button type="button" data-actions="unread archive pin" aria-label="Marketing, Done">Marketing</button></section>',
+    '<section data-swipe="activity:bot:marketing"><button type="button" data-actions="unread archive pin" aria-label="Marketing, Done" data-preview="Done">Marketing</button></section>',
   );
   expect(markup).not.toContain("Archived");
 });
@@ -176,4 +179,54 @@ it.each([
     }),
   );
   expect(markup.replace(/<[^>]+>/g, "")).toBe(text);
+});
+
+it("says how a run ended, on compact and recent rows alike", () => {
+  const markup = renderToStaticMarkup(
+    <ActivitySection
+      activity={{
+        active: [],
+        recent: [
+          {
+            runId: "skip",
+            botId: "writer",
+            botName: "Writer",
+            status: "completed",
+            promptSnippet: "Check the sample",
+            outcome: { kind: "skipped", count: 1 },
+          },
+          {
+            runId: "wait",
+            botId: "scout",
+            botName: "Scout",
+            status: "completed",
+            outcome: { kind: "needs_input" },
+          },
+          {
+            runId: "newer",
+            botId: "editor",
+            botName: "Editor",
+            status: "completed",
+            outcome: { kind: "from_a_newer_server" },
+          },
+        ] as never,
+      }}
+      status="loaded"
+      bots={
+        [
+          { id: "writer", name: "Writer", unread: true },
+          { id: "scout", name: "Scout" },
+          { id: "editor", name: "Editor" },
+        ] as never
+      }
+      groups={[]}
+      toggledSections={new Set<string>()}
+      onToggleSection={() => undefined}
+      openChat={() => undefined}
+    />,
+  );
+  expect(markup).toContain('aria-label="Collapse Needs attention"');
+  expect(markup).toContain('data-preview="Skipped 1 step: Check the sample"');
+  expect(markup).toContain('aria-label="Scout, Needs input"');
+  expect(markup).toContain('aria-label="Editor, Done"');
 });

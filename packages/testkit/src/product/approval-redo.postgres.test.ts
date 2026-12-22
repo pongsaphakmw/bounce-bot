@@ -170,6 +170,15 @@ describeIntegration("expired cards on runs nobody watches (PostgreSQL)", () => {
       const seeded = await expiredApproval();
       expect(seeded.card.ask).toMatchObject({ expired: true, redoUserId: seeded.me.userId });
       expect(destination.records).toHaveLength(written);
+      const activity = async () => {
+        const { runs } = await rpc<{ runs: Array<{ runId: string; outcome?: unknown }> }>(
+          seeded.cookie,
+          "runs/list",
+          { filter: "recent" },
+        );
+        return runs.find((run) => run.runId === seeded.run.id);
+      };
+      await expect(activity()).resolves.toMatchObject({ outcome: { kind: "skipped", count: 1 } });
       await saveStandingApproval(
         db,
         { userId: seeded.me.userId, spaceId: seeded.me.spaceId },
@@ -190,6 +199,9 @@ describeIntegration("expired cards on runs nobody watches (PostgreSQL)", () => {
         const next = await cardOf(json.runId);
         expect(next.ask.status).toBe("pending");
         expect((await cardOf(seeded.run.id)).ask).toMatchObject({ redone: true, expired: true });
+        // The chat now waits on the new card, so the earlier run is not shown as done.
+        const skipped = await activity();
+        expect(skipped?.outcome).toEqual({ kind: "needs_input" });
 
         // A second press is the same turn.
         await expect((await press(seeded)).json()).resolves.toEqual({ json });

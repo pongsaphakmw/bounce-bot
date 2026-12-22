@@ -115,3 +115,14 @@ it("leaves a snoozed chat out until it wakes, even one waiting on the user", () 
   const woken = activitySections({ ...input, now: Date.parse(wake) + 1 });
   expect(woken.attention.map((item) => item.botId)).toEqual(["asleep", "awake"]);
 });
+
+it.each([
+  ["skipped", "needs_attention"],
+  ["stuck", "needs_attention"],
+  ["tool_cap", "unread"],
+  ["from_a_newer_server", "unread"],
+])("keeps a finished run that ended %s under %s until it is read", (kind, state) => {
+  const finished = { ...run("writer", "completed"), outcome: { kind } };
+  expect(activityAttention(finished, true)).toBe(state);
+  expect(activityAttention(finished, false)).toBeNull();
+});

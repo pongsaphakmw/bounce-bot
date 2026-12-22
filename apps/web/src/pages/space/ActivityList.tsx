@@ -1,8 +1,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Bot, Group, RunActivityRow } from "@rakazo/contracts";
-import { activitySections } from "@rakazo/core";
+import type { Bot, Group, RunActivityRow, RunOutcome } from "@rakazo/contracts";
+import { activityRunStatus, activitySections } from "@rakazo/core";
 import { ACTIVITY_STATUSES } from "@rakazo/core/activity-filters";
-import { activityBrowserRouteLabel, activityPreview, runStatusLabel } from "@rakazo/i18n/activity";
+import {
+  activityBrowserRouteLabel,
+  activityPreview,
+  runOutcomeLabel,
+  runStatusLabel,
+} from "@rakazo/i18n/activity";
 import {
   BotAvatar,
   Button,
@@ -36,6 +41,13 @@ export function statusTone(status: RunActivityRow["status"]): string {
   if (status === "completed") return "text-success";
   if (status === "waiting_input" || status === "waiting_takeover") return "text-warning";
   return "text-foreground";
+}
+
+/** The colour of a run's outcome line: warning where the user has something to do. */
+export function outcomeTone(status: RunActivityRow["status"], outcome: RunOutcome): string {
+  if (status === "failed") return statusTone(status);
+  const waits = ["needs_input", "needs_takeover", "skipped", "stuck"].includes(outcome.kind);
+  return waits ? "text-warning" : "text-muted-foreground";
 }
 
 const NO_RUNS: RunActivityRow[] = [];
@@ -425,7 +437,9 @@ function ActivityRow({
 }) {
   const { t } = useLingui();
   const title = run.groupName ? `${run.botName}, ${run.groupName}` : run.botName;
-  const label = runStatusLabel(run.status);
+  const outcome = runOutcomeLabel(run.outcome);
+  const status = activityRunStatus(run);
+  const label = outcome ?? runStatusLabel(status);
   const activityLabel = t`${title}, ${label}`;
   const route = activityBrowserRouteLabel(run.browserEgressRoute);
   const preview = activityPreview(run);
@@ -440,7 +454,7 @@ function ActivityRow({
         identity={run.botId}
         color={bot?.color ?? ""}
         avatarSet={bot?.avatarSet}
-        status={run.status}
+        status={status}
         size={28}
       />
       <div className="min-w-0 flex-1">
@@ -463,8 +477,14 @@ function ActivityRow({
               {preview}
             </span>
           ) : null}
-          {detailed ? (
-            <span className={`ms-auto shrink-0 text-label ${statusTone(run.status)}`}>{label}</span>
+          {detailed || outcome ? (
+            <span
+              className={`ms-auto min-w-0 truncate text-label ${
+                outcome && run.outcome ? outcomeTone(run.status, run.outcome) : statusTone(status)
+              }`}
+            >
+              {label}
+            </span>
           ) : null}
         </div>
       </div>

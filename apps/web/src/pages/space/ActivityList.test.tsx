@@ -224,3 +224,44 @@ it("shows the latest matching run for a chat when the status changes", async () 
     client.clear();
   }
 });
+
+it("says how a run ended on its row, and says nothing for an outcome it does not know", async () => {
+  const finished = (botId: string, outcome?: { kind: string; count?: number }) => ({
+    ...run,
+    runId: botId,
+    botId,
+    botName: botId,
+    outcome,
+  });
+  runs.list.mockImplementation(async ({ filter }: { filter: string }) => ({
+    runs:
+      filter === "recent"
+        ? [
+            finished("Skipper", { kind: "skipped", count: 2 }),
+            finished("Waiter", { kind: "needs_input" }),
+            finished("Newer", { kind: "from_a_newer_server" }),
+          ]
+        : [],
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const unread = { id: "Skipper", name: "Skipper", unread: true, preview: "", color: "orange" };
+  try {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <ActivityList {...listProps} bots={[unread as never]} />
+        </QueryClientProvider>,
+      ),
+    );
+    await vi.waitFor(() => expect(container.textContent).toContain("Waiter"));
+    const section = (name: string) => container.querySelector(`section[aria-label="${name}"]`)!;
+    expect(section("Needs attention").textContent).toContain("Skipped 2 steps");
+    expect(section("Recent").querySelector('[aria-label="Waiter, Needs input"]')).not.toBeNull();
+    expect(section("Recent").querySelector('[aria-label="Newer, Done"]')).not.toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+  }
+});

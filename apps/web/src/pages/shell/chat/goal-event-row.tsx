@@ -1,6 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import type { GoalEventChange, GoalPauseReason, MessageBlock } from "@rakazo/contracts";
-import { goalPausedLabel } from "./goal-pause-label";
+import { goalPausedLabel } from "@rakazo/i18n/activity";
 
 type GoalEventBlock = Extract<MessageBlock, { kind: "goal_event" }>;
 

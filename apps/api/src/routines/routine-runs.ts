@@ -10,6 +10,7 @@ import {
   safeIsSpaceOwner,
   visibleBotWhere,
 } from "@rakazo/db";
+import { runOutcomes } from "../threads/run-outcomes.js";
 
 export async function listRoutineRuns(
   prisma: PrismaClient,
@@ -52,6 +53,8 @@ export async function listRoutineRuns(
       threadId: true,
       thread: { select: { groupId: true } },
       status: true,
+      trigger: true,
+      endReason: true,
       error: true,
       lateSince: true,
       createdAt: true,
@@ -80,6 +83,7 @@ export async function listRoutineRuns(
       `)
     : [];
   const replyByRun = new Map(messages.map((message) => [message.runId, message.id]));
+  const outcomes = await runOutcomes(prisma, runs);
   return {
     nextCursor,
     runs: runs.map((run) => ({
@@ -93,6 +97,7 @@ export async function listRoutineRuns(
       lateSince: run.lateSince?.toISOString() ?? null,
       completedAt: run.completedAt?.toISOString() ?? null,
       messageId: replyByRun.get(run.id) ?? null,
+      outcome: outcomes.get(run.id),
     })),
   };
 }

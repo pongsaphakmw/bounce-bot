@@ -135,6 +135,8 @@ async function advance(
     await deps.jobs.cancel(goalAdvanceJobKey(goalId));
     for (const seq of next.seqs) await deps.events.notify(goal.threadId, seq);
     if (next.changed) await deps.events.publishSpaceChange?.(goal.spaceId, "goals");
+    // A pause changes how the run that just ended reads in Activity.
+    if (next.changed && !next.runId) await deps.events.publishSpaceChange?.(goal.spaceId, "runs");
     if (next.runId) await wakeRun(deps.jobs, next.runId);
     if (next.notice) await notifyGoal(deps, goal, runId, next.notice);
   });

@@ -3,11 +3,28 @@ import { chatSnoozed } from "../threads/chat-snooze.js";
 import { isRunWaitingOnUser, isRunWorking } from "./run-state.js";
 import { isAgedStuckWork } from "./stuck-work.js";
 
-type ActivityRun = Pick<RunActivityRow, "botId" | "groupId" | "status" | "updatedAt">;
+type ActivityRun = Pick<RunActivityRow, "botId" | "groupId" | "status" | "updatedAt" | "outcome">;
 type ActivityBot = { id: string; unread: boolean; snoozedUntil?: string | null };
 type ActivityGroup = { id: string; unread: boolean; snoozedUntil?: string | null };
 
-/** A question or forgotten queue wins over work, and an unread failure is something to look at. */
+/**
+ * The status a row shows. A finished run speaks for a chat that still waits on the user when the
+ * waiting card was already read, and such a chat is not done.
+ */
+export function activityRunStatus(run: Pick<RunActivityRow, "status" | "outcome">) {
+  if (run.outcome?.kind === "needs_input") return "waiting_input";
+  if (run.outcome?.kind === "needs_takeover") return "waiting_takeover";
+  return run.status;
+}
+
+/** A finished run that still leaves the user something to do. */
+const leftUndone = ({ outcome }: ActivityRun) =>
+  outcome?.kind === "skipped" || outcome?.kind === "stuck";
+
+/**
+ * A question or forgotten queue wins over work, and an unread failure or unfinished job is
+ * something to look at.
+ */
 export function activityAttention(
   run: ActivityRun,
   unread = false,
@@ -16,7 +33,7 @@ export function activityAttention(
     return "needs_attention";
   if (isRunWorking(run.status)) return "working";
   if (!unread) return null;
-  return run.status === "failed" ? "needs_attention" : "unread";
+  return run.status === "failed" || leftUndone(run) ? "needs_attention" : "unread";
 }
 
 const chatKey = (run: ActivityRun) => (run.groupId ? `group:${run.groupId}` : `bot:${run.botId}`);
