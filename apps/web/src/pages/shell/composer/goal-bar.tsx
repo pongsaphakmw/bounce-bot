@@ -1,11 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ThreadGoal } from "@rakazo/contracts";
+import { goalPausedLabel } from "@rakazo/i18n/activity";
 import { Button } from "@rakazo/ui-web";
 import { Play, Square, Target, X } from "lucide-react";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
-import { goalPausedLabel } from "../chat/goal-pause-label";
 
 /** A bot chat's goal on one line above the composer, with the controls its person has. */
 export function GoalBar({

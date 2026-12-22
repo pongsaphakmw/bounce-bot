@@ -1,6 +1,12 @@
 import { i18n } from "@lingui/core";
-import { ph, t } from "@lingui/core/macro";
-import type { RoutineRun, RunActivityRow } from "@rakazo/contracts";
+import { ph, plural, t } from "@lingui/core/macro";
+import type {
+  GoalPauseReason,
+  RoutineRun,
+  RunActivityRow,
+  RunOutcome,
+  RunOutcomeKind,
+} from "@rakazo/contracts";
 import { formatShortHistoryDate, routineRunLateness } from "@rakazo/core";
 import { activityBrowserRouteMessage, activityPreviewText } from "./activity-preview.js";
 import { runStatusMessages } from "./run-status.js";
@@ -33,6 +39,51 @@ export function runStatusLabel(status: RunActivityRow["status"]): string {
   const message = runStatusMessages[status];
   if (!message) return status;
   return i18n.locale ? i18n._(message) : message.message;
+}
+
+/** What a paused goal says, with the reason when there is one. */
+export function goalPausedLabel(reason: GoalPauseReason | null | undefined) {
+  switch (reason) {
+    case "turn_limit":
+      return t`Goal paused: turn limit`;
+    case "no_progress":
+      return t`Goal paused: no progress`;
+    case "stopped":
+      return t`Goal paused: stopped`;
+    case "waiting_on_you":
+      return t`Goal paused: waiting on you`;
+    case "run_failed":
+      return t`Goal paused: run failed`;
+    case "check_unavailable":
+      return t`Goal paused: check unavailable`;
+    case "impossible":
+      return t`Goal paused: not possible`;
+    default:
+      return t`Goal paused`;
+  }
+}
+
+/** The line a run row shows in place of its status, or nothing for an outcome unknown here. */
+export function runOutcomeLabel(outcome: RunOutcome | undefined): string | undefined {
+  if (!outcome) return undefined;
+  switch (outcome.kind as RunOutcomeKind) {
+    case "needs_input":
+      return runStatusLabel("waiting_input");
+    case "needs_takeover":
+      return runStatusLabel("waiting_takeover");
+    case "skipped":
+      return plural(outcome.count ?? 1, { one: "Skipped # step", other: "Skipped # steps" });
+    case "stuck":
+      return t`Stuck`;
+    case "tool_cap":
+      return t`Stopped at tool limit`;
+    case "no_reply":
+      return t`No reply`;
+    case "goal_paused":
+      return goalPausedLabel(outcome.pauseReason as GoalPauseReason | undefined);
+    default:
+      return undefined;
+  }
 }
 
 export function activityBrowserRouteLabel(route: RunActivityRow["browserEgressRoute"]) {

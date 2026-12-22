@@ -12,6 +12,7 @@ import {
 } from "@rakazo/core";
 import { readRoutineItems } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
+import { skippedStepPrompt } from "../../approvals/approval-redo.prompt.js";
 import { loadBotGroupDirectory } from "../../bots/group-handoff.js";
 import { parsePlaybook } from "../../bots/teaching-session.js";
 import type { RunMediaSources } from "../../media/media-sources.js";
@@ -246,6 +247,7 @@ export async function createRunContext(
       myChatsAllowed,
       voiceCall,
       callEndRun,
+      redoKind: parts.records.skippedStep?.kind,
       callClientNonce: callClientNonceForRun,
       peerMessage,
       userComputerOwner: userComputerOwnerId,
@@ -530,6 +532,9 @@ export async function buildTurnPrompt(
       : previous
         ? conversationReplyPrompt(previous.content, basePrompt)
         : basePrompt,
+    parts.records.skippedStep
+      ? redactSecrets(skippedStepPrompt(parts.records.skippedStep), runSecrets)
+      : undefined,
     takeoverResume?.promptNote,
     approvalContinuation,
     // A hang-up turn is read, not heard: no spoken-reply constraint.

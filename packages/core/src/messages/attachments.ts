@@ -319,6 +319,8 @@ function blockHistoryText(block: MessageBlock): string {
           )
       : [];
     const question = `${block.text}${options.join("")}${detail}`;
+    // An expired question has no answer; without this it reads as still open.
+    if (block.expired && isQuestionAskBlock(block)) return `${question}\nNobody answered in time.`;
     if (block.status !== "answered" || !block.answer) return question;
     const choice = block.actions?.find((action) => action.id === block.answer);
     return `${question}\nAnswer: ${choice?.label ?? block.answer}`;

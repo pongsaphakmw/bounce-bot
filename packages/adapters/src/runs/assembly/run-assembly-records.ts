@@ -27,6 +27,7 @@ import {
   teamChatRunFromOwner,
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
+import { loadSkippedStep } from "../../approvals/approval-redo.js";
 import { cloudAgentsForActor } from "../../cloud-agents/cloud-agent-service.js";
 import { screenLeaseIdForRun } from "../../computers/computer-lifecycle.js";
 import {
@@ -468,6 +469,7 @@ export async function loadRunRecords(
     ? await privateChatComputer(deps.prisma, bot, privateMemberUserId)
     : undefined;
   return {
+    skippedStep: await loadSkippedStep(deps.prisma, run),
     sourceMessage,
     privateMemberUserId,
     // A private bot's shared computer is off for every chat; a private chat's run gets its member's own.

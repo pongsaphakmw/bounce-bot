@@ -103,3 +103,11 @@ export function inlineCustomAskAnswer(
   if (resolveAskChoice(trimmed, actions)) return undefined;
   return trimmed;
 }
+
+/** Whether this person may have the step an expired approval card skipped done now. */
+export function canRedoSkippedStep(
+  block: { redoUserId?: string; redone?: boolean },
+  userId: string | undefined,
+): boolean {
+  return Boolean(userId) && block.redoUserId === userId && !block.redone;
+}

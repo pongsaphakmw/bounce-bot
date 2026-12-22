@@ -2,6 +2,7 @@ import { AGENT_IMPORT_ASK_ACTION_ID, FIRST_BOT_SPAWN_KEY } from "@rakazo/contrac
 import { displayName, redactSecrets, TAKEOVER_COMPUTER_PENDING_STATE } from "@rakazo/core";
 import { storedMessageBlocks } from "@rakazo/db";
 import { MAX_APPROVAL_DETAIL_LENGTH, truncate } from "../../approvals/approval-ask.js";
+import { scheduleQuestionExpiry } from "../../approvals/approval-expiry.js";
 import { scheduleComputerSleep } from "../../computers/computer-idle.js";
 import { holdComputerExecutionLeaseForTakeover } from "../../computers/computer-lifecycle.js";
 import { reportBotMessageWait } from "../../messaging/bot-messages.js";
@@ -51,7 +52,15 @@ export async function pauseForAnswer(ctx: RunContext, event: RuntimeEvent<"ask">
     attemptId: ctx.attempt.id,
     leaseOwner: workerId,
     leaseFence: fence,
-    onPaused: scheduleRunSecretsExpiry(deps.jobs, runId),
+    onPaused: async (tx, messageId) => {
+      await scheduleRunSecretsExpiry(deps.jobs, runId)(tx);
+      await scheduleQuestionExpiry(deps.jobs, tx, {
+        trigger: run.trigger,
+        clientNonce: run.clientNonce,
+        runId,
+        messageId,
+      });
+    },
     blocks: [
       {
         kind: "ask",

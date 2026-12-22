@@ -111,6 +111,26 @@ export function providerQuotaResetAt(text: string, now = Date.now()): number | u
   return resetAt !== undefined && resetAt - now > PROVIDER_QUOTA_MIN_RESET_MS ? resetAt : undefined;
 }
 
+/** How a run really ended, where its status alone does not say. */
+export type RunOutcomeKind =
+  | "needs_input"
+  | "needs_takeover"
+  | "skipped"
+  | "stuck"
+  | "tool_cap"
+  | "no_reply"
+  | "goal_paused";
+
+/** A newer server may name kinds or reasons this build does not know; those show nothing. */
+const RunOutcomeSchema = z.object({
+  kind: z.string(),
+  /** Steps left undone, for `skipped`. */
+  count: z.number().int().positive().optional(),
+  /** Why the goal paused, for `goal_paused`. */
+  pauseReason: z.string().optional(),
+});
+export type RunOutcome = z.infer<typeof RunOutcomeSchema>;
+
 export const RoutineRunSchema = z.object({
   id: Id,
   botId: Id,
@@ -123,6 +143,7 @@ export const RoutineRunSchema = z.object({
   lateSince: IsoDate.nullable(),
   completedAt: IsoDate.nullable(),
   messageId: Id.nullable(),
+  outcome: RunOutcomeSchema.optional(),
 });
 export type RoutineRun = z.infer<typeof RoutineRunSchema>;
 
@@ -152,6 +173,7 @@ const RunActivityRowSchema = z.object({
   groupName: z.string().nullable(),
   threadId: Id,
   status: RunStatus,
+  outcome: RunOutcomeSchema.optional(),
   trigger: RunTriggerSchema,
   browserEgressRoute: z.enum(["desktop", "cloud"]).optional(),
   notificationsEnabled: z.boolean(),

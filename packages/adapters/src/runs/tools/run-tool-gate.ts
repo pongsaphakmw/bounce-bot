@@ -2,14 +2,12 @@ import type { AgentToolExecutionObserver, ConnectorCall } from "@rakazo/adapter-
 import {
   approvalEffectStatusSources,
   approvalModeFromPreference,
-  approvalRuleLabel,
   batchActions,
   clicksBeforeTyping,
   connectorKindFromToolName,
   connectorReadRequiresApproval,
   connectorToolApprovalIdentity,
   connectorToolRequiresApproval,
-  decisiveActionApprovalRules,
   displayName,
   outboundSiteGate,
   outsideRunToolRequiresApproval,
@@ -88,6 +86,7 @@ import { enqueueSteeringContinuation, renewRunLease } from "../lifecycle/run-lif
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { publishNarrationBeforeAsk } from "../lifecycle/run-progress.js";
 import { locationInputRefusal, REVIEW_REFUSED, refusal } from "../turn/tool-refusal.js";
+import { blockingRuleSuffix } from "./blocking-rule-suffix.js";
 import { connectorReads } from "./connector-reads.js";
 import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolRequest } from "./run-tool-request.js";
@@ -378,6 +377,12 @@ export async function gateToolCall(
           ) ||
           (!viaConnector && outsideRunToolRequiresApproval(run.trigger, toolName)),
       ));
+  // Asking for a skipped step is not an approval: its tool, and anything else that needs one, asks
+  // a person in every mode, whatever rules or Auto would allow.
+  const redoAsks =
+    ctx.source.redoKind !== undefined &&
+    (requiresApprovalByDefault ||
+      [name, replayEffectToolName, ...approvalToolNames].includes(ctx.source.redoKind));
   // A reviewed call still fails closed when its review errors, and keeps its approval key.
   const gated = requiresApprovalByDefault || reviewOnly;
   // In Ask and Auto these ask a person every time, whatever started the run.
@@ -388,7 +393,11 @@ export async function gateToolCall(
   // No allow rule skips these, and without them the tool needs no approval, so "Always allow"
   // on their card would save a rule that never takes effect.
   const asksEveryTime =
-    (unattendedWatch || scheduleNamesNewSite || routineAddsEvents || ignoresAllowRules) &&
+    (unattendedWatch ||
+      scheduleNamesNewSite ||
+      routineAddsEvents ||
+      ignoresAllowRules ||
+      redoAsks) &&
     !toolRequiresApproval(name, viaConnector);
   // Never ask refuses a capture that outside content could have requested.
   const outsideScreenshot = attachesScreenshot && request.heldForApproval;
@@ -449,7 +458,7 @@ export async function gateToolCall(
             ),
           )
         : false));
-  const plan = USER_COMPUTER_TOOLS.has(name)
+  const planned = USER_COMPUTER_TOOLS.has(name)
     ? await userComputerGate(ctx, approvalResolved.decision === "deny", name, args, mode)
     : planActionGate({
         resolved: approvalResolved,
@@ -470,6 +479,7 @@ export async function gateToolCall(
         newDestination: siteGate === "new",
         purchase: paying,
       });
+  const plan = redoAsks && planned !== "deny" ? "ask" : planned;
   if (plan === "deny") {
     await auditToolCall(ctx, name, "denied", {
       reason: approvalResolved.decision === "deny" ? "rule" : "never_asks",
@@ -859,19 +869,6 @@ export async function gateToolCall(
     for (const trust of connectorTrusts) trusted.add(trust);
   }
   return { call };
-}
-
-function blockingRuleSuffix(resolved: ReturnType<typeof resolveActionApprovalForTools>): string {
-  const labels = decisiveActionApprovalRules(resolved).map((rule) => {
-    const value = rule.matchValue.trim().replace(/\s+/g, " ");
-    return JSON.stringify(
-      approvalRuleLabel(
-        rule.matchKind === "connection_tool" ? rule : { ...rule, matchValue: value },
-      ),
-    );
-  });
-  if (labels.length === 0) return "";
-  return ` by the saved ${labels.length === 1 ? "rule" : "rules"} ${labels.join(", ")}`;
 }
 
 function createToolCall(

@@ -130,11 +130,15 @@ runs only on items or events it can confirm match.
 
 - **Test run** runs a saved routine now.
 - Turn off **Active** to pause a routine without deleting it.
-- **Run history** shows each past run and its result.
+- **Run history** shows each past run and its result. It and **Activity** also say when a run did
+  not simply finish: it waits for your answer, skipped a step nobody approved in time, got stuck,
+  stopped at its tool limit, ended without a reply or paused a goal. A run that skipped a step or
+  got stuck stays under **Needs attention** until you read the chat.
 - A running routine shows **Running** in the list, with **Stop**.
 
 A recurring timer skips new runs while an earlier run from that timer is still active. If it is
-waiting for your input, answer in the chat where the question appeared to continue that run.
+waiting for your input, answer in the chat where the question appeared to continue that run. A
+question nobody answers in time [expires](./approvals.md), and the run finishes without it.
 
 ## On mobile
 

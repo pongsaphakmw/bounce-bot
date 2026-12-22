@@ -7,6 +7,7 @@ import {
   activityPreview,
   formatRelativeTime,
   routineRunLateLabel,
+  runOutcomeLabel,
 } from "./activity";
 import { activityPreviewText } from "./activity-preview.js";
 
@@ -149,5 +150,25 @@ describe("routineRunLateLabel", () => {
     expect(routineRunLateLabel({ ...run, lateSince: "2025-12-30T12:00:00Z" })).toBe(
       "3 T. verspätet gestartet",
     );
+  });
+});
+
+describe("runOutcomeLabel", () => {
+  it.each([
+    [{ kind: "needs_input" }, "Needs input"],
+    [{ kind: "needs_takeover" }, "Needs takeover"],
+    [{ kind: "skipped", count: 1 }, "Skipped 1 step"],
+    [{ kind: "skipped", count: 3 }, "Skipped 3 steps"],
+    [{ kind: "stuck" }, "Stuck"],
+    [{ kind: "tool_cap" }, "Stopped at tool limit"],
+    [{ kind: "no_reply" }, "No reply"],
+    [{ kind: "goal_paused", pauseReason: "turn_limit" }, "Goal paused: turn limit"],
+    [{ kind: "goal_paused", pauseReason: "from_a_newer_server" }, "Goal paused"],
+    [{ kind: "from_a_newer_server" }, undefined],
+    [undefined, undefined],
+  ])("says %j as %s", (outcome, label) => {
+    i18n.load("en", {});
+    i18n.activate("en");
+    expect(runOutcomeLabel(outcome)).toBe(label);
   });
 });

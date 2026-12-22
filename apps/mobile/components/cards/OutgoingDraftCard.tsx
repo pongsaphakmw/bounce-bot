@@ -16,6 +16,7 @@ import { useSave } from "../../lib/query/query";
 import { useThreadReadOnly } from "../../lib/thread/thread-read-only";
 import { NativeActionButton } from "../native/native-action-button";
 import { NativeSymbol } from "../native/native-symbol";
+import { RedoSkippedAction } from "./redo-skipped-action";
 import { ThreadCard, ThreadCardActions } from "./ThreadCard";
 
 export function OutgoingDraftCard({
@@ -158,15 +159,18 @@ export function OutgoingDraftCard({
         </ThreadCardActions>
       ) : (
         <Text style={caption}>
-          {status === "expired"
-            ? t`Expired`
-            : status === "discarded"
-              ? t`Discarded`
-              : status === "approved"
-                ? t`Approved`
-                : t`No longer active`}
+          {block.redone
+            ? t`Picked up`
+            : status === "expired"
+              ? t`Expired`
+              : status === "discarded"
+                ? t`Discarded`
+                : status === "approved"
+                  ? t`Approved`
+                  : t`No longer active`}
         </Text>
       )}
+      <RedoSkippedAction block={block} messageId={messageId} />
       {answer.error ? (
         <Text accessibilityRole="alert" style={{ color: tokens.destructive }}>
           {errorText(answer.error, t`Couldn’t submit the draft`)}

@@ -16,6 +16,7 @@ import {
   isRunWaitingOnUser,
   plainTextFromMarkdown,
   truncatePlainText,
+  WAITING_ON_USER_RUN_STATUSES,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -26,6 +27,7 @@ import {
   visibleBotWhere,
   waitingCardMessages,
 } from "@rakazo/db";
+import { runOutcomes, waitingOutcome } from "./run-outcomes.js";
 
 const RECENT_LIMIT = 20;
 // Background ticket work belongs on the board, not in the activity list. A background helper and
@@ -160,6 +162,23 @@ export async function listSpaceRuns(
     const read = row.thread.reads[0];
     return card && read && card.seq > read.lastReadSeq;
   });
+  // A chat whose read question left the active list still waits, so its latest run is not "done".
+  const stillWaiting =
+    filter === "recent" && actionable.length
+      ? await prisma.run.findMany({
+          where: {
+            spaceId: actor.spaceId,
+            threadId: { in: actionable.map((row) => row.threadId) },
+            status: { in: [...WAITING_ON_USER_RUN_STATUSES] },
+            trigger: { notIn: [...ACTIVITY_HIDDEN_TRIGGERS] },
+            bot: { archivedAt: null, AND: [visibleBotWhere(actor.userId, spaceOwner)] },
+          },
+          orderBy: { updatedAt: "asc" },
+          select: { threadId: true, status: true },
+        })
+      : [];
+  const waitingThreads = new Map(stillWaiting.map((run) => [run.threadId, run.status]));
+  const outcomes = await runOutcomes(prisma, actionable);
   return actionable.map((row) => ({
     waitingMessageId: cards.get(row.id)?.id,
     runId: row.id,
@@ -169,6 +188,7 @@ export async function listSpaceRuns(
     groupName: row.thread.group ? row.thread.group.name : null,
     threadId: row.threadId,
     status: row.status as RunActivityRow["status"],
+    outcome: waitingOutcome(waitingThreads.get(row.threadId) ?? "") ?? outcomes.get(row.id),
     trigger: row.trigger as RunActivityRow["trigger"],
     browserEgressRoute:
       row.userId === actor.userId &&

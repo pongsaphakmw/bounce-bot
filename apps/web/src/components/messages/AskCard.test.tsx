@@ -1361,3 +1361,46 @@ it("decodes Markdown escapes in settled approval titles", async () => {
     "Use Foo_Bar*app on your computer",
   );
 });
+
+it.each([
+  { detail: undefined, label: "without detail" },
+  { detail: '{"to":"ana@example.test"}', label: "with detail" },
+])("offers to do an expired approval's step now, $label", async ({ detail }) => {
+  const onRedo = vi.fn(async () => undefined);
+  const block: AskBlock = {
+    kind: "ask",
+    approvalEffectId: "effect-1",
+    text: "Allow send_email?",
+    detail,
+    status: "answered",
+    answer: "deny",
+    expired: true,
+    actions: [
+      { id: "allow", label: "Allow once" },
+      { id: "deny", label: "Deny" },
+    ],
+  };
+  const show = (shown: AskBlock, redo?: () => Promise<unknown>) =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <AskCard
+            block={shown}
+            canAnswer={false}
+            canDismiss={false}
+            onRedo={redo}
+            onAnswer={async () => undefined}
+            onDismiss={async () => undefined}
+          />
+        </QueryClientProvider>,
+      ),
+    );
+
+  await show(block, onRedo);
+  await act(async () => button("Do it now")!.click());
+  await vi.waitFor(() => expect(onRedo).toHaveBeenCalledOnce());
+
+  await show({ ...block, redone: true });
+  expect(container.textContent).toContain("Picked up");
+  expect(button("Do it now")).toBeUndefined();
+});

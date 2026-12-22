@@ -70,8 +70,9 @@ takeover request nobody acts on still stops after 30 minutes. `UNATTENDED_APPROV
 (default `1800000`, 30 minutes) is how long an approval card an unattended run posts stays open
 before the action is dropped; it takes the same `60000`–`2592000000` range, and a card from a chat
 someone is in stays open until answered. The activity list keeps marking old
-queued runs after 4 hours. A question the bot asks stays open until someone answers it, unless its
-run holds a login or code it took only for itself: that run still stops at the expiry.
+queued runs after 4 hours. A question the bot asks in a run nobody is watching expires after the same
+`UNATTENDED_APPROVAL_EXPIRE_AFTER_MS` window; any other question stays open until someone answers it,
+unless its run holds a login or code it took only for itself: that run still stops at the expiry.
 
 `MODEL_STREAM_MAX_RETRIES` (0 to 5, default `1`) retries a model stream that fails partway; more
 retries let long turns survive brief provider failures.

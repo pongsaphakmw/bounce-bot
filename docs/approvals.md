@@ -46,6 +46,14 @@ message, expires after 30 minutes by default. The bot doesn't do that action and
 reply. `UNATTENDED_APPROVAL_EXPIRE_AFTER_MS` changes that window for the whole deployment (see
 [configuration](./self-host-configuration.md)); a card from a chat someone is in stays open until answered.
 
+The person who could have answered an expired card can press **Do it now** on it. This starts a new
+turn in the same chat: the bot checks the current state first, and the action asks for approval
+again, even with **Never ask** or an Always allow entry. The press approves nothing.
+
+A question the bot asks in a run nobody is watching expires after the same window. The bot is told
+nobody answered, which is not a yes, and finishes what it can. The daily check-in's questions stay
+open.
+
 ## Allow and Block lists
 
 Every **Always allow** choice is saved in **Settings → Approvals**. Switch any entry between

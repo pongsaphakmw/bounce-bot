@@ -48,6 +48,7 @@ import {
   routineTestRunNonce,
   routineTestTarget,
 } from "../routines/routines.js";
+import { redoSkippedStep } from "../threads/approval-redo.js";
 import { exportChat } from "../threads/chat-export.js";
 import { assertShownThread } from "../threads/chat-moved.js";
 import {
@@ -553,6 +554,12 @@ export function threadsRoutes(ctx: RouterContext) {
         const { actor } = context;
         const target = await resolveThreadTarget(deps.prisma, actor, input);
         return retryThreadRun(deps, actor, target, input.runId);
+      }),
+      redoSkipped: authed.threads.redoSkipped.handler(async ({ context, input }) => {
+        const { actor } = context;
+        const target = await resolveThreadTarget(deps.prisma, actor, input);
+        assertShownThread(target, input.expectedThreadId);
+        return redoSkippedStep(deps, actor, target, input);
       }),
       stopHelper: authed.threads.stopHelper.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);

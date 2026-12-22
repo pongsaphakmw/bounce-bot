@@ -64,6 +64,8 @@ import {
 } from "./message-blocks.js";
 import { createThreadMessageInTransaction, loadMessageAuthor } from "./messages.js";
 import { editOutgoingDraft } from "./outgoing-draft.js";
+import { QUESTION_UNANSWERED_PROMPT } from "./thread-ask.prompt.js";
+import { choiceAskCheckpoint, resumeChoiceLabel, resumePrompt } from "./thread-ask-resume.js";
 import { createPendingSteeringRun, releaseUnreadHandovers } from "./thread-steering.js";
 
 export const STRATEGIC_INITIATIVE_NONCE_PREFIX = "strategic-initiative";
@@ -93,51 +95,7 @@ export interface PauseRunForInput {
    */
   offeredActions?: Array<{ id: string; label: string }>;
   /** Commits with the pause, as a job that must exist once the run waits. */
-  onPaused?: (tx: Prisma.TransactionClient) => Promise<void>;
-}
-
-const CHOICE_ASK_CHECKPOINT_KIND = "choice_ask_v1";
-
-function choiceAskCheckpoint(actions: Array<{ id: string; label: string }>): string {
-  return JSON.stringify({ kind: CHOICE_ASK_CHECKPOINT_KIND, actions });
-}
-
-function resumeChoiceLabel(
-  selected: { id: string; label: string },
-  checkpoint: string | null | undefined,
-): string {
-  if (!checkpoint) return selected.label;
-  try {
-    const parsed = JSON.parse(checkpoint) as {
-      kind?: string;
-      actions?: Array<{ id?: unknown; label?: unknown }>;
-    };
-    if (parsed.kind !== CHOICE_ASK_CHECKPOINT_KIND || !Array.isArray(parsed.actions)) {
-      return selected.label;
-    }
-    const offered = parsed.actions.find((action) => action.id === selected.id);
-    return typeof offered?.label === "string" && offered.label.length > 0
-      ? offered.label
-      : selected.label;
-  } catch {
-    return selected.label;
-  }
-}
-
-/**
- * A conversational run's request and earlier answers stay in thread history, so its resumed
- * attempt gets just the answer. A background run's prompt never reaches the thread, so it keeps
- * its instructions and every earlier answer; otherwise the resumed attempt forgets them.
- */
-function resumePrompt(
-  run: { trigger: string; task?: { prompt: string } | null },
-  question: string,
-  answer: string,
-): string {
-  if (isConversationalRun(run.trigger)) return answer;
-  return [run.task?.prompt.trim(), `${question.trim()}\nAnswer: ${answer}`]
-    .filter(Boolean)
-    .join("\n\n");
+  onPaused?: (tx: Prisma.TransactionClient, cardMessageId: string) => Promise<void>;
 }
 
 export interface AnswerRunInput {
@@ -160,7 +118,10 @@ export interface AnswerRunInput {
   remember?: false;
   /** Turns down a pending secret request; only the run's user can, and nothing is stored. */
   dismiss?: boolean;
-  /** Ends an approval card nobody answered in time, as a deny the run is told expired. */
+  /**
+   * Ends a card nobody answered in time: an approval as a deny the run is told expired, a
+   * question as unanswered.
+   */
   expired?: boolean;
 }
 
@@ -290,7 +251,7 @@ async function commitAnswerRunInput(
   // A secret request can be turned down; every other card needs an answer.
   if (dismissed && (!secretAsk || input.answer)) return null;
   const expired = Boolean(input.expired);
-  if (expired && (!approvalAsk || input.answer !== "deny")) return null;
+  if (expired && (secretAsk || input.answer !== (approvalAsk ? "deny" : ""))) return null;
   const secretRequest = {
     runId: input.runId,
     spaceId: input.spaceId,
@@ -435,6 +396,7 @@ async function commitAnswerRunInput(
   }
 
   const recordedAnswer = secretAsk ? "" : (selectedChoice?.id ?? approvalAnswer);
+  const unanswered = expired && !approvalAsk;
   const recordsCallUtterance = Boolean(callId && !secretAsk);
 
   // Give spoken answers the same durable, call-scoped user utterance as other voice turns.
@@ -554,6 +516,19 @@ async function commitAnswerRunInput(
         ...(pendingAsk.credential ? { result: { credentialSaved: pendingAsk.credential } } : {}),
       },
     });
+  } else if (unanswered) {
+    // No "Answer:" line: nobody gave one.
+    await tx.task.update({
+      where: { id: run.taskId },
+      data: {
+        prompt: isConversationalRun(run.trigger)
+          ? QUESTION_UNANSWERED_PROMPT
+          : [run.task?.prompt.trim(), `${pendingAsk.text.trim()}\n${QUESTION_UNANSWERED_PROMPT}`]
+              .filter(Boolean)
+              .join("\n\n"),
+      },
+      select: { id: true },
+    });
   } else {
     const resumeLabel = selectedChoice
       ? resumeChoiceLabel(selectedChoice, run.checkpoint)
@@ -584,6 +559,7 @@ async function commitAnswerRunInput(
             : {}),
           ...(dismissed ? { dismissed: true as const } : {}),
           ...(expired ? { expired: true as const } : {}),
+          ...(expired && approvalAsk ? { redoUserId: run.userId } : {}),
           ...(input.remember === false ? { remembered: false as const } : {}),
           ...(editedDraft && pendingAsk.outgoingDraft
             ? { outgoingDraft: { ...pendingAsk.outgoingDraft, values: editedDraft.values } }
@@ -932,7 +908,6 @@ export async function pauseRunForInput(
       data: { status: "waiting_input", finishedAt: new Date() },
     });
     if (attempt.count !== 1) throw new Error("Active run attempt was not available to pause");
-    await input.onPaused?.(tx);
 
     const message = await createThreadMessageInTransaction(tx, {
       threadId: requestThreadId,
@@ -941,6 +916,7 @@ export async function pauseRunForInput(
       botId: input.botId,
       runId: input.runId,
     });
+    await input.onPaused?.(tx, message.id);
     const response = await appendEventInTransaction(tx, {
       spaceId: input.spaceId,
       threadId: requestThreadId,

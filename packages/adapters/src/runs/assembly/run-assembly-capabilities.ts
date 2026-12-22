@@ -933,6 +933,7 @@ export async function selectRunTools(
     hasWatchedOutsideInput ||
     Boolean(turnCheckpoint) ||
     Boolean(checkpointLoadError) ||
+    Boolean(parts.records.skippedStep) ||
     historyReplaysOutsideContent(history);
   // What Auto Review checks a call's targets against: a run someone else started carries their
   // words in its task, and replayed history the results earlier turns read.
@@ -942,6 +943,7 @@ export async function selectRunTools(
       ? [parts.turnContext.routinePrompt ?? task.prompt]
       : []),
     ...historyToolResults(history),
+    ...(parts.records.skippedStep ? [parts.records.skippedStep.card] : []),
   ].reduce<string>(appendOutsideText, "");
   // The creation intro only asks what the bot is for (see selectBuiltinToolsForRun),
   // so it gets no connector tools either.

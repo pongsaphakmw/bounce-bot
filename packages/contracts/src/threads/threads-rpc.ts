@@ -258,6 +258,20 @@ export const threadsRpc = {
           .refine(answersOrDismisses, ANSWERS_OR_DISMISSES),
       )
       .output(z.object({ ok: z.literal(true) })),
+    /**
+     * Starts a turn that does a step an expired approval skipped, as the run's own user. It is
+     * not an approval: the step asks again. A repeat returns the same run.
+     */
+    redoSkipped: oc
+      .input(
+        chatTarget.safeExtend({
+          messageId: Id,
+          /** The person's words for the new message, from the control they pressed. */
+          text: z.string().trim().min(1).max(200),
+          expectedThreadId: Id.optional(),
+        }),
+      )
+      .output(z.object({ runId: Id })),
     /** Answers a tool's question card while its call waits; only the run's own user may. */
     answerToolQuestion: oc
       .input(

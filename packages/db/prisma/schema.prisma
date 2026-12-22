@@ -1859,6 +1859,8 @@ model Run {
   routineId            String?
   routine              Routine?          @relation(fields: [routineId], references: [id], onDelete: SetNull)
   retryOfRunId         String?           @unique
+  // The approval effect that expired unanswered and that this run does again; one run each.
+  redoOfEffectId       String?           @unique
   // Durable retry schedule; null means runnable immediately when queued.
   wakeAt               DateTime?
   // Server-side first visible output, preserved across attempts and resumes.

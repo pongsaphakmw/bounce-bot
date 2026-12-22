@@ -7,14 +7,14 @@ import {
   routineHistoryPage,
   routineRunAt,
 } from "@rakazo/core";
-import { routineRunLateLabel, runStatusLabel } from "@rakazo/i18n/activity";
+import { routineRunLateLabel, runOutcomeLabel, runStatusLabel } from "@rakazo/i18n/activity";
 import { translateRunError } from "@rakazo/i18n/run-error";
 import { Button, Disclosure, SectionHeading, Spinner } from "@rakazo/ui-web";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useSpaceQueries } from "../../lib/query/query";
-import { statusTone } from "../space/ActivityList";
+import { outcomeTone, statusTone } from "../space/ActivityList";
 
 export function RoutineRunHistory({ routineId }: { routineId: string }) {
   const { t } = useLingui();
@@ -85,6 +85,7 @@ function RunRow({ run }: { run: RoutineRun }) {
   const locale = i18n.locale || "en";
   const at = routineRunAt(run);
   const lateLabel = routineRunLateLabel(run);
+  const outcome = runOutcomeLabel(run.outcome);
   const chatTo = run.messageId
     ? run.groupId
       ? `/app/g/${encodeURIComponent(run.groupId)}?m=${encodeURIComponent(run.messageId)}`
@@ -96,7 +97,9 @@ function RunRow({ run }: { run: RoutineRun }) {
         {formatRoutineRunAt(run, locale)}
       </time>
       {lateLabel ? <span>{lateLabel}</span> : null}
-      {run.status !== "completed" ? (
+      {outcome && run.outcome ? (
+        <span className={`ml-auto ${outcomeTone(run.status, run.outcome)}`}>{outcome}</span>
+      ) : run.status !== "completed" ? (
         <span className={`ml-auto ${statusTone(run.status)}`}>{runStatusLabel(run.status)}</span>
       ) : chatTo ? null : (
         <span className="ml-auto">{t`No reply`}</span>
@@ -104,7 +107,7 @@ function RunRow({ run }: { run: RoutineRun }) {
       {chatTo ? (
         <ChevronRight
           aria-hidden
-          className={`size-4 shrink-0 ${run.status === "completed" ? "ml-auto" : ""}`}
+          className={`size-4 shrink-0 ${run.status === "completed" && !outcome ? "ml-auto" : ""}`}
         />
       ) : null}
     </>
