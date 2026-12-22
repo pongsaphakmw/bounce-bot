@@ -11,6 +11,12 @@ export interface ScriptedCheck {
   whole?: true;
 }
 
+/** A command whose answer depends on the files on the computer, found by their relative path. */
+export interface CommandCheck {
+  command: string;
+  run: (read: (path: string) => string | undefined) => { code: number; output: string };
+}
+
 /**
  * The state of an eval computer, for cases where the bot may check its own earlier work. Shell
  * commands get output consistent with that state; screenshots show its browser window.

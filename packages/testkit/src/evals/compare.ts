@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { judgeDifferences } from "./judge-identity.js";
+import { outcomeNumbers } from "./report.js";
 
 const positiveInteger = z.number().int().positive();
 const TrialSchema = z.object({
@@ -10,6 +11,9 @@ const TrialSchema = z.object({
   trial: positiveInteger,
   status: z.enum(["passed", "failed", "not-run"]),
   origin: z.object({ kind: z.enum(["reused", "regraded"]) }).optional(),
+  costUsd: z.number().nonnegative().nullish(),
+  latencyMs: z.number().nonnegative().optional(),
+  observations: z.record(z.string(), z.object({ present: z.boolean().nullable() })).optional(),
 });
 type Trial = z.infer<typeof TrialSchema>;
 
@@ -142,6 +146,7 @@ async function main(args: string[]) {
   const sides = [baseline, candidate].map(({ report }) => report.experiments ?? "none");
   if (sides.some((side) => side !== "none")) console.log(`Experiments: ${sides.join(" -> ")}`);
   const baselineNotRun = notRun(baseline.trials);
+  printNumbers(baseline.trials, candidate.trials);
   printTrials("Regressions (passed -> failed):", regressions);
   printTrials("Not run in candidate:", notRun(candidate.trials));
   if (baselineNotRun.length) printTrials("Not run in baseline:", baselineNotRun);
@@ -177,6 +182,31 @@ async function readReport(path: string, label: string) {
     trials.set(key, trial);
   }
   return { report: parsed.data, trials };
+}
+
+/** The five numbers per case and in total, baseline beside candidate. */
+function printNumbers(baseline: Map<string, Trial>, candidate: Map<string, Trial>) {
+  const sides = [[...baseline.values()], [...candidate.values()]];
+  const rate = (n: number | null) => (n === null ? "n/a" : `${Math.round(n * 100)}%`);
+  const amount = (n: number | null, unit: string) =>
+    n === null ? "n/a" : `${Number(n.toFixed(4))}${unit}`;
+  const line = (label: string, trials: Trial[][]) => {
+    const [a, b] = trials.map((side) => outcomeNumbers(side));
+    const pair = (read: (numbers: NonNullable<typeof a>) => string) => `${read(a!)} -> ${read(b!)}`;
+    console.log(
+      `- ${label}: pass ${pair((n) => rate(n.passRate))}; every time ${pair((n) => rate(n.passedEveryTimeRate))}; false done ${pair((n) => rate(n.falseDoneRate))}; cost USD ${pair((n) => amount(n.costUsd, ""))}; time ${pair((n) => amount(n.meanLatencyMs === null ? null : n.meanLatencyMs / 1000, "s"))}`.replace(
+        /[\p{Cc}\p{Cf}]/gu,
+        "",
+      ),
+    );
+  };
+  console.log("Numbers (baseline -> candidate):");
+  for (const caseId of new Set(sides[1]!.map((trial) => trial.caseId)))
+    line(
+      caseId,
+      sides.map((side) => side.filter((trial) => trial.caseId === caseId)),
+    );
+  line("total", sides);
 }
 
 function notRun(trials: Map<string, Trial>) {

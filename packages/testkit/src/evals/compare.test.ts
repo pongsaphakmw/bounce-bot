@@ -94,6 +94,10 @@ it("matches reordered trials by case, strategy and trial number and preserves un
   const { stdout, stderr, status } = compareReports();
   expect(status, stderr).toBe(0);
   expect(stdout.trim().split(/\r?\n/)).toEqual([
+    "Numbers (baseline -> candidate):",
+    "- pagination: pass 67% -> 33%; every time 50% -> 0%; false done n/a -> n/a; cost USD n/a -> n/a; time n/a -> n/a",
+    "- recall: pass 100% -> 75%; every time 100% -> 50%; false done n/a -> n/a; cost USD n/a -> n/a; time n/a -> n/a",
+    "- total: pass 86% -> 57%; every time 75% -> 25%; false done n/a -> n/a; cost USD n/a -> n/a; time n/a -> n/a",
     "Regressions (passed -> failed):",
     "- recall (strategy: retrieval, trial: 2) [candidate regraded]",
     "Not run in candidate:",
@@ -111,6 +115,28 @@ it("compares the two sides of an A/B test and names them", () => {
   );
   expect(status, stderr).toBe(0);
   expect(stdout).toContain("Experiments: none -> request-tracking:tracked");
+});
+
+it("shows false-done, cost and time of the two runs side by side", () => {
+  const run = (status: TrialResult["status"], said: boolean, costUsd: number) => ({
+    ...baseline,
+    trials: [
+      {
+        ...trial("recall", "current", 1, status),
+        costUsd,
+        latencyMs: 2000,
+        observations: { "said-done": { present: said }, "state-done": { present: false } },
+      },
+    ],
+  });
+  const { stdout, stderr, status } = compareReports(
+    run("failed", false, 0.5),
+    run("failed", true, 0.25),
+  );
+  expect(status, stderr).toBe(0);
+  expect(stdout).toContain(
+    "- total: pass 0% -> 0%; every time 0% -> 0%; false done 100% -> 0%; cost USD 0.25 -> 0.5; time 2s -> 2s",
+  );
 });
 
 it.each([

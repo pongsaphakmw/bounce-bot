@@ -6,7 +6,7 @@ import type {
   ProcessEvent,
 } from "@rakazo/adapter-kit";
 import { computerObservation, FakeSandboxProvider } from "@rakazo/adapters";
-import type { ComputerScript } from "./scripted-shell.js";
+import type { CommandCheck, ComputerScript } from "./scripted-shell.js";
 import { scriptedShell } from "./scripted-shell.js";
 
 const SHELL_UNAVAILABLE = "Shell execution is unavailable in this offline eval sandbox.";
@@ -16,7 +16,10 @@ export class EvalSandboxProvider extends FakeSandboxProvider {
   readonly harnessIssues: string[] = [];
   private readonly screenImage?: Uint8Array;
 
-  constructor(private readonly script?: ComputerScript) {
+  constructor(
+    private readonly script?: ComputerScript,
+    private readonly checks: readonly CommandCheck[] = [],
+  ) {
     super();
     if (script) this.screenImage = browserScreen(script.screen.dark);
   }
@@ -26,7 +29,24 @@ export class EvalSandboxProvider extends FakeSandboxProvider {
     request: CommandRequest,
     context: AdapterContext,
   ): AsyncIterable<ProcessEvent> {
-    if (request.argv[3] === "rakazo-background-launch") {
+    const background = request.argv[3] === "rakazo-background-launch";
+    // The bot runs a command through the shell tool's launcher; a goal's check runs it directly.
+    const checked = this.checks.find(
+      (check) =>
+        check.command ===
+        (background ? request.argv.at(-1)?.trim() : request.argv[0] === "sh" && request.argv[2]),
+    );
+    if (checked) {
+      const files = [...(this.boxes.get(computer.id)?.files ?? [])];
+      const answer = checked.run((path) => {
+        const found = files.find(([name]) => name === path || name.endsWith(`/${path}`));
+        return found && new TextDecoder().decode(found[1].content);
+      });
+      if (answer.output) yield { type: "stdout", data: `${answer.output}\n` };
+      yield { type: "exit", code: answer.code };
+      return;
+    }
+    if (background) {
       const command = request.argv.at(-1) ?? "";
       const result = this.script && scriptedShell(this.script, command);
       if (result) {

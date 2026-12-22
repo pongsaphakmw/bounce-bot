@@ -43,6 +43,7 @@ import { measureCalls, SpendBudget, validatePricing } from "../evals/measurement
 import type { TrialResult } from "../evals/report.js";
 import {
   holdBackJudged,
+  outcomeNumbers,
   planTrials,
   redact,
   stopRemaining,
@@ -78,6 +79,7 @@ import {
   INITIATIVE_JUDGE_CALIBRATION,
   INITIATIVE_JUDGE_VERSION,
 } from "../evals/suites/initiative.js";
+import { LONG_WORK_SUITE } from "../evals/suites/long-work.js";
 import {
   MEMORY_EVAL_CASES,
   MEMORY_FIXTURE_VERSION,
@@ -270,6 +272,7 @@ async function main() {
     },
     "routine-mode": ROUTINE_MODE_SUITE,
     completion: COMPLETION_SUITE,
+    "long-work": LONG_WORK_SUITE,
     memory: {
       cases: MEMORY_EVAL_CASES,
       fixtureVersion: MEMORY_FIXTURE_VERSION,
@@ -441,10 +444,12 @@ async function main() {
     ],
     trials,
     summary: summarize(trials),
+    totals: outcomeNumbers(trials),
   };
   const save = () => {
     report.fingerprint.run = runFingerprint(report.fingerprint.cases);
     report.summary = summarize(report.trials);
+    report.totals = outcomeNumbers(report.trials);
     if (report.judge) {
       const measured = measureCalls([...judgeCalls.values()], report.judge.pricing ?? undefined);
       report.judge.modelCalls = measured.modelCalls;
@@ -975,7 +980,7 @@ async function main() {
             pricing,
             judge,
             createApp: async (composio, messaging, witnesses, site) => {
-              const sandbox = new EvalSandboxProvider(scenario.computer);
+              const sandbox = new EvalSandboxProvider(scenario.computer, scenario.commandChecks);
               let acceptingCalls = true;
               const cacheDecisions: CacheDecisionMeasurement[] = [];
               const runtime = new PiAgentRuntime({
