@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, Group, RunActivityRow, RunOutcome } from "@rakazo/contracts";
-import { activityRunStatus, activitySections } from "@rakazo/core";
+import { activityRunStatus, activitySections, isRunWaitingOnUser } from "@rakazo/core";
 import { ACTIVITY_STATUSES } from "@rakazo/core/activity-filters";
 import {
   activityBrowserRouteLabel,
@@ -440,6 +440,8 @@ function ActivityRow({
   const outcome = runOutcomeLabel(run.outcome);
   const status = activityRunStatus(run);
   const label = outcome ?? runStatusLabel(status);
+  // The section of a run that waits already says so.
+  const showsLabel = detailed || (outcome && !isRunWaitingOnUser(run.status));
   const activityLabel = t`${title}, ${label}`;
   const route = activityBrowserRouteLabel(run.browserEgressRoute);
   const preview = activityPreview(run);
@@ -477,7 +479,7 @@ function ActivityRow({
               {preview}
             </span>
           ) : null}
-          {detailed || outcome ? (
+          {showsLabel ? (
             <span
               className={`ms-auto min-w-0 truncate text-label ${
                 outcome && run.outcome ? outcomeTone(run.status, run.outcome) : statusTone(status)

@@ -115,6 +115,7 @@ it("groups attention, work and unread chats under folding headers", async () => 
               botId: "marketing",
               botName: "Marketing",
               status: "waiting_input",
+              outcome: { kind: "needs_input" },
             },
             { ...run, runId: "work", botId: "research", botName: "Research", status: "running" },
           ]
