@@ -13,12 +13,12 @@
   "packages/adapters/src/providers/billing/stripe/stripe-billing.ts": 260,
   "packages/adapters/src/providers/computer/desktop/desktop-sandbox.ts": 13,
   "packages/adapters/src/providers/computer/wuying/wuying-sandbox.ts": 294,
-  "packages/adapters/src/runs/tools/run-tool-gate.ts": 30,
+  "packages/adapters/src/runs/tools/run-tool-gate.ts": 24,
   "packages/adapters/src/runs/tools/run-tool-request.ts": 1,
   "packages/adapters/src/runtime/pi/models/pi-oauth.ts": 233,
   "packages/adapters/src/runtime/scripted-runtime.ts": 24,
   "packages/auth/src/index.ts": 266,
   "packages/core/src/node/desktop-runtime.ts": 192,
   "packages/core/src/runs/action-approval.ts": 3,
-  "packages/db/src/threads/events.ts": 109
+  "packages/db/src/threads/events.ts": 102
 }
