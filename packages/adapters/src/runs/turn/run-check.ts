@@ -32,7 +32,7 @@ import {
 import { modelCreditBillingEnabled } from "./run-model.js";
 
 /** A chat model reports its own confidence; a decision model has a calibrated floor instead. */
-const MIN_CHAT_CONFIDENCE = 0.75;
+export const MIN_CHAT_CONFIDENCE = 0.75;
 const MAX_QUESTION_CHARS = 1_000;
 export const MAX_CHECK_EVIDENCE_CHARS = 8_000;
 
@@ -91,8 +91,11 @@ export async function askCheck<Choice extends string>(
 ): Promise<CheckAnswer<Choice>> {
   const reply = await withCheckModel(ctx, async (model): Promise<Reply | undefined> => {
     // Redact before clipping, so a cut cannot leave part of a secret behind.
-    const question = clip(redactSecrets(ask.question, ctx.secrets), MAX_QUESTION_CHARS);
-    const evidence = clip(redactSecrets(ask.evidence, ctx.secrets), MAX_CHECK_EVIDENCE_CHARS);
+    const question = clipEvidence(redactSecrets(ask.question, ctx.secrets), MAX_QUESTION_CHARS);
+    const evidence = clipEvidence(
+      redactSecrets(ask.evidence, ctx.secrets),
+      MAX_CHECK_EVIDENCE_CHARS,
+    );
     if (model.kind === "chat") {
       const answer = ChatAnswer.safeParse(
         await model.json({
@@ -265,7 +268,8 @@ function jevDecision(connection: Extract<CheckerConnection, { kind: "jev" | "scr
   };
 }
 
-function clip(text: string, max: number): string {
+/** Keeps the start and end of a text that is too long, with a mark where the rest was. */
+export function clipEvidence(text: string, max: number): string {
   if (text.length <= max) return text;
   const half = Math.floor((max - CHECK_EVIDENCE_CUT.length) / 2);
   return `${text.slice(0, half)}${CHECK_EVIDENCE_CUT}${text.slice(-half)}`;

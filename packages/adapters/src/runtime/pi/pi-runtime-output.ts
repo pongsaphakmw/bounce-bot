@@ -22,6 +22,7 @@ import type { RejectedProviderRequest } from "../provider-request-shape.js";
 import { attachRejectedRequests } from "../provider-request-shape.js";
 import { withModelServerCheck } from "./models/pi-model-server-check.js";
 import { shouldRecordFinishedToolCall } from "./pi-runtime-checkpoint.js";
+import { partsPassedOver } from "./pi-runtime-ending.js";
 import {
   assistantText,
   messageHasToolCall,
@@ -257,9 +258,10 @@ export function createTurnOutput(host: ToolHost, quotaContinuation?: { text: str
             });
           }
         }
-        // The model called its answer final while its own checklist still lists open steps. Once
-        // its calls are used up it was told to answer without them, so it is not sent back.
-        const openSteps =
+        // The model called its answer final while its own checklist still lists open steps, or
+        // while the reply passes over something it was asked for. Once its calls are used up it
+        // was told to answer without them, so it is not sent back.
+        const mayGoOn =
           !hasToolCalls &&
           !hasToolResults &&
           !toolWorkPendingFinal &&
@@ -270,16 +272,16 @@ export function createTurnOutput(host: ToolHost, quotaContinuation?: { text: str
           !wrapUpSent() &&
           !host.toolCallBudget.refused &&
           openWorkContinuations < MAX_OPEN_WORK_CONTINUATIONS &&
-          toolCalls > toolCallsAtOpenWorkReminder
-            ? openWorkPlanSteps(agent.state.messages)
-            : [];
-        if (openSteps.length > 0) {
+          toolCalls > toolCallsAtOpenWorkReminder;
+        const openSteps = mayGoOn ? openWorkPlanSteps(agent.state.messages) : [];
+        const missed = mayGoOn ? await partsPassedOver(host, agent) : [];
+        if (openSteps.length > 0 || missed.length > 0) {
           openWorkContinuations += 1;
-          request.onWorkPlanReminder?.();
+          if (openSteps.length > 0) request.onWorkPlanReminder?.();
           toolCallsAtOpenWorkReminder = toolCalls;
           agent.followUp({
             role: "user",
-            content: openWorkContinuationPrompt(openSteps),
+            content: openWorkContinuationPrompt(openSteps, missed),
             timestamp: Date.now(),
           });
         }

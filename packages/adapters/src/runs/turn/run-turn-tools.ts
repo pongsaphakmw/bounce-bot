@@ -21,6 +21,7 @@ import {
   withReplyToolOutcomes,
 } from "../lifecycle/run-progress.js";
 import { applyTool } from "../tools/run-tools.js";
+import { checkedArguments, requestCheckRecord } from "./request-gate.js";
 import type { RuntimeEvent } from "./run-turn.js";
 import {
   appendToolCompletionAudit,
@@ -64,11 +65,13 @@ function showToolStep(ctx: RunContext, event: RuntimeEvent<"tool">) {
     );
     if (early) keepToolStepResult(reply, early, ctx.secrets);
   }
+  const args = ownStep && !event.viaCodeMode ? undefined : checkedArguments(ctx, event.args);
   reply.toolCalls.push(
     ...callSteps.map((name) => ({
       label: humanizeToolName(name),
       executionId: event.executionId,
       ...(ownStep ? { tool: event.name } : {}),
+      ...(args ? { args } : {}),
     })),
   );
 }
@@ -214,6 +217,7 @@ async function stopStuckToolLoop(ctx: RunContext, toolName: string, refusal?: To
     outcome: "completed",
     endReason: "stuck",
     workPlanReminders: ctx.state.workPlanReminders,
+    ...requestCheckRecord(ctx),
     blocks: isBackgroundRunTrigger(run.trigger) ? [] : [{ kind: "text", text: stuckText }],
   });
   if (!stopped) return;

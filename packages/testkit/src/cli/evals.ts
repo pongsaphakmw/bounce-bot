@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { AgentContextStrategy, AgentRunRequest, ModelCallObserver } from "@rakazo/adapter-kit";
 import { DecisionProviderError } from "@rakazo/adapter-kit";
-import { ModelConnectInputSchema, ReplyModeSchema } from "@rakazo/contracts";
+import type { ExperimentCatalog } from "@rakazo/contracts";
+import { EXPERIMENTS, ModelConnectInputSchema, ReplyModeSchema } from "@rakazo/contracts";
 import { loadRootEnv } from "@rakazo/core/node/load-root-env";
 import { z } from "zod";
 import type { EvalCase } from "../evals/cases.js";
@@ -177,6 +178,8 @@ async function main() {
       "timeout-ms": { type: "string", default: "180000" },
       "max-tool-calls": { type: "string", default: "30" },
       "reply-mode": { type: "string" },
+      /** One side of an A/B test for every account, as `<key>:<variant>`. Off otherwise. */
+      experiment: { type: "string", multiple: true },
       output: { type: "string", default: "test-report/evals/report.json" },
       /** A private folder of finished runs; reuses stored trials whose fingerprint matches. */
       store: { type: "string" },
@@ -217,6 +220,13 @@ async function main() {
     throw new Error("Judge protocol must be chat or decisions");
   const replyMode = ReplyModeSchema.safeParse(values["reply-mode"] ?? "chat");
   if (!replyMode.success) throw new Error("Unknown reply mode; use chat or messages");
+  // The app ignores a side it does not know, so a typo would measure the control twice.
+  for (const side of values.experiment ?? []) {
+    const [key = "", variant = ""] = side.split(":");
+    if (!(EXPERIMENTS as ExperimentCatalog)[key]?.includes(variant))
+      throw new Error(`Unknown experiment side ${side}; use <key>:<variant>`);
+  }
+  const experiments = values.experiment?.join(",");
   const suites: Record<
     string,
     {
@@ -371,6 +381,7 @@ async function main() {
     },
     controls,
     replyMode: replyMode.data,
+    experiments: experiments ?? null,
     strategy: trialStrategies.length === 1 ? trialStrategies[0] : "comparison",
     strategies: trialStrategies,
     executionOrder:
@@ -926,6 +937,7 @@ async function main() {
             strategy: planned.strategy!,
             replyMode: replyMode.data,
             maxToolCalls: controls.maxToolCalls,
+            experiments,
           });
           const seen = report.fingerprint.cases[key];
           // A case whose first request differs between trials has no stable fingerprint.
@@ -1031,6 +1043,7 @@ async function main() {
                 dataDir: path.join(dataDir, `${scenario.id}-${planned.strategy}-${planned.trial}`),
                 sandboxProvider: "fake",
                 agentRuntime: "pi",
+                experiments,
                 wakeupDriver: "memory",
                 composio,
                 messaging,

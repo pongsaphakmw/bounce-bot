@@ -192,7 +192,7 @@ describePostgres("the list of what a run was asked (PostgreSQL)", () => {
       deploymentModelKey: "fake-fixture-model-key",
       deploymentModelConfigured: true,
       billingEnabled: false,
-      experiments: { variant },
+      experiments: { variant, tags: () => undefined },
       dataDir,
     } as unknown as ExecutorDeps;
     const asOwner = <T>(work: () => Promise<T>) => runAsTenant(owner, work);

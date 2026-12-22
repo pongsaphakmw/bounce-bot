@@ -3,22 +3,27 @@ import type { ProductAnalytics } from "@rakazo/adapter-kit";
 import type { AnalyticsEvent, ExperimentCatalog } from "@rakazo/contracts";
 import { EXPERIMENTS } from "@rakazo/contracts";
 
-/** `runningKeys` is the deployment's `EXPERIMENTS` setting: comma-separated keys. Unknown keys are ignored. */
+/**
+ * `runningKeys` is the deployment's `EXPERIMENTS` setting: comma-separated keys. `key:variant` gives
+ * everyone that variant, to run one side on purpose. Unknown keys and variants are ignored.
+ */
 export function createExperiments<C extends ExperimentCatalog = typeof EXPERIMENTS>(
   runningKeys: string | undefined,
   catalog: C = EXPERIMENTS as ExperimentCatalog as C,
 ) {
   type Key = keyof C & string;
-  const live = new Set(
-    (runningKeys ?? "")
-      .split(",")
-      .map((key) => key.trim())
-      .filter((key): key is Key => Object.hasOwn(catalog, key)),
-  );
+  const live = new Map<Key, string | undefined>();
+  for (const entry of (runningKeys ?? "").split(",")) {
+    const [key, forced] = entry.trim().split(":") as [Key, string | undefined];
+    if (!Object.hasOwn(catalog, key)) continue;
+    if (forced === undefined || catalog[key]!.includes(forced)) live.set(key, forced);
+  }
   /** The subject's variant; always the control unless the experiment is running. */
   function variant<K extends Key>(key: K, subjectId: string): C[K][number] {
     const variants: C[K] = catalog[key]!;
     if (!live.has(key)) return variants[0];
+    const forced = live.get(key);
+    if (forced !== undefined) return forced as C[K][number];
     // A stable split by subject: the same subject always gets the same variant.
     const bucket = createHash("sha256").update(`${key}:${subjectId}`).digest()[0]!;
     return variants[bucket % variants.length]!;
@@ -68,6 +73,9 @@ const firstRoutineOfferEvents = new Set<AnalyticsEvent["name"]>([
   "message_sent",
 ]);
 
+// Judged on how runs end; what each run's list held is on its `run.finished` log line.
+const requestTrackingEvents = new Set<AnalyticsEvent["name"]>(["run_completed"]);
+
 /** Use the account assignment even when billing syncs or a worker finishes the run later. */
 export function addExperimentTags(
   analytics: ProductAnalytics | undefined,
@@ -77,7 +85,11 @@ export function addExperimentTags(
   const replyMode = experiments.running("first-bot-reply-mode");
   const trialModelPicker = experiments.running("trial-model-picker");
   const routineOffer = experiments.running("first-routine-offer");
-  if (!analytics || (!walkthrough && !replyMode && !trialModelPicker && !routineOffer))
+  const requestTracking = experiments.running("request-tracking");
+  if (
+    !analytics ||
+    (!walkthrough && !replyMode && !trialModelPicker && !routineOffer && !requestTracking)
+  )
     return analytics;
   return {
     ...analytics,
@@ -94,6 +106,9 @@ export function addExperimentTags(
       }
       if (routineOffer && firstRoutineOfferEvents.has(event.name)) {
         extra = { ...extra, ...experiments.tags("first-routine-offer", userId) };
+      }
+      if (requestTracking && requestTrackingEvents.has(event.name)) {
+        extra = { ...extra, ...experiments.tags("request-tracking", userId) };
       }
       analytics.capture(userId, event, identity, extra ? { ...tags, ...extra } : tags);
     },

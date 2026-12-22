@@ -39,6 +39,7 @@ import {
 import type { RunContext, RunState } from "../assembly/run-context.js";
 import { runPromotesMidTurnNarration } from "../assembly/run-replies.prompt.js";
 import { scheduleRoutineRetry } from "../assembly/run-routines.js";
+import { requestCheckRecord } from "../turn/request-gate.js";
 import {
   computerRetryDelay,
   enqueueSteeringContinuation,
@@ -155,6 +156,7 @@ export async function failRun(
     outcome: "failed",
     error: message,
     workPlanReminders: ctx.state.workPlanReminders,
+    ...requestCheckRecord(ctx),
     // A fresh run has fresh tool effect keys. Only offer it when this was the first
     // attempt and its model failed, or answered with nothing usable, before any tool
     // could have done work. A refused request or a reply cut at its limit would fail again.

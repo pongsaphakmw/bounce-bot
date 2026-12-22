@@ -134,6 +134,8 @@ export function caseFingerprint(input: {
   strategy: string;
   replyMode: string;
   maxToolCalls: number;
+  /** The A/B sides the app ran, which can change a run after its first request. */
+  experiments?: string;
 }): string {
   return sha256(
     canonical(
@@ -152,6 +154,7 @@ export function caseFingerprint(input: {
         strategy: input.strategy,
         replyMode: input.replyMode,
         maxToolCalls: input.maxToolCalls,
+        experiments: input.experiments,
       },
       IDS,
     ),

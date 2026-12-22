@@ -47,6 +47,7 @@ import {
   offeredFleetTools,
 } from "../tools/run-tool-selection.js";
 import { applyTool } from "../tools/run-tools.js";
+import { checksBeforeEnding } from "./request-gate.js";
 import { listFirstRequest, listJoinedRequests } from "./request-list.js";
 import { consumeRunEvents, handbackSaveTarget } from "./run-turn.js";
 import { claimRunSteering } from "./run-turn-images.js";
@@ -439,6 +440,7 @@ function modelTurnRequest(
     onWorkPlanReminder: () => {
       state.workPlanReminders += 1;
     },
+    confirmsEnding: checksBeforeEnding(ctx),
     onToolCompleted: (completion) => {
       if (effects.restoredPending?.executionId === completion.executionId)
         effects.restoredPending = undefined;

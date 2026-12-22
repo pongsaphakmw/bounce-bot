@@ -1,7 +1,7 @@
 import type { AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import type { AgentRunRequest, AgentRuntimeEvent } from "@rakazo/adapter-kit";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTOMATED_MESSAGE_LABEL } from "../../messaging/automated-messages.prompt.js";
 import { saveWorkPlan, WORK_PLAN_TOOL } from "../../tasks/work-plan.js";
 import { workTools } from "../../tools/builtin-work.tool-definition.js";
@@ -108,8 +108,12 @@ const lastUserText = (context: Context) => {
   return typeof message?.content === "string" ? message.content : JSON.stringify(message?.content);
 };
 
-async function run() {
+type Ending = Extract<AgentRuntimeEvent, { type: "ending" }>;
+
+/** `onEnding` makes the run one whose consumer is asked before it ends. */
+async function run(onEnding?: (event: Ending) => void, controller = new AbortController()) {
   const events: AgentRuntimeEvent[] = [];
+  const onWorkPlanReminder = vi.fn();
   const input = {
     botId: "bot",
     threadId: "thread",
@@ -120,17 +124,20 @@ async function run() {
     tools: workTools.filter((tool) => tool.name === WORK_PLAN_TOOL),
     model: { provider: model.provider, id: model.id, apiKey: "fake-key" },
     executeTool: vi.fn(async (_name: string, args: Record<string, unknown>) => saveWorkPlan(args)),
+    onWorkPlanReminder,
+    confirmsEnding: Boolean(onEnding),
   } as unknown as AgentRunRequest;
   for await (const event of new PiAgentRuntime().run(input, {
     operationId: "operation",
     traceId: "trace",
     spaceId: "space",
     userId: "user",
-    signal: new AbortController().signal,
+    signal: controller.signal,
   })) {
     events.push(event);
+    if (event.type === "ending") onEnding?.(event);
   }
-  return events;
+  return Object.assign(events, { planReminders: onWorkPlanReminder.mock.calls.length });
 }
 
 beforeEach(() => {
@@ -203,5 +210,87 @@ describe("Pi runtime with a work plan the model leaves unfinished", () => {
     await run();
 
     expect(contexts).toHaveLength(2);
+  });
+});
+
+describe("Pi runtime asking before the turn ends", () => {
+  const missing = (...parts: string[]) => vi.fn((event: Ending) => event.answer(parts));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("goes on with what the reply passed over, by one message at the end", async () => {
+    const contexts = scripted([
+      [{ type: "text", text: "The home page works." }],
+      [{ type: "text", text: "Prices are up to date." }],
+    ]);
+    const asked = missing('check the "prices"');
+
+    const events = await run(asked);
+
+    expect(contexts).toHaveLength(2);
+    // Appended: everything the first request held is in the second as it was.
+    const { messages, ...rest } = contexts[0]!;
+    expect(contexts[1]).toMatchObject(rest);
+    expect(contexts[1]!.messages.slice(0, messages.length)).toEqual(messages);
+    expect(contexts[1]!.messages).toHaveLength(messages.length + 2);
+    const nudge = lastUserText(contexts[1]!);
+    expect(nudge.startsWith(AUTOMATED_MESSAGE_LABEL)).toBe(true);
+    expect(nudge).toContain('"check the \\"prices\\""');
+    // Answered with text alone, it is not asked again.
+    expect(asked).toHaveBeenCalledOnce();
+    expect(events.planReminders).toBe(0);
+  });
+
+  it("sends one message for open steps and missed parts, and at most two in all", async () => {
+    const contexts = scripted([
+      [plan("plan-1", [true, false])],
+      [{ type: "text", text: "First answer." }],
+      [plan("plan-2", [true, false])],
+      [{ type: "text", text: "Second answer." }],
+      [plan("plan-3", [true, false])],
+      [{ type: "text", text: "Third answer." }],
+    ]);
+    const asked = missing("email Sam");
+
+    const events = await run(asked);
+
+    expect(contexts).toHaveLength(6);
+    const nudge = lastUserText(contexts[2]!);
+    expect(nudge).toContain('"Check the pricing page"');
+    expect(nudge).toContain('"email Sam"');
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(events.planReminders).toBe(2);
+  });
+
+  it("ends when nothing was missed, and never asks a consumer that does not answer", async () => {
+    for (const onEnding of [missing(), undefined]) {
+      const contexts = scripted([[{ type: "text", text: "All done." }]]);
+      const events = await run(onEnding);
+      expect(contexts).toHaveLength(1);
+      expect(events.at(-1)).toMatchObject({ type: "done", text: "All done." });
+      expect(events.some((event) => event.type === "ending")).toBe(Boolean(onEnding));
+    }
+  });
+
+  it("does not ask once a tool call was refused at the limit", async () => {
+    vi.stubEnv("MAX_TOOL_CALLS_PER_TURN", "1");
+    const contexts = scripted([
+      [plan("plan-1", [true, false])],
+      [plan("plan-2", [true, true])],
+      [{ type: "text", text: "This is as far as I got." }],
+    ]);
+    const asked = missing("email Sam");
+
+    const events = await run(asked);
+
+    expect(asked).not.toHaveBeenCalled();
+    expect(contexts).toHaveLength(3);
+    expect(events.at(-1)).toMatchObject({ type: "done", endReason: "tool_cap" });
+  });
+
+  it("stops while it waits for the answer", async () => {
+    const contexts = scripted([[{ type: "text", text: "All done." }]]);
+    const controller = new AbortController();
+    await run(() => controller.abort(), controller).catch(() => undefined);
+    expect(contexts).toHaveLength(1);
   });
 });

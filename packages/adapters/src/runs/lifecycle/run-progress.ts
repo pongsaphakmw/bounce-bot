@@ -361,9 +361,12 @@ export async function publishMidTurnNarration(ctx: RunContext, beforeConnectCard
  * the question.
  */
 export async function publishNarrationBeforeAsk(ctx: RunContext) {
-  const { run } = ctx;
+  if (runPromotesMidTurnNarration(ctx.run.trigger)) await publishWrittenText(ctx);
+}
+
+/** Posts what the bot has written and not posted yet, whole, as an interim message. */
+export async function publishWrittenText(ctx: RunContext) {
   const { reply } = ctx.state;
-  if (!runPromotesMidTurnNarration(run.trigger)) return;
   const extracted = extractNarrationText(reply.messageSegments, reply.currentTextSegment);
   const pending = redactSecretsAfter(reply.narrationSoFar, extracted.text, ctx.secrets).trim();
   reply.narrationSoFar += extracted.text;

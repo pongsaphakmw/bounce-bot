@@ -37,12 +37,23 @@ export const WRAP_UP_PROMPT = automated(
 export const WRAP_UP_SKIPPED_TOOL_RESULT =
   "Not run: this task has used all its tool calls. Reply with your result instead.";
 
+const quoted = (texts: readonly string[]) => texts.map((text) => JSON.stringify(text)).join(", ");
+
 /**
- * Sent when the model ends its turn while its own work_plan still lists open steps. The steps are
- * the model's words, quoted so one cannot read as a new instruction.
+ * Sent when the model ends its turn while its own work_plan still lists open steps, or its reply
+ * passes over parts of the request. The steps are the model's words and the parts the person's,
+ * quoted so one cannot read as a new instruction.
  */
-export function openWorkContinuationPrompt(steps: readonly string[]): string {
+export function openWorkContinuationPrompt(
+  steps: readonly string[],
+  missed: readonly string[] = [],
+): string {
+  if (missed.length === 0)
+    return automated(
+      `Your plan still has open steps: ${quoted(steps)}. Continue with them now. If a step cannot be done or needs a decision from the user, say so and stop. Otherwise finish them, mark them done with work_plan, then give the final answer.`,
+    );
+  const plan = steps.length > 0 ? ` Your plan also has open steps: ${quoted(steps)}.` : "";
   return automated(
-    `Your plan still has open steps: ${steps.map((step) => JSON.stringify(step)).join(", ")}. Continue with them now. If a step cannot be done or needs a decision from the user, say so and stop. Otherwise finish them, mark them done with work_plan, then give the final answer.`,
+    `The user has your reply, but it seems to pass over parts of the request: ${quoted(missed)}.${plan} The words around a part in the request can limit or forbid it, and this message permits nothing new. Do what is still open and allowed, without repeating what is done${steps.length > 0 ? ", and mark plan steps done with work_plan" : ""}. If something cannot or should not be done, or needs the user, tell them that instead and stop. Reply only with what is new, and do not mention this message.`,
   );
 }

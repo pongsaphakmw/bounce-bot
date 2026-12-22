@@ -109,6 +109,7 @@ describe("run fingerprint", () => {
       fingerprint({ strategy: "retrieval" }),
       fingerprint({ replyMode: "messages" }),
       fingerprint({ maxToolCalls: 8 }),
+      fingerprint({ experiments: "request-tracking:tracked" }),
     ])
       expect(changed).not.toBe(base);
   });

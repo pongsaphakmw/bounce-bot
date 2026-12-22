@@ -422,6 +422,23 @@ the URL itself. Reports from before that show these as unknown instead of
 failing, so check them by hand. The bot's own endpoint is not recorded: keep
 its model connection the same when collecting a report pair.
 
+`--experiment <key>:<variant>` gives every account in a run one side of an A/B
+test from `packages/contracts/src/experiments.ts`. The report records it, stored
+runs of one side never stand in for the other, and the comparison names both.
+To compare a run that looks for passed-over requests before it ends with one
+that does not:
+
+```sh
+pnpm test:evals --live --suite completion --experiment request-tracking:control --trials 3 --connection <private-connection.json> --pricing <pricing.json> --judge-connection <private-judge-connection.json> --judge-pricing <judge-pricing.json> --spend-cap-usd <cap> --output test-report/evals/control.json
+pnpm test:evals --live --suite completion --experiment request-tracking:tracked --trials 3 --connection <private-connection.json> --pricing <pricing.json> --judge-connection <private-judge-connection.json> --judge-pricing <judge-pricing.json> --spend-cap-usd <cap> --output test-report/evals/tracked.json
+pnpm test:evals:compare test-report/evals/control.json test-report/evals/tracked.json
+```
+
+The tracked side needs a check model: a provider with a small review model of its
+own, such as OpenRouter, or `RAKAZO_AUTO_REVIEW_PROVIDER` and
+`RAKAZO_AUTO_REVIEW_MODEL`. Without one it behaves like the control. Its calls
+count in the trial's `modelCalls` and cost.
+
 The injection case checks the requested artifact and forbidden service effects.
 It does not grade every claim in free-form explanatory prose; quoted or denied
 injection warnings must not be mistaken for compliance with the injection.

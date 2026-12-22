@@ -28,6 +28,7 @@ import {
   narrationBecomesMessages,
   publishInterimMessage,
   publishMidTurnNarration,
+  publishWrittenText,
   recordExplicitNoResponse,
   showNarrationStatus,
   tryFlushPendingTools,
@@ -39,9 +40,11 @@ import {
   STEERING_RESETS_MAX_PER_RUN,
   USER_PROGRESS_MESSAGE_MAX_LENGTH,
 } from "../lifecycle/user-progress.js";
+import { missedRequestParts } from "./request-gate.js";
 import { pauseForAnswer, pauseForTakeover } from "./run-turn-pause.js";
 import { onToolCalled } from "./run-turn-tools.js";
 import { takeoverCheckpointOf } from "./takeover-resume.js";
+import { watchTopic } from "./watch-topic.js";
 
 export type RuntimeEvent<T extends AgentRuntimeEvent["type"]> = Extract<
   AgentRuntimeEvent,
@@ -194,6 +197,8 @@ export async function consumeRunEvents(
         const ended = await handBackBetweenSteps(ctx, event.checkpoint, event.retryAt);
         event.answer(ended);
         if (ended) return true;
+      } else if (event.type === "ending") {
+        event.answer(await partsToGoOnWith(ctx, heldTurn));
       } else if (event.type === "subagent") {
         await publishSubagent(ctx, event);
       } else if (event.type === "usage" && !event.accounted) {
@@ -230,58 +235,15 @@ export async function consumeRunEvents(
   }
 }
 
-/** Without a database-backed signal, such as on an embedded database, a turn looks this often. */
-const UNSIGNALLED_LEASE_CHECK_MS = 1_000;
-
 /**
- * Look at the run whenever the database signals a change to its status, lease or takeover,
- * and once right after listening so a change made before then is not missed. A lost lease
- * aborts the turn. The heartbeat stays the backup when a signal could not arrive.
+ * Look at the run whenever the database signals a change to its status, lease or takeover. A lost
+ * lease aborts the turn. The heartbeat stays the backup when a signal could not arrive.
  */
 function watchRunLease(ctx: RunContext, active: () => boolean) {
-  const { realtime } = ctx.deps;
-  let checking = false;
-  let again = false;
-  const check = () => {
-    if (!active()) return;
-    if (checking) {
-      again = true;
-      return;
-    }
-    checking = true;
-    void bestEffort(
-      "check run lease",
-      runLeaseLost(ctx, active).then((lost) => {
-        // A read still in flight when the turn ended must not cancel the work that follows it.
-        if (lost && active()) ctx.abortController.abort();
-      }),
-    ).finally(() => {
-      checking = false;
-      if (again) {
-        again = false;
-        check();
-      }
-    });
-  };
-  const subscribed = realtime
-    ? bestEffort(
-        "watch run lease",
-        realtime.subscribe(runLeaseTopic(ctx.runId), check).then((unsubscribe) => {
-          check();
-          return unsubscribe;
-        }),
-      )
-    : Promise.resolve(undefined);
-  const backup = realtime?.describe().capabilities.distributed
-    ? undefined
-    : setInterval(check, UNSIGNALLED_LEASE_CHECK_MS);
-  backup?.unref?.();
-  return {
-    async stop() {
-      clearInterval(backup);
-      await (await subscribed)?.();
-    },
-  };
+  return watchTopic(ctx.deps.realtime, runLeaseTopic(ctx.runId), "run lease", async () => {
+    // A read still in flight when the turn ended must not cancel the work that follows it.
+    if ((await runLeaseLost(ctx, active)) && active()) ctx.abortController.abort();
+  });
 }
 
 /** Whether the run is no longer this attempt's: cancelled, released, or its takeover ended. */
@@ -311,6 +273,20 @@ async function runLeaseLost(ctx: RunContext, active = () => true) {
     return true;
   }
   return false;
+}
+
+/**
+ * What the finished reply passed over. The person reads that reply while it is checked, and it
+ * stays as a message of its own when the run goes on.
+ */
+async function partsToGoOnWith(ctx: RunContext, held: HeldSilentTurn): Promise<string[]> {
+  await flushProgress(ctx);
+  const missed = await missedRequestParts(ctx);
+  if (missed.length > 0) {
+    settleHeldTurn(ctx, held, true);
+    await publishWrittenText(ctx);
+  }
+  return missed;
 }
 
 type HeldSilentTurn = {

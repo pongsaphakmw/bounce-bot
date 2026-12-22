@@ -104,6 +104,15 @@ it("matches reordered trials by case, strategy and trial number and preserves un
   ]);
 });
 
+it("compares the two sides of an A/B test and names them", () => {
+  const { stdout, stderr, status } = compareReports(
+    { ...candidate, experiments: "request-tracking:tracked" },
+    { ...baseline, experiments: null },
+  );
+  expect(status, stderr).toBe(0);
+  expect(stdout).toContain("Experiments: none -> request-tracking:tracked");
+});
+
 it.each([
   {
     field: "controls.timeoutMs",

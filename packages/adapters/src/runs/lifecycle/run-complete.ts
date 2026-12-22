@@ -51,6 +51,7 @@ import {
   peerReplyWithoutSentinel,
   stripNoResponseReply,
 } from "../assembly/silent-reply.js";
+import { requestCheckRecord } from "../turn/request-gate.js";
 import { keptTurnTranscript, saveLatestStepScreenshot } from "../turn/tool-step-calls.js";
 import { completedRunEndReason } from "./run-end-reason.js";
 import { enqueueSteeringContinuation, renewRunLease } from "./run-lifecycle.js";
@@ -201,6 +202,7 @@ export async function completeRun(ctx: RunContext) {
     outcome: "completed",
     ...(endReason ? { endReason } : {}),
     workPlanReminders: ctx.state.workPlanReminders,
+    ...requestCheckRecord(ctx),
     blocks: visibleBlocks,
     ...(ctx.state.routineScript && !containsSecret(ctx.state.routineScript, ctx.secrets)
       ? { routineScript: ctx.state.routineScript }

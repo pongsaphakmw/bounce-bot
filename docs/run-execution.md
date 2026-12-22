@@ -89,6 +89,12 @@ activity-only progress, and hidden metadata do not. Timing adds no message conte
 or new personal identifiers to logs. A timing-log read failure cannot fail an
 already committed operation.
 
+With the `request-tracking` test on, `run.finished` also carries counts from the look for a
+passed-over request before the run ended: `run.requests_open`, `run.requests_missed` (absent
+when no check model could tell) and `run.requests_continued`, with the person's side in
+`experiment.request-tracking`. A look can add up to ten seconds to `run.total_ms`; the reply is
+already on screen by then.
+
 These are server-side availability measurements. They do not measure network
 delivery or rendering on a user's device. Client delivery/render timing would need
 a separate acknowledgement.
