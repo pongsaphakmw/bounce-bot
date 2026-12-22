@@ -134,7 +134,8 @@ runs only on items or events it can confirm match.
 - A running routine shows **Running** in the list, with **Stop**.
 
 A recurring timer skips new runs while an earlier run from that timer is still active. If it is
-waiting for your input, answer in the chat where the question appeared to continue that run.
+waiting for your input, answer in the chat where the question appeared to continue that run. A
+question nobody answers in time [expires](./approvals.md), and the run finishes without it.
 
 ## On mobile
 

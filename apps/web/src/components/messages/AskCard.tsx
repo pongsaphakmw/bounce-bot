@@ -47,6 +47,7 @@ import { BuiCard } from "../ai/primitives";
 import { ChatCard } from "./ChatCard";
 import { ChatCardStatus } from "./ChatCardStatus";
 import { OptionRow } from "./OptionRow";
+import { RedoSkippedButton } from "./RedoSkippedButton";
 import { RoutineApprovalDetail } from "./RoutineApprovalDetail";
 import { SecretAskCard } from "./SecretAskCard";
 
@@ -157,6 +158,8 @@ function approvalActionLabel(
 
 export type AskCardProps = {
   block: AskBlock;
+  /** Set when this person can have the step an expired approval skipped done now. */
+  onRedo?: (rpc: RpcClient) => Promise<unknown>;
   canAnswer: boolean;
   answerIsSeparate?: boolean;
   canDismiss: boolean;
@@ -184,6 +187,7 @@ export function AskCard(props: AskCardProps) {
 function PromptAskCard({
   block,
   canAnswer,
+  onRedo,
   answerIsSeparate,
   onAnswer,
   rpc = selectedSpaceRpc,
@@ -326,14 +330,16 @@ function PromptAskCard({
     block.detailFormat === "code" ? "ltr" : majorityDirection(block.detail ?? "");
   if (isSettledApprovalBlock(block, answered)) {
     const accepted = isApprovalAccepted(block, displayedAnswer);
-    const statusLabel = block.expired
-      ? t`Expired`
-      : formatAnsweredState(
-          displayedAnswer,
-          true,
-          approvalActions?.find((action) => action.id === displayedAnswer)?.outcome,
-          askActions,
-        );
+    const statusLabel = block.redone
+      ? t`Picked up`
+      : block.expired
+        ? t`Expired`
+        : formatAnsweredState(
+            displayedAnswer,
+            true,
+            approvalActions?.find((action) => action.id === displayedAnswer)?.outcome,
+            askActions,
+          );
     const title = settledApprovalTitle(block.text);
     const icon = accepted ? (
       <Check aria-hidden className="size-3.5 shrink-0" />
@@ -349,11 +355,17 @@ function PromptAskCard({
           {icon}
           <span className="min-w-0 break-words font-medium text-muted-foreground">{title}</span>
           <span className="shrink-0 text-muted-foreground">{statusLabel}</span>
+          {onRedo ? <RedoSkippedButton onRedo={onRedo} /> : null}
         </div>
       );
     }
     return (
       <Collapsible data-testid="settled-approval" className="max-w-lg">
+        {onRedo ? (
+          <div className="float-end ms-2">
+            <RedoSkippedButton onRedo={onRedo} />
+          </div>
+        ) : null}
         <CollapsibleTrigger className="group flex min-h-7 max-w-full cursor-pointer items-center gap-2 rounded-md py-0.5 pe-1.5 text-start text-body-sm text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
           <ChevronRight
             aria-hidden
@@ -647,26 +659,35 @@ function PromptAskCard({
           </blockquote>
         )
       ) : answered ? (
-        <ChatCardStatus
-          checked={
-            displayedAnswer !== "deny" &&
-            approvalActions?.find((action) => action.id === displayedAnswer)?.outcome !==
-              "cancelled"
-          }
-        >
-          {block.expired
-            ? t`Expired`
-            : block.instructionUpdate
-              ? displayedAnswer === "deny"
-                ? t`Dismissed`
-                : t`Allowed once`
-              : formatAnsweredState(
-                  displayedAnswer,
-                  Boolean(approvalActions),
-                  approvalActions?.find((action) => action.id === displayedAnswer)?.outcome,
-                  askActions,
-                )}
-        </ChatCardStatus>
+        <>
+          <ChatCardStatus
+            checked={
+              displayedAnswer !== "deny" &&
+              approvalActions?.find((action) => action.id === displayedAnswer)?.outcome !==
+                "cancelled"
+            }
+          >
+            {block.redone
+              ? t`Picked up`
+              : block.expired
+                ? t`Expired`
+                : block.instructionUpdate
+                  ? displayedAnswer === "deny"
+                    ? t`Dismissed`
+                    : t`Allowed once`
+                  : formatAnsweredState(
+                      displayedAnswer,
+                      Boolean(approvalActions),
+                      approvalActions?.find((action) => action.id === displayedAnswer)?.outcome,
+                      askActions,
+                    )}
+          </ChatCardStatus>
+          {onRedo ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <RedoSkippedButton onRedo={onRedo} />
+            </div>
+          ) : null}
+        </>
       ) : !canAnswer ? (
         <ChatCardStatus>
           <Trans>No longer active</Trans>

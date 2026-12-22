@@ -1,8 +1,12 @@
 import type { JobPublisher, JobTransaction } from "@rakazo/adapter-kit";
 import { approvalExpireJob } from "@rakazo/adapter-kit";
-import { approvalCardExpires, unattendedApprovalExpireAfterMs } from "@rakazo/core";
+import {
+  approvalCardExpires,
+  isQuestionAskBlock,
+  unattendedApprovalExpireAfterMs,
+} from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
-import { storedMessageBlocks } from "@rakazo/db";
+import { STRATEGIC_INITIATIVE_NONCE_PREFIX, storedMessageBlocks } from "@rakazo/db";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
 
 /**
@@ -22,9 +26,29 @@ export async function scheduleApprovalExpiry(
   );
 }
 
+/** The expiry job names a question by its card, where an approval names its effect. */
+const QUESTION_PREFIX = "question:";
+
 /**
- * Ends an approval card an unattended run posted (see approvalCardExpires) if it is still
- * unanswered: the action is not done, and the run resumes told nobody answered in time.
+ * Schedules the end of a question an unattended run asks. A daily check-in is a routine run too,
+ * but it asks its person something to answer whenever they return, so it stays open.
+ */
+export async function scheduleQuestionExpiry(
+  jobs: JobPublisher,
+  tx: JobTransaction,
+  card: { trigger: string; clientNonce: string | null; runId: string; messageId: string },
+): Promise<void> {
+  if (card.clientNonce?.startsWith(`${STRATEGIC_INITIATIVE_NONCE_PREFIX}:`)) return;
+  await scheduleApprovalExpiry(jobs, tx, {
+    trigger: card.trigger,
+    runId: card.runId,
+    effectId: `${QUESTION_PREFIX}${card.messageId}`,
+  });
+}
+
+/**
+ * Ends a card an unattended run posted (see approvalCardExpires) if it is still unanswered: an
+ * approval's action is not done, a question stays unanswered, and the run resumes told so.
  */
 export async function expireApprovalCard(
   deps: { prisma: PrismaClient; events: ThreadEvents; jobs: JobPublisher },
@@ -41,12 +65,17 @@ export async function expireApprovalCard(
     take: 5,
     select: { id: true, threadId: true, blocks: true },
   });
+  const questionMessageId = input.effectId.startsWith(QUESTION_PREFIX)
+    ? input.effectId.slice(QUESTION_PREFIX.length)
+    : undefined;
   const card = messages.find((message) =>
     storedMessageBlocks(message).some(
       (block) =>
         block.kind === "ask" &&
-        block.approvalEffectId === input.effectId &&
-        block.status !== "answered",
+        block.status !== "answered" &&
+        (questionMessageId === undefined
+          ? block.approvalEffectId === input.effectId
+          : message.id === questionMessageId && isQuestionAskBlock(block)),
     ),
   );
   if (!card) return;
@@ -56,7 +85,7 @@ export async function expireApprovalCard(
     runId: input.runId,
     messageId: card.id,
     answeredByUserId: run.userId,
-    answer: "deny",
+    answer: questionMessageId === undefined ? "deny" : "",
     expired: true,
   });
   if (answered) await wakeRun(deps.jobs, input.runId);

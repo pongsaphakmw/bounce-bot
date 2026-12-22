@@ -350,6 +350,8 @@ export interface RunSource {
   conversationThreadId?: string;
   voiceCall: boolean;
   callEndRun: boolean;
+  /** The tool of the skipped step this turn picks up (see loadSkippedStep). */
+  redoKind?: string;
   callClientNonce: string | null;
   peerMessage: Awaited<ReturnType<typeof loadBotMessageContext>>;
   /** Whose own computer user_computer_shell may reach (see userComputerOwner). */

@@ -246,6 +246,7 @@ vi.mock("../../lib/api/api", async (original) => ({
 import { RemoteImagesContext } from "@rakazo/chat-ui/native";
 import { rpc } from "../../lib/api/api";
 import { subscribeComposerOffer } from "../../lib/composer/composer-offer";
+import { RedoSkippedContext } from "../../lib/thread/redo-skipped";
 import { ThreadReadOnlyContext } from "../../lib/thread/thread-read-only";
 import { McpApprovalCard } from "../cards/McpApprovalCard";
 import { MessageBubble } from "./message-bubble";
@@ -674,6 +675,51 @@ describe("thread cards", () => {
       'Notify me when "Kettle" (Matte black) is back in stock: https://shop.example.test/kettle',
     );
     expect(linkConfirm).not.toHaveBeenCalled();
+  });
+
+  it("offers an expired approval's step to the person who could have answered it", async () => {
+    i18n.load("en", {});
+    i18n.activate("en");
+    const block: MessageBlock = {
+      kind: "ask",
+      approvalEffectId: "effect-1",
+      text: "Allow send_email?",
+      status: "answered",
+      answer: "deny",
+      expired: true,
+      redoUserId: "user-1",
+      actions: [
+        { id: "allow", label: "Allow once" },
+        { id: "deny", label: "Deny" },
+      ],
+    };
+    const show = (userId: string, redone?: true) =>
+      act(() =>
+        root.render(
+          <RedoSkippedContext value={{ userId, target: { botId: "bot-1" } }}>
+            <Bubble message={{ id: "message-1", role: "bot", blocks: [{ ...block, redone }] }} />
+          </RedoSkippedContext>,
+        ),
+      );
+    const action = () =>
+      [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Do it now",
+      );
+
+    show("user-2");
+    expect(action()).toBeUndefined();
+    show("user-1", true);
+    expect(container.textContent).toContain("Picked up");
+    expect(action()).toBeUndefined();
+
+    show("user-1");
+    await act(async () => action()!.click());
+    await vi.waitFor(() =>
+      expect(vi.mocked(rpc).mock.calls.at(-1)?.slice(0, 2)).toEqual([
+        "threads/redoSkipped",
+        { botId: "bot-1", messageId: "message-1", text: "Do it now" },
+      ]),
+    );
   });
 
   it("offers no restock watch in a chat the reader cannot write in", () => {

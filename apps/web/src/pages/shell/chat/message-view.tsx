@@ -13,6 +13,7 @@ import { consecutiveImageRun } from "@rakazo/contracts";
 import type { ChildBotBlock, PeerExchange } from "@rakazo/core";
 import {
   blocksWithoutQuoteComments,
+  canRedoSkippedStep,
   isPeerReceiptBlocks,
   isToolActivityBlock,
   messageAuthorName,
@@ -809,12 +810,21 @@ export const MessageView = memo(function MessageView({
             );
           }
           if (block.kind === "ask") {
+            const onRedo = canRedoSkippedStep(block, meId)
+              ? (client: ReturnType<typeof createSpaceRpc>) =>
+                  client.threads.redoSkipped({
+                    ...artifactTarget,
+                    messageId: message.id,
+                    text: t`Do it now`,
+                  })
+              : undefined;
             return (
               <div key={i} className="relative w-full min-w-0">
                 {block.outgoingDraft ? (
                   <OutgoingDraftCard
                     block={block}
                     canAnswer={canAnswer && Boolean(message.runId)}
+                    onRedo={onRedo}
                     onAnswer={(answer, client) =>
                       client.threads.answer({
                         ...artifactTarget,
@@ -830,6 +840,7 @@ export const MessageView = memo(function MessageView({
                     answerIsSeparate={separateAnswers?.has(block)}
                     canAnswer={canAnswer}
                     canDismiss={canDismiss}
+                    onRedo={onRedo}
                     onAnswer={(text, fields, remember) =>
                       onAnswer(message, text, fields, undefined, remember)
                     }

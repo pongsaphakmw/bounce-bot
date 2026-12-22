@@ -22,14 +22,18 @@ import { errorText } from "../../lib/query/user-error";
 import { Notice } from "../Notice";
 import { ChatCard, ChatCardActions, ChatCardHeader } from "./ChatCard";
 import { ChatCardStatus } from "./ChatCardStatus";
+import { RedoSkippedButton } from "./RedoSkippedButton";
 
 export function OutgoingDraftCard({
   block,
   onAnswer,
   canAnswer,
+  onRedo,
 }: {
   block: Extract<MessageBlock, { kind: "ask" }>;
   onAnswer: (answer: string, rpc: RpcClient) => Promise<unknown>;
+  /** Set when this person can have the step an expired approval skipped done now. */
+  onRedo?: (rpc: RpcClient) => Promise<unknown>;
   canAnswer: boolean;
 }) {
   const draft = block.outgoingDraft!;
@@ -182,15 +186,22 @@ export function OutgoingDraftCard({
         </ChatCardActions>
       ) : (
         <ChatCardStatus checked={status === "approved"}>
-          {status === "expired"
-            ? t`Expired`
-            : status === "discarded"
-              ? t`Discarded`
-              : status === "approved"
-                ? t`Approved`
-                : t`No longer active`}
+          {block.redone
+            ? t`Picked up`
+            : status === "expired"
+              ? t`Expired`
+              : status === "discarded"
+                ? t`Discarded`
+                : status === "approved"
+                  ? t`Approved`
+                  : t`No longer active`}
         </ChatCardStatus>
       )}
+      {onRedo ? (
+        <ChatCardActions>
+          <RedoSkippedButton onRedo={onRedo} />
+        </ChatCardActions>
+      ) : null}
       {answer.error ? (
         <Notice tone="error" className="mt-3">
           {errorText(answer.error, t`Couldn’t submit the draft`)}

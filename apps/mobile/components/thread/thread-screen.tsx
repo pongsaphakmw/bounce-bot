@@ -63,6 +63,7 @@ import { rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 import { useInboxBot } from "../../lib/search/search-inbox";
 import { displayedFrontierSeq } from "../../lib/thread/displayed-frontier";
+import { RedoSkippedContext } from "../../lib/thread/redo-skipped";
 import {
   THREAD_HEADER_PILL_BOTTOM_INSET,
   threadColumnPadding,
@@ -543,6 +544,11 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
   const { runError, normalizedRunError, runErrorAction, retry, detailsOpen, setDetailsOpen } =
     useThreadRunError(snap?.run, { botId, sideThreadId, groupId, userId, isCurrentTarget });
 
+  const redoSkipped = useMemo(
+    () => ({ userId, target: groupId ? { groupId } : { botId: botId ?? "", sideThreadId } }),
+    [userId, botId, groupId, sideThreadId],
+  );
+
   // Event actions read the latest committed screen state without invalidating settled rows.
   const jump = useCallback(
     (id: string) => {
@@ -778,27 +784,29 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
         />
         {/* The keyboard's padding shrinks this, so the floating composer rides above it. */}
         <View style={{ flex: 1 }}>
-          <NewestPageCards.Provider value={newestPages}>
-            <ThreadMessageList
-              scroll={scroll}
-              pinnedListHandlers={paging.pinnedListHandlers}
-              threadKey={threadKey}
-              headerClearance={headerClearance}
-              bottomInset={bottomInset}
-              columnPadding={columnPadding}
-              visibleMessages={visibleMessages}
-              liveItems={liveItems}
-              renderItem={renderItem}
-              renderMessageRow={renderMessageRow}
-              extraData={listExtraData}
-              loadEarlierControl={loadEarlierControl}
-              failedSendBubbles={failedSendBubbles}
-              errorNotice={errorNotice}
-              workingFooter={workingFooter}
-              loadingNewer={paging.loadingNewer}
-              showLatest={showLatest}
-            />
-          </NewestPageCards.Provider>
+          <RedoSkippedContext value={redoSkipped}>
+            <NewestPageCards.Provider value={newestPages}>
+              <ThreadMessageList
+                scroll={scroll}
+                pinnedListHandlers={paging.pinnedListHandlers}
+                threadKey={threadKey}
+                headerClearance={headerClearance}
+                bottomInset={bottomInset}
+                columnPadding={columnPadding}
+                visibleMessages={visibleMessages}
+                liveItems={liveItems}
+                renderItem={renderItem}
+                renderMessageRow={renderMessageRow}
+                extraData={listExtraData}
+                loadEarlierControl={loadEarlierControl}
+                failedSendBubbles={failedSendBubbles}
+                errorNotice={errorNotice}
+                workingFooter={workingFooter}
+                loadingNewer={paging.loadingNewer}
+                showLatest={showLatest}
+              />
+            </NewestPageCards.Provider>
+          </RedoSkippedContext>
           {headerHeight > 0 ? (
             // Ends halfway down the floating header's 44pt pills.
             <ThreadEdgeFade

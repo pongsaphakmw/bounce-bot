@@ -38,12 +38,12 @@ export async function checkpointAnswerHistory(
       block.kind !== "ask" ||
       !isQuestionAskBlock(block) ||
       block.status !== "answered" ||
-      !block.answer
+      (!block.answer && !block.expired)
     )
       continue;
     cardIds.add(card.id);
     // A direct card choice has no separate chat message to remove.
-    if (!block.answerMessageId) continue;
+    if (!block.answerMessageId || !block.answer) continue;
     answers.set(block.answerMessageId, {
       text: block.answer,
       choiceId: resolveAskChoice(block.answer, block.actions)?.id,

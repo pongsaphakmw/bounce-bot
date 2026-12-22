@@ -166,6 +166,10 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     kind: z.literal("ask"),
     text: z.string(),
     approvalEffectId: Id.optional(),
+    /** On an approval that expired unanswered: who may ask for the skipped step again. */
+    redoUserId: Id.optional(),
+    /** That step was asked for again. */
+    redone: z.literal(true).optional(),
     outgoingDraft: OutgoingDraft.optional(),
     instructionUpdate: z
       .object({

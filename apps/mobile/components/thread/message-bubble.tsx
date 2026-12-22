@@ -48,6 +48,7 @@ import { FeedbackReceiptCard } from "../cards/feedback-receipt-card";
 import { ImportSetupCard } from "../cards/ImportSetupCard";
 import { McpApprovalCard } from "../cards/McpApprovalCard";
 import { OutgoingDraftCard } from "../cards/OutgoingDraftCard";
+import { RedoSkippedAction } from "../cards/redo-skipped-action";
 import { RoutineApprovalDetail } from "../cards/routine-approval-detail";
 import {
   formatApprovalAnswer,
@@ -484,6 +485,7 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
             statusLabel={formatApprovalAnswer(askBlock.answer, askBlock.actions, true)}
             tokens={tokens}
             actionProps={actionProps}
+            messageId={message.id}
           />
         ) : (
           <View
@@ -573,17 +575,19 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
                       fontWeight: fontWeight.medium,
                     }}
                   >
-                    {askBlock.expired
-                      ? t`Expired`
-                      : askBlock.instructionUpdate
-                        ? askBlock.answer === "deny"
-                          ? t`Dismissed`
-                          : t`Allowed once`
-                        : formatApprovalAnswer(
-                            askBlock.answer,
-                            askBlock.actions,
-                            isApprovalAskBlock(askBlock),
-                          )}
+                    {askBlock.redone
+                      ? t`Picked up`
+                      : askBlock.expired
+                        ? t`Expired`
+                        : askBlock.instructionUpdate
+                          ? askBlock.answer === "deny"
+                            ? t`Dismissed`
+                            : t`Allowed once`
+                          : formatApprovalAnswer(
+                              askBlock.answer,
+                              askBlock.actions,
+                              isApprovalAskBlock(askBlock),
+                            )}
                   </Text>
                 ) : question && canAnswer ? null : canAnswer && onAnswer ? (
                   <AskActions
@@ -604,6 +608,8 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
                     {t`No longer active`}
                   </Text>
                 )}
+                {/* A draft card carries its own. */}
+                <RedoSkippedAction block={askBlock} messageId={message.id} />
               </>
             )}
           </View>

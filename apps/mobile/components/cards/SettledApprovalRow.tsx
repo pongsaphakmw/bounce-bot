@@ -13,6 +13,7 @@ import { allowsSpace } from "../../lib/cards/ask-action-label";
 import type { withUserBubble } from "../../lib/messages/user-bubble";
 import { NativeSymbol } from "../native/native-symbol";
 import type { MessageActionProps } from "../thread/message-bubble";
+import { RedoSkippedAction } from "./redo-skipped-action";
 
 type AskMessageBlock = Extract<MessageBlock, { kind: "ask" }>;
 type AskAction = NonNullable<AskMessageBlock["actions"]>[number];
@@ -44,7 +45,9 @@ export function SettledApprovalRow({
   statusLabel,
   tokens,
   actionProps,
+  messageId,
 }: {
+  messageId: string;
   askBlock: AskMessageBlock;
   statusLabel: string;
   tokens: ReturnType<typeof withUserBubble>;
@@ -52,7 +55,7 @@ export function SettledApprovalRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const title = settledApprovalTitle(askBlock.text);
-  const label = askBlock.expired ? t`Expired` : statusLabel;
+  const label = askBlock.redone ? t`Picked up` : askBlock.expired ? t`Expired` : statusLabel;
   const accepted = isApprovalAccepted(askBlock, askBlock.answer);
   const row = (
     <View
@@ -129,6 +132,7 @@ export function SettledApprovalRow({
           {askBlock.detail}
         </Text>
       ) : null}
+      <RedoSkippedAction block={askBlock} messageId={messageId} inRow />
     </View>
   );
 }
