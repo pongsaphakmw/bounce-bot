@@ -30,7 +30,7 @@ import type { ToolCall, ToolHandlers } from "./run-tool-gate.js";
 import { toolAskFor } from "./run-tool-questions.js";
 import { connectorExecutionName } from "./run-tool-selection.js";
 import { connectorFileReader } from "./run-tools-files.js";
-import { finishConnectorWrite } from "./write-outcome/write-check.js";
+import { finishConnectorWrite, writeReadBack } from "./write-outcome/write-check.js";
 
 export async function cloudAgentTool(ctx: RunContext, call: ToolCall) {
   const { deps, run, bot, context } = ctx;
@@ -111,7 +111,7 @@ export async function connectorTool(ctx: RunContext, call: ToolCall) {
         }
       }
     }
-    if (unanswered && call.claimedEffect && call.connectorWrite?.tool?.readBack?.lost)
+    if (unanswered && call.claimedEffect && writeReadBack(call)?.lost)
       return call.settleUnanswered();
     return finishConnectorWrite(ctx, call, result);
   }

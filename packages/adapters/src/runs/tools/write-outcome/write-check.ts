@@ -1,6 +1,8 @@
-import type { ConnectorCall, ConnectorTool } from "@rakazo/adapter-kit";
+import type { ConnectorCall, ConnectorTool, WriteReadBack } from "@rakazo/adapter-kit";
 import {
+  ACTIVE_RUN_STATUSES,
   approvalModeFromPreference,
+  batchActions,
   connectorKindFromToolName,
   connectorToolApprovalIdentity,
   connectorToolRequiresApproval,
@@ -8,8 +10,11 @@ import {
   isRecord,
   planActionGate,
   resolveActionApprovalForTools,
+  toolRequiresApproval,
   withAbort,
 } from "@rakazo/core";
+import type { Prisma } from "@rakazo/db";
+import { storedBatchActions } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import {
   catalogIdForRoute,
@@ -19,8 +24,10 @@ import { withAllowedConnections } from "../../../integrations/connection-context
 import { CATALOG_EXECUTE } from "../../../tools/lazy-tool-catalog.js";
 import type { RunContext } from "../../assembly/run-context.js";
 import { completeEffect, PASSED_EFFECT_STATUSES } from "../../lifecycle/run-effects.js";
+import { connectorReads } from "../connector-reads.js";
 import { auditToolCall } from "../run-tool-audit.js";
 import type { ToolCall } from "../run-tool-gate.js";
+import { BUILTIN_AGENT_TOOL_NAMES } from "../run-tool-selection.js";
 import { LOST_WRITE_FOUND, WRITE_CHECK_NOTES } from "./write-check.prompt.js";
 import { showWriteCheck } from "./write-check-card.js";
 
@@ -29,6 +36,11 @@ export type WriteCheck = "found" | "not_found" | "not_checked";
 
 /** The bot waits for the read, so a slow service leaves the write not checked. */
 const READ_BACK_TIMEOUT_MS = 5_000;
+
+/** How a write is read back. A batch tool says it for the one action a call of it runs. */
+export function writeReadBack({ connectorWrite, args }: ToolCall): WriteReadBack | undefined {
+  return connectorWrite?.tool?.readBack ?? connectorWrite?.tool?.batch?.readBack?.(args);
+}
 
 /**
  * Stores a connector write's answer, then reads the item back once and ends the answer with what
@@ -64,33 +76,50 @@ export async function recoverLostWrite(
   call: ToolCall,
   effectId: string,
 ): Promise<unknown> {
-  const lost = call.connectorWrite?.tool?.readBack?.lost;
+  const lost = writeReadBack(call)?.lost;
   if (!lost) return undefined;
   const { prisma } = ctx.deps;
   // Claiming the effect was its last change, just before the write was sent.
   const effect = await prisma.externalEffect.findUnique({
     where: { id: effectId },
-    select: { kind: true, updatedAt: true },
+    select: { updatedAt: true },
   });
   const args = effect && lost.args(call.args, effect.updatedAt);
   const read = args && (await readOnce(ctx, call, lost.tool, args));
   if (!read || read.missing || lost.matches(read.data, call.args, effect.updatedAt) !== 1)
     return undefined;
-  // The one match may be what another call of this tool made meanwhile.
-  const others = await prisma.externalEffect.count({
+  // The one match may be what another call made meanwhile, through this tool or any other: one that
+  // passed the gate since, or one that started before and still runs.
+  const others = await prisma.externalEffect.findMany({
     where: {
       id: { not: effectId },
       spaceId: ctx.run.spaceId,
-      kind: effect.kind,
       status: { in: PASSED_EFFECT_STATUSES },
-      updatedAt: { gte: effect.updatedAt },
+      OR: [
+        { updatedAt: { gte: effect.updatedAt } },
+        { status: "executing", run: { status: { in: [...ACTIVE_RUN_STATUSES] } } },
+      ],
     },
+    select: { id: true, kind: true, batchActions: true },
   });
-  if (others > 0) return undefined;
+  if (others.some(mayHaveWritten)) return undefined;
   const result = { ok: true, check: LOST_WRITE_FOUND };
   if (!(await completeEffect(prisma, effectId, "executing", result))) return undefined;
   await showWriteCheck(ctx, effectId, "found");
   return result;
+}
+
+/** Whether a call may have changed something in an app: a batch by its actions, any other by name. */
+function mayHaveWritten(effect: { id: string; kind: string; batchActions: Prisma.JsonValue }) {
+  const { id, kind } = effect;
+  const actions = storedBatchActions(effect.batchActions, id);
+  if (!actions) return toolRequiresApproval(kind, !BUILTIN_AGENT_TOOL_NAMES.has(kind));
+  return (
+    actions.length === 0 ||
+    actions.some((action) =>
+      connectorToolRequiresApproval(typeof action === "string" ? action : action.path),
+    )
+  );
 }
 
 function answeredWithError(answer: unknown): boolean {
@@ -104,7 +133,7 @@ function withNote(answer: unknown, check: WriteCheck): Record<string, unknown> {
 }
 
 async function readBack(ctx: RunContext, call: ToolCall, answer: unknown): Promise<WriteCheck> {
-  const descriptor = call.connectorWrite?.tool?.readBack;
+  const descriptor = writeReadBack(call);
   const args = descriptor?.args(call.args, answer);
   const read = descriptor && args && (await readOnce(ctx, call, descriptor.tool, args));
   if (!read) return "not_checked";
@@ -144,8 +173,9 @@ async function readOnce(
 }
 
 /**
- * The read's call, when this bot may make it without asking anyone; never asks or reviews. The
- * write passed the gate, so its connection is already trusted for reads after outside content.
+ * The read's call, when this bot may make it without asking anyone; never asks or reviews. As at
+ * the gate, a batch is judged by the action in it, and one that names none may not run. The write
+ * passed the gate, so its connection is already trusted for reads after outside content.
  */
 async function allowedRead(
   ctx: RunContext,
@@ -156,28 +186,36 @@ async function allowedRead(
   const found = await sameConnectionTool(ctx, call, toolName, args);
   if (!found || ctx.tools.disabled.has(found.tool.name)) return undefined;
   const { tool } = found;
+  const batch = tool.batch && batchActions(tool.batch, args);
+  if (batch && !batch.complete) return undefined;
   const { name, aliases } = connectorToolApprovalIdentity(tool.name, tool.route, tool.previousName);
-  const vettedRead = tool.readOnlyVetted === true;
+  const reads = await connectorReads(ctx, found.call, tool, batch, name, tool.name);
+  const connectorKinds = ctx.tools.connectedPlugins.map((plugin) => plugin.provider);
+  const actions = (batch?.actions ?? [name]).map((action) => ({
+    name: action,
+    aliases: batch ? undefined : aliases,
+    connectorKind: connectorKindFromToolName(action, connectorKinds),
+    readOnly: reads.declaredReadOnlyFor(action),
+    vettedRead: reads.vettedReadFor(action),
+  }));
   const resolved = resolveActionApprovalForTools({
-    tools: [
-      {
-        name,
-        aliases,
-        connectorKind: connectorKindFromToolName(
-          name,
-          ctx.tools.connectedPlugins.map((plugin) => plugin.provider),
-        ),
-        readOnly: tool.readOnly,
-        vettedRead,
-      },
-    ],
+    tools: actions,
+    // Nobody asked for this read, so a rule to ask about the batch tool itself holds here too.
+    wrapper: batch && {
+      name,
+      aliases,
+      connectorKind: connectorKindFromToolName(name, connectorKinds),
+      forceAsk: true,
+    },
     rules: await ctx.trust.loadApprovalRules(),
   });
   const plan = planActionGate({
     resolved,
     mode: approvalModeFromPreference(await ctx.trust.loadAutoReviewPreference()),
     mandatory: tool.explicitApproval,
-    consequential: connectorToolRequiresApproval(name, tool.readOnly, vettedRead),
+    consequential: actions.some((action) =>
+      connectorToolRequiresApproval(action.name, action.readOnly, action.vettedRead),
+    ),
     checkerConfigured: false,
   });
   return plan === "allow" ? found : undefined;

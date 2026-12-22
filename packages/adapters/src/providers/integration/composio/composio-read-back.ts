@@ -1,5 +1,7 @@
 import type { WriteReadBack } from "@rakazo/adapter-kit";
 import { isRecord } from "@rakazo/core";
+import { COMPOSIO_MULTI_EXECUTE_TOOL } from "./composio-batch.js";
+import { onlyBatchResponse } from "./composio-errors.js";
 
 const DAY_MS = 86_400_000;
 /** A full page may leave out a match, so it settles nothing. */
@@ -73,4 +75,33 @@ const gmailSend: WriteReadBack = {
 
 export function composioReadBack(toolName: string): WriteReadBack | undefined {
   return toolName === "GMAIL_SEND_EMAIL" ? gmailSend : undefined;
+}
+
+/** What a batch's only action answered, in the form a direct call of it answers. */
+function onlyAnswer(result: unknown): unknown {
+  const response = onlyBatchResponse(actionData(result));
+  return response?.successful === true ? { data: response.data } : undefined;
+}
+
+/** A batch of one action is read back as a direct call of that action is, by a batch of one read. */
+export function composioBatchReadBack(batch: Record<string, unknown>): WriteReadBack | undefined {
+  const [item, ...others] = Array.isArray(batch.tools) ? batch.tools : [];
+  if (others.length > 0 || !isRecord(item) || !isRecord(item.arguments)) return undefined;
+  const own = composioReadBack(String(item.tool_slug).trim());
+  if (!own) return undefined;
+  const write = item.arguments;
+  // The rest of the call stays as the write had it, the item's `account` above all.
+  const only = (tool: string, args: Record<string, unknown> | undefined) =>
+    args && { ...batch, tools: [{ ...item, tool_slug: tool, arguments: args }] };
+  const { lost } = own;
+  return {
+    tool: COMPOSIO_MULTI_EXECUTE_TOOL,
+    args: (_batch, answer) => only(own.tool, own.args(write, onlyAnswer(answer))),
+    there: (read, _batch, answer) => own.there(onlyAnswer(read), write, onlyAnswer(answer)),
+    lost: lost && {
+      tool: COMPOSIO_MULTI_EXECUTE_TOOL,
+      args: (_batch, since) => only(lost.tool, lost.args(write, since)),
+      matches: (read, _batch, since) => lost.matches(onlyAnswer(read), write, since),
+    },
+  };
 }

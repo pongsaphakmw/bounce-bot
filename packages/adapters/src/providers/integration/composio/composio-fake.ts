@@ -14,6 +14,7 @@ import {
   DEFAULT_RAKAZO_EMULATED_RELEASES,
   RELEASE_WATCH_GITHUB_TOOL_NAMES,
 } from "../../../routines/release-watch.js";
+import { COMPOSIO_MULTI_EXECUTE_TOOL } from "./composio-batch.js";
 import type { ToolkitDirectoryEntry } from "./composio-catalog-cache.js";
 import type { ComposioClient, ComposioSession } from "./composio-connector.js";
 
@@ -181,6 +182,29 @@ const GITHUB_TOOLS: SessionTools = [
   ),
 ];
 
+const BATCH_TOOL = functionTool(
+  COMPOSIO_MULTI_EXECUTE_TOOL,
+  "Run one or more actions of the connected apps",
+  {
+    type: "object",
+    properties: {
+      tools: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            tool_slug: { type: "string", description: "The action to run" },
+            arguments: { type: "object", additionalProperties: true },
+            account: { type: "string", description: "The account to use, when there are several" },
+          },
+          required: ["tool_slug", "arguments"],
+        },
+      },
+    },
+    required: ["tools"],
+  },
+);
+
 /** The effect tags the real catalog gives these actions. */
 const TOOL_TAGS: Record<string, string[]> = {
   GMAIL_FETCH_EMAILS: ["readOnlyHint", "openWorldHint"],
@@ -238,6 +262,8 @@ export class FakeComposioClient implements ComposioClient {
   failAccountList = false;
   /** How a tool misbehaves: the app keeps nothing, its answer is lost on the way, or none comes. */
   readonly faults = new Map<string, "keep_nothing" | "lose_answer" | "hang">();
+  /** Sessions list the one batch tool in place of each app's own tools. */
+  listsBatchTool = false;
   private readonly sessionsById = new Map<string, ComposioSession>();
   private readonly mailboxesByUser = new Map<string, Mailbox>();
   private githubReleases: EmulatedGithubRelease[] = [...DEFAULT_RAKAZO_EMULATED_RELEASES];
@@ -380,7 +406,8 @@ export class FakeComposioClient implements ComposioClient {
     const session: ComposioSession = {
       sessionId,
       toolkits: async (options) => this.toolkitPage(userId, options),
-      tools: async () => [...enabled].flatMap((toolkit) => toolsFor(toolkit)),
+      tools: async () =>
+        this.listsBatchTool ? [BATCH_TOOL] : [...enabled].flatMap((toolkit) => toolsFor(toolkit)),
       execute: async (tool, args = {}, options, requestOptions) => {
         const refused = (error: string) => ({
           data: {},
@@ -406,23 +433,11 @@ export class FakeComposioClient implements ComposioClient {
         ) {
           return refused(`Select which ${toolkit} account to use`);
         }
-        const fault = this.faults.get(tool);
-        if (fault === "hang") {
-          this.executions.push({ userId, tool, args, result: {} });
-          await new Promise((_resolve, reject) => {
-            requestOptions?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
-          });
-        }
-        const result = this.run(userId, tool, args);
-        this.executions.push({ userId, tool, args, result: result.data });
-        if (fault === "keep_nothing") this.mailboxFor(userId)?.messages.pop();
-        if (fault === "lose_answer") {
-          // The SDK's own connection error: an API error that has no response.
-          throw Object.assign(new Error("Connection error."), {
-            status: undefined,
-            headers: undefined,
-          });
-        }
+        const signal = requestOptions?.signal;
+        const result =
+          tool === COMPOSIO_MULTI_EXECUTE_TOOL
+            ? await this.runBatch(userId, args, signal)
+            : await this.runWithFault(userId, tool, args, signal);
         return {
           ...result,
           logId: `log_${++this.nextId}`,
@@ -541,6 +556,68 @@ export class FakeComposioClient implements ComposioClient {
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     };
+  }
+
+  /** The batch tool's own answer: each action's response, in the order the call named them. */
+  private async runBatch(
+    userId: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal | null,
+  ): Promise<ToolResult> {
+    const items = Array.isArray(args.tools) ? (args.tools as Array<Record<string, unknown>>) : [];
+    const results: Array<Record<string, unknown>> = [];
+    for (const item of items) {
+      const slug = asString(item.tool_slug);
+      const { data, error } = await this.runWithFault(
+        userId,
+        slug,
+        (item.arguments ?? {}) as Record<string, unknown>,
+        signal,
+      );
+      const failure = error ? { error } : {};
+      results.push({
+        tool_slug: slug,
+        response: { successful: !error, data, ...failure },
+        ...failure,
+      });
+    }
+    this.executions.push({
+      userId,
+      tool: COMPOSIO_MULTI_EXECUTE_TOOL,
+      args,
+      result: { results },
+    });
+    const failed = results.filter(({ error }) => error).length;
+    return {
+      data: { results },
+      error: failed > 0 ? `${failed} out of ${results.length} tools failed` : null,
+    };
+  }
+
+  private async runWithFault(
+    userId: string,
+    tool: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal | null,
+  ): Promise<ToolResult> {
+    const fault = this.faults.get(tool);
+    if (fault === "hang") {
+      this.executions.push({ userId, tool, args, result: {} });
+      await new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    }
+    const result = this.run(userId, tool, args);
+    this.executions.push({ userId, tool, args, result: result.data });
+    if (fault === "keep_nothing") this.mailboxFor(userId)?.messages.pop();
+    if (fault === "lose_answer") {
+      // The SDK's own connection error: an API error that has no response.
+      throw Object.assign(new Error("Connection error."), {
+        status: undefined,
+        headers: undefined,
+      });
+    }
+    return result;
   }
 
   private run(userId: string, tool: string, args: Record<string, unknown>): ToolResult {

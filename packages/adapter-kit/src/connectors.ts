@@ -95,6 +95,11 @@ export interface ToolBatch {
     resolve: (paths: readonly string[], signal: AbortSignal) => Promise<object | undefined>;
   };
   outgoingDrafts?: Readonly<Record<string, OutgoingDraftDescriptor>>;
+  /**
+   * How a call with these arguments is read back when it runs exactly one action: through this
+   * batch tool, with the one read in it, on the account the write named. Undefined for more actions.
+   */
+  readBack?(args: Record<string, unknown>): WriteReadBack | undefined;
 }
 
 export interface ConnectorRoute {

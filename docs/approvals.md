@@ -38,10 +38,10 @@ When a bot needs a yes, it posts a card in the chat showing exactly what it want
 - **Always allow this tool**, or **Always allow** a site: stop asking for it.
 - **Deny**: the bot doesn't do it and carries on.
 
-After you approve an email sent from one of several connected Gmail accounts, or a new Google
-Calendar event, Rakazo may look the item up once and add a word to the card: **Checked** if it is
-there, **Not found there** if it isn't. No word means it wasn't checked, for example because the
-bot isn't allowed to use the tool that reads it back.
+After you approve one email sent from a connected Gmail account, or one new Google Calendar event,
+Rakazo may look the item up once and add a word to the card: **Checked** if it is there, **Not found
+there** if it isn't. No word means it wasn't checked, for example because the bot isn't allowed to
+use the tool that reads it back, or because one card covered several emails.
 
 Cards never block the chat. Keep talking to the bot, and answer the card whenever you're ready. You
 get a notification when a bot is waiting on you, if notifications are on in the bot's settings.

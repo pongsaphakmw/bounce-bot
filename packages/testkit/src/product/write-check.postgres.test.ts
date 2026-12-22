@@ -26,6 +26,8 @@ const describeIntegration = hasDb ? describe : describe.skip;
 const SEND = "GMAIL_SEND_EMAIL";
 const READ = "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID";
 const SEARCH = "GMAIL_FETCH_EMAILS";
+const LABELS = "GMAIL_LIST_LABELS";
+const BATCH = "COMPOSIO_MULTI_EXECUTE_TOOL";
 const PUBLIC_ADDRESS = [{ address: "93.184.216.34", family: 4 as const }];
 const NOT_CHECKED = "Not checked at the destination.";
 const THERE = expect.stringMatching(/^Checked at the destination: it is there/);
@@ -46,6 +48,11 @@ const NO_SUCH_EVENT = { code: 404, status: "NOT_FOUND", message: "Not Found" };
 
 type Ask = Extract<MessageBlock, { kind: "ask" }>;
 type Call = { name: string; args: Record<string, unknown> };
+
+const batch = (...actions: Array<[tool: string, args: Record<string, unknown>]>): Call => ({
+  name: BATCH,
+  args: { tools: actions.map(([tool_slug, args]) => ({ tool_slug, arguments: args })) },
+});
 
 type AppAnswer = ReturnType<AppEmulator["call"]>;
 
@@ -102,6 +109,8 @@ describeIntegration("checking an app write at its destination (PostgreSQL)", () 
   let db: Awaited<ReturnType<typeof createApp>>["prisma"];
   let runScript: Awaited<ReturnType<typeof createApp>>["runtime"]["run"];
   const mail = new FakeComposioClient();
+  /** What each bot's model calls. */
+  const calls = new Map<string, Call>();
   const destination = new DestinationEmulator();
   const hosts = new Map<string, HostedApp>();
   /** The calendar server does what this tool asks, then the connection drops before it answers. */
@@ -131,6 +140,7 @@ describeIntegration("checking an app write at its destination (PostgreSQL)", () 
     vi.restoreAllMocks();
     losesAnswerTo = undefined;
     mail.faults.clear();
+    mail.listsBatchTool = false;
     mail.executions.length = 0;
   });
   afterAll(async () => {
@@ -179,9 +189,9 @@ describeIntegration("checking an app write at its destination (PostgreSQL)", () 
   type Member = Awaited<ReturnType<typeof member>>;
 
   /** Someone with two mailboxes, so each account's tools are the bot's own to call. */
-  async function mailMember() {
+  async function mailMember(accounts = ["Work", "Personal"]) {
     const owner = await member();
-    for (const name of ["Work", "Personal"]) {
+    for (const name of accounts) {
       await db.connection.create({
         data: {
           ...owner.me,
@@ -212,7 +222,7 @@ describeIntegration("checking an app write at its destination (PostgreSQL)", () 
   }
 
   /** A run whose bot makes one call, named by the start of the tool's name. */
-  async function start({ cookie, me }: Member, call: Call) {
+  async function start({ cookie, me }: Member, planned: Call) {
     const bot = await rpc<{ id: string }>(cookie, "bots/create", {
       name: "Checker",
       title: "",
@@ -220,7 +230,9 @@ describeIntegration("checking an app write at its destination (PostgreSQL)", () 
       instructions: "",
       notifyOnFinish: false,
     });
+    calls.set(bot.id, planned);
     vi.spyOn(handles.runtime, "run").mockImplementation((request, context) => {
+      const call = calls.get(request.botId)!;
       const tool = request.tools.find(({ name }) => name.startsWith(call.name));
       if (!tool) throw new Error(`No ${call.name} in ${request.tools.map(({ name }) => name)}`);
       return runScript(
@@ -272,6 +284,30 @@ describeIntegration("checking an app write at its destination (PostgreSQL)", () 
     await waitFor(runId, "completed");
     const effect = await db.externalEffect.findFirstOrThrow({ where: { runId } });
     return { effect, card: (await cardOf(runId)).ask };
+  }
+
+  /** The worker running this run is gone, and another takes the run over. */
+  async function restart(runId: string) {
+    await db.run.update({
+      where: { id: runId },
+      data: { leaseOwner: "dead-worker", leaseExpiresAt: new Date(Date.now() - 60_000) },
+    });
+    await runAsSystem("background job run.continue", () =>
+      handles.executor.continueRun(runId, "next-worker"),
+    );
+  }
+
+  /** The email as the mailbox holds it when the app answered nothing about it. */
+  function keepEmail(userId: string, messageId: string) {
+    const { messages } = mail.mailboxFor(userId)!;
+    messages.push({
+      ...messages[0]!,
+      messageId,
+      to: EMAIL.recipient_email,
+      subject: EMAIL.subject,
+      labelIds: ["SENT"],
+      internalDate: String(Date.now()),
+    });
   }
 
   async function write(owner: Member, call: Call) {
@@ -393,13 +429,7 @@ describeIntegration("checking an app write at its destination (PostgreSQL)", () 
     const started = await start(await mailMember(), { name: SEND, args: EMAIL });
     await approve(started);
     await vi.waitFor(() => expect(ran(READ)).toHaveLength(1), { timeout: 20_000 });
-    await db.run.update({
-      where: { id: started.runId },
-      data: { leaseOwner: "dead-worker", leaseExpiresAt: new Date(Date.now() - 60_000) },
-    });
-    await runAsSystem("background job run.continue", () =>
-      handles.executor.continueRun(started.runId, "next-worker"),
-    );
+    await restart(started.runId);
     const { effect } = await outcome(started);
 
     expect(effect).toMatchObject({ status: "completed", result: { check: NOT_CHECKED } });
@@ -411,27 +441,170 @@ describeIntegration("checking an app write at its destination (PostgreSQL)", () 
     const started = await start(await mailMember(), { name: SEND, args: EMAIL });
     await approve(started);
     await vi.waitFor(() => expect(ran(SEND)).toHaveLength(1), { timeout: 20_000 });
-    const mailbox = mail.mailboxFor(started.me.userId)!;
-    mailbox.messages.push({
-      ...mailbox.messages[0]!,
-      messageId: "sent-before-the-restart",
-      to: EMAIL.recipient_email,
-      subject: EMAIL.subject,
-      labelIds: ["SENT"],
-      internalDate: String(Date.now()),
-    });
-    await db.run.update({
-      where: { id: started.runId },
-      data: { leaseOwner: "dead-worker", leaseExpiresAt: new Date(Date.now() - 60_000) },
-    });
-    await runAsSystem("background job run.continue", () =>
-      handles.executor.continueRun(started.runId, "next-worker"),
-    );
+    keepEmail(started.me.userId, "sent-before-the-restart");
+    await restart(started.runId);
     const { effect, card } = await outcome(started);
 
     expect(effect).toMatchObject({ status: "completed", result: { check: LOST_BUT_THERE } });
     expect(card.check).toBe("found");
     expect(ran(SEND)).toHaveLength(1);
+  });
+
+  describe("with one Gmail account, whose email goes through the batch tool", () => {
+    const soloMember = () => {
+      mail.listsBatchTool = true;
+      return mailMember(["Personal"]);
+    };
+    const sendOne = batch([SEND, EMAIL]);
+    const ranBatch = (...tools: string[]) =>
+      ran(BATCH).filter(({ args }) => {
+        const items = args.tools as Array<{ tool_slug: string }>;
+        return items.map(({ tool_slug }) => tool_slug).join() === tools.join();
+      });
+
+    it("says the email is there, and keeps none of its content", async () => {
+      const { effect, card, me } = await write(await soloMember(), sendOne);
+
+      expect(effect).toMatchObject({
+        kind: BATCH,
+        status: "completed",
+        result: { check: THERE },
+      });
+      expect(card).toMatchObject({ status: "answered", check: "found" });
+      expect(ranBatch(READ)).toHaveLength(1);
+      expect(ran(READ)[0]!.args.message_id).toBe(sentTo(me.userId)[0]!.messageId);
+      expect(JSON.stringify(effect.result)).not.toContain(EMAIL.body);
+    });
+
+    it("says an email the app answered as sent is not there", async () => {
+      mail.faults.set(SEND, "keep_nothing");
+      const { effect, card } = await write(await soloMember(), sendOne);
+
+      expect(effect).toMatchObject({ status: "completed", result: { check: NOT_THERE } });
+      expect(card.check).toBe("not_found");
+      expect(ran(SEND)).toHaveLength(1);
+    });
+
+    it("finds an email whose answer was lost and does not send it again", async () => {
+      mail.faults.set(SEND, "lose_answer");
+      const { effect, card, me } = await write(await soloMember(), sendOne);
+
+      expect(effect).toMatchObject({ status: "completed", result: { check: LOST_BUT_THERE } });
+      expect(card.check).toBe("found");
+      expect(ranBatch(SEARCH)).toHaveLength(1);
+      expect(ran(SEND)).toHaveLength(1);
+      expect(sentTo(me.userId)).toHaveLength(1);
+    });
+
+    /** One bot's send gets no answer, another bot makes its call, then the first run goes on. */
+    async function sendAround(other: Call, listsBatchTool = true) {
+      const owner = await soloMember();
+      mail.faults.set(SEND, "hang");
+      const started = await start(owner, sendOne);
+      await approve(started);
+      await vi.waitFor(() => expect(ran(SEND)).toHaveLength(1), { timeout: 20_000 });
+      mail.faults.clear();
+      mail.listsBatchTool = listsBatchTool;
+      const between = await start(owner, other);
+      return { started, between };
+    }
+
+    it.each([
+      ["a direct call", { name: SEND, args: EMAIL }, false],
+      ["a batch of its own", sendOne, true],
+      ["a larger batch", batch([LABELS, {}], [SEND, EMAIL]), true],
+    ])(
+      "leaves a lost answer uncertain when %s sent the match",
+      async (_case, other, listsBatchTool) => {
+        const { started, between } = await sendAround(other, listsBatchTool);
+        await approve(between);
+        await outcome(between);
+        mail.listsBatchTool = true;
+        await restart(started.runId);
+        const { effect, card, me } = { ...started, ...(await outcome(started)) };
+
+        expect(sentTo(me.userId)).toHaveLength(1);
+        expect(effect).toMatchObject(UNCERTAIN);
+        expect(card.check).toBeUndefined();
+      },
+    );
+
+    it("leaves a lost answer uncertain while an earlier send still runs", async () => {
+      const owner = await soloMember();
+      mail.faults.set(SEND, "hang");
+      await approve(await start(owner, sendOne));
+      await vi.waitFor(() => expect(ran(SEND)).toHaveLength(1), { timeout: 20_000 });
+      mail.faults.set(SEND, "lose_answer");
+      const { effect } = await write(owner, sendOne);
+
+      expect(sentTo(owner.me.userId)).toHaveLength(1);
+      expect(effect).toMatchObject(UNCERTAIN);
+    });
+
+    it("finds it when the call in between only read", async () => {
+      const { started, between } = await sendAround(batch([LABELS, {}]));
+      await waitFor(between.runId, "completed");
+      keepEmail(started.me.userId, "sent-before-the-restart");
+      await restart(started.runId);
+      const { effect } = await outcome(started);
+
+      expect(effect).toMatchObject({ status: "completed", result: { check: LOST_BUT_THERE } });
+    });
+
+    it("leaves it uncertain when the call in between named no action", async () => {
+      const { started, between } = await sendAround(batch(["", {}]));
+      await approve(between);
+      await outcome(between);
+      keepEmail(started.me.userId, "sent-before-the-restart");
+      await restart(started.runId);
+
+      expect((await outcome(started)).effect).toMatchObject(UNCERTAIN);
+    });
+
+    it.each([
+      ["deny", READ],
+      ["require_approval", READ],
+      ["require_approval", BATCH],
+    ])("does not check under a %s rule for %s, and does not ask", async (rule, matchValue) => {
+      const owner = await soloMember();
+      await db.userActionApprovalRule.create({
+        data: { userId: owner.me.userId, effect: rule, matchKind: "tool", matchValue },
+      });
+      const { effect, card, runId } = await write(owner, sendOne);
+
+      expect(effect).toMatchObject({ status: "completed", result: { check: NOT_CHECKED } });
+      expect(card.check).toBeUndefined();
+      expect(ran(READ)).toHaveLength(0);
+      expect(await db.externalEffect.count({ where: { runId } })).toBe(1);
+    });
+
+    it.each(["deny", "require_approval"])(
+      "leaves a lost answer uncertain under a %s rule for the search",
+      async (rule) => {
+        mail.faults.set(SEND, "lose_answer");
+        const owner = await soloMember();
+        await db.userActionApprovalRule.create({
+          data: { userId: owner.me.userId, effect: rule, matchKind: "tool", matchValue: SEARCH },
+        });
+        const { effect } = await write(owner, sendOne);
+
+        expect(effect).toMatchObject(UNCERTAIN);
+        expect(ran(SEARCH)).toHaveLength(0);
+        expect(ran(SEND)).toHaveLength(1);
+      },
+    );
+
+    it("does not check a batch of two sends", async () => {
+      const { effect, card } = await write(
+        await soloMember(),
+        batch([SEND, EMAIL], [SEND, { ...EMAIL, subject: "Saturday" }]),
+      );
+
+      expect(effect).toMatchObject({ status: "completed", result: { check: NOT_CHECKED } });
+      expect(card.check).toBeUndefined();
+      expect(ran(SEND)).toHaveLength(2);
+      expect(ran(READ)).toHaveLength(0);
+    });
   });
 
   it("says nothing on a read", async () => {

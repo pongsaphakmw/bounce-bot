@@ -1,8 +1,8 @@
-import type { ConnectorTool } from "@rakazo/adapter-kit";
+import type { ConnectorTool, ToolBatch } from "@rakazo/adapter-kit";
 import { humanizeToolName } from "@rakazo/core";
 import { composioOutgoingDraft, composioSessionToolBatch } from "./composio-batch.js";
 import { returnsToolSchemas, withComputerFileInputs } from "./composio-file-inputs.js";
-import { composioReadBack } from "./composio-read-back.js";
+import { composioBatchReadBack, composioReadBack } from "./composio-read-back.js";
 import { COMPOSIO_TOOL_PREFIX, composioTagsDeclareRead } from "./composio-reads.js";
 
 export function asConnectorTools(input: unknown): ConnectorTool[] {
@@ -30,7 +30,7 @@ function mapOneTool(item: unknown): ConnectorTool | undefined {
       name,
       description: String(fn.description ?? name),
       inputSchema: inputSchema(fn.parameters),
-      batch: composioSessionToolBatch(name),
+      batch: sessionBatch(name),
       outgoingDraft: composioOutgoingDraft(name),
       readBack: composioReadBack(name),
       ...(returnsToolSchemas(name) ? { toolDiscovery: true } : {}),
@@ -49,7 +49,7 @@ function mapOneTool(item: unknown): ConnectorTool | undefined {
         asObject(raw.inputSchema) ??
         asObject(raw.parameters),
     ),
-    batch: composioSessionToolBatch(name),
+    batch: sessionBatch(name),
     outgoingDraft: composioOutgoingDraft(name),
     readBack: composioReadBack(name),
     ...(returnsToolSchemas(name) ? { toolDiscovery: true } : {}),
@@ -57,6 +57,12 @@ function mapOneTool(item: unknown): ConnectorTool | undefined {
     ...composioToolLabel(name),
     route: { connectorId: "composio", toolName: name },
   };
+}
+
+/** Only a session answers in the form a batch is read back from; an MCP server wraps its answers. */
+function sessionBatch(name: string): ToolBatch | undefined {
+  const batch = composioSessionToolBatch(name);
+  return batch && { ...batch, readBack: composioBatchReadBack };
 }
 
 const COMPOSIO_TOOL_LABELS: Record<string, string> = {
