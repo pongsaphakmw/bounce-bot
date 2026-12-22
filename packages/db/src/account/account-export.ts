@@ -12,6 +12,7 @@ import {
   reportJsonColumnOnce,
 } from "../database/json-column.js";
 import { runAsTenant } from "../database/row-security.js";
+import { exportedHistoryLimits } from "../history/history-limits.js";
 
 const PAGE = 200;
 
@@ -287,14 +288,23 @@ async function* spaceRecords(
         memberBot: { select: { name: true } },
         historyCompactedUpToSeq: true,
         historyCompactionSummary: true,
+        historyLimits: true,
+        historyCompactionGeneration: true,
         createdAt: true,
       },
     });
-    for (const { memberBotId, memberBot, ...thread } of threads) {
+    for (const {
+      memberBotId,
+      memberBot,
+      historyLimits,
+      historyCompactionGeneration,
+      ...thread
+    } of threads) {
       threadIds.add(thread.id);
       yield {
         type: "thread",
         ...thread,
+        ...exportedHistoryLimits(historyLimits, historyCompactionGeneration),
         ...(memberBotId ? { memberBotId, memberBotName: memberBot?.name ?? "" } : {}),
         createdAt: iso(thread.createdAt),
       };

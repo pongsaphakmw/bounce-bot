@@ -15,4 +15,5 @@ export const EXPERIMENTS = {
   "first-routine-offer": ["control", "offer"],
   /** The system keeps its own list of what a person asked a run for (`request-list.ts`). */
   "request-tracking": ["control", "tracked"],
+  "chat-limits": ["off", "on"],
 } as const satisfies ExperimentCatalog;

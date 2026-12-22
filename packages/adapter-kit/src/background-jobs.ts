@@ -41,6 +41,8 @@ export interface BackgroundJobPayloads {
   /** Wake the thread once the media holder finishes writing the final transcript. */
   "phone_call.wake": { callId: string; threadId: string };
   "history.compact": { threadId: string; userId?: string };
+  /** Read people's new messages for limits before they leave the recent history. */
+  "history.limits": { threadId: string; userId: string };
   /** Retry a failed post-clear purge without relying on deleted thread/run rows. */
   "memory.purge-history": {
     spaceId: string;
@@ -322,6 +324,7 @@ const payloadSchemas = {
     threadId: z.string().min(1),
     userId: z.string().min(1).optional(),
   }),
+  "history.limits": z.object({ threadId: z.string().min(1), userId: z.string().min(1) }),
   "memory.purge-history": z.object({
     spaceId: z.string().min(1),
     userId: z.string().min(1),
@@ -789,21 +792,6 @@ export function teamChatAmbientJob(conversationId: string, availableAt: Date): B
     availableAt,
     replaceKey: `team_chat.ambient:${conversationId}`,
     queueName: `team_chat.ambient:${conversationId}`,
-  };
-}
-
-export function goalAdvanceJobKey(goalId: string): string {
-  return `goal.advance:${goalId}`;
-}
-
-export function goalAdvanceJob(goalId: string, runId: string, availableAt: Date): BackgroundJob {
-  return {
-    name: "goal.advance",
-    payload: { goalId, runId },
-    availableAt,
-    replaceKey: goalAdvanceJobKey(goalId),
-    // A few tries ride out a judge or computer briefly unavailable; the last one pauses the goal.
-    maxAttempts: 3,
   };
 }
 

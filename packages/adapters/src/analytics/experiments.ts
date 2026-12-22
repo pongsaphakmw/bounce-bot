@@ -86,9 +86,15 @@ export function addExperimentTags(
   const trialModelPicker = experiments.running("trial-model-picker");
   const routineOffer = experiments.running("first-routine-offer");
   const requestTracking = experiments.running("request-tracking");
+  const chatLimits = experiments.running("chat-limits");
   if (
     !analytics ||
-    (!walkthrough && !replyMode && !trialModelPicker && !routineOffer && !requestTracking)
+    (!walkthrough &&
+      !replyMode &&
+      !trialModelPicker &&
+      !routineOffer &&
+      !requestTracking &&
+      !chatLimits)
   )
     return analytics;
   return {
@@ -109,6 +115,9 @@ export function addExperimentTags(
       }
       if (requestTracking && requestTrackingEvents.has(event.name)) {
         extra = { ...extra, ...experiments.tags("request-tracking", userId) };
+      }
+      if (chatLimits && event.name === "message_sent") {
+        extra = { ...extra, ...experiments.tags("chat-limits", userId) };
       }
       analytics.capture(userId, event, identity, extra ? { ...tags, ...extra } : tags);
     },

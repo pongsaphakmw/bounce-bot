@@ -10,6 +10,7 @@ import {
   estimateContextTokens,
   providerContextPrefix,
 } from "./context-selection.js";
+import { formatHistoryLimits } from "./history-limits.prompt.js";
 import { createRuntimeContextPolicy } from "./runtime-context.js";
 
 const OFFERED = new Set(["shell", "SLACK_FIND_CHANNELS", "read_file"]);
@@ -1013,6 +1014,58 @@ describe("runtime context policy", () => {
     }).prepareContext(context, model);
     expect(prepared.messages[0]!.content).toBe(summary);
   });
+  it("keeps a chat's limits behind the rolling summary", () => {
+    const { request, context } = fixture();
+    const summary =
+      "Bounce Bot-owned compacted context through message sequence 10.\n<compacted_thread_summary>Earlier work</compacted_thread_summary>";
+    const limits = formatHistoryLimits([{ seq: 3, words: "Don't email customer A" }]);
+    const notes = [summary, limits];
+    request.history.unshift(...notes.map((content) => ({ role: "user" as const, content })));
+    context.messages.unshift(
+      ...notes.map(
+        (content) => ({ role: "user", content, timestamp: 0, rakazoHistory: true }) as Message,
+      ),
+    );
+    const prepared = createRuntimeContextPolicy({
+      ...request,
+      contextStrategy: "snapshots",
+    }).prepareContext(context, model);
+    expect(prepared.messages.slice(0, 2).map((message) => message.content)).toEqual(notes);
+  });
+  it.each(["retrieval", "snapshots", "cache-aware"] as const)(
+    "keeps a chat's limits with no summary when %s trims the history",
+    (contextStrategy) => {
+      const { request, context } = fixture();
+      const limits = formatHistoryLimits([{ seq: 3, words: "Don't email customer A" }]);
+      const old = Array.from({ length: 30 }, (_, index) => ({
+        id: `old-${index}`,
+        content: `Old note ${index}. ${"Weekly figures. ".repeat(600)}`,
+      }));
+      request.history.unshift(
+        { role: "user", content: limits },
+        ...old.map((entry) => ({ role: "user" as const, ...entry })),
+      );
+      context.messages.unshift(
+        { role: "user", content: limits, timestamp: 0, rakazoHistory: true } as Message,
+        ...old.map(
+          (entry) =>
+            ({
+              role: "user",
+              content: entry.content,
+              timestamp: 0,
+              rakazoHistory: true,
+              rakazoMessageId: entry.id,
+            }) as Message,
+        ),
+      );
+      const sent = createRuntimeContextPolicy({ ...request, contextStrategy })
+        .prepareContext(context, model)
+        .messages.map((message) => message.content);
+
+      expect(sent).toContain(limits);
+      expect(sent).not.toContain(old[0]!.content);
+    },
+  );
   it("places a rolling summary after Pi's leading system message", () => {
     const { request, context } = fixture();
     const system = { role: "system", content: "System guidance", timestamp: 0 } as Message;

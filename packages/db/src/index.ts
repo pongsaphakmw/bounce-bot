@@ -59,6 +59,7 @@ export * from "./encryption/content-migration.js";
 export * from "./encryption/credential-secrets.js";
 export * from "./goals/goals.js";
 export * from "./history/content-export.js";
+export * from "./history/history-limits.js";
 export * from "./history/history-retention.js";
 export * from "./history/history-retrieval.js";
 export * from "./messaging/messaging.js";

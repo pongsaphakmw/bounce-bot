@@ -18,6 +18,7 @@ import {
   masterKeysFromEnv,
   readAccountExport,
   runAsSystem,
+  storedHistoryLimits,
 } from "@rakazo/db";
 import { unzipSync, zipSync } from "fflate";
 import { Hono } from "hono";
@@ -117,6 +118,10 @@ describePostgres("account export (PostgreSQL)", () => {
           userId: exporter,
           botId: `mine-${suffix}`,
           historyCompactionSummary: "Summary mentions PERIWINKLE",
+          historyLimits: storedHistoryLimits(0, {
+            limits: [{ seq: 0, words: "codeword is MARIGOLD" }],
+            readThroughSeq: 0,
+          }),
         },
       });
       const firstMessage = await createThreadMessage(prisma, {
@@ -434,6 +439,7 @@ describePostgres("account export (PostgreSQL)", () => {
         (record): record is Extract<AccountExportRecord, { type: T }> => record.type === type,
       );
     expect(owns("thread")[0]!.historyCompactionSummary).toBe("Summary mentions PERIWINKLE");
+    expect(owns("thread")[0]!.historyLimits).toEqual([{ seq: 0, words: "codeword is MARIGOLD" }]);
     expect(owns("thread")[1]).toMatchObject({
       id: `zz-helper-${suffix}`,
       botId: null,
@@ -658,7 +664,9 @@ describePostgres("account export (PostgreSQL)", () => {
             case "thread":
               // Every imported bot gets its thread; the fixture's bots were inserted without one.
               return record.historyCompactionSummary
-                ? [`thread ${record.historyCompactionSummary}`]
+                ? [
+                    `thread ${record.historyCompactionSummary} ${JSON.stringify(record.historyLimits)}`,
+                  ]
                 : [];
             case "message": {
               const quotes = record.replyQuotes?.map(({ messageId, quote }) => {

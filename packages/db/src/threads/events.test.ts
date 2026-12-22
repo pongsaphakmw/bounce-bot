@@ -6079,6 +6079,7 @@ describe("clearThread", () => {
       data: {
         historyCompactedUpToSeq: 41,
         historyCompactionSummary: null,
+        historyLimits: null,
         historyCompactionGeneration: { increment: 1 },
       },
     });

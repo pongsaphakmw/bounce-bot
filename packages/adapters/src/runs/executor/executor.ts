@@ -9,6 +9,7 @@ import { advanceGoal } from "../../goals/goal-advance.js";
 import { goalAwareFinalize } from "../../goals/goal-finalize.js";
 import { createMediaGenerationProvider } from "../../media/media-generation-factory.js";
 import { createPaidServiceProvider } from "../../payments/paid-services-factory.js";
+import { chatLimitsFinalize, readChatLimits } from "../../runtime/context/chat-limits-pass.js";
 import { promptTaskCallback } from "../../tasks/task-callbacks.js";
 import { createWebProvider } from "../../web/web-provider-factory.js";
 import { assembleRunTurn } from "../assembly/run-assembly.js";
@@ -76,7 +77,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
     resolveModel: resolveRunModel.bind(undefined, withoutGoals),
   };
   // A run that ends in a chat with a goal has the goal checked next, whichever scope ends it.
-  const finalizeFor = (scope: ExecutorDeps) => goalAwareFinalize(goalDeps, endRunFor(scope));
+  // And a chat with unread messages has them read for limits.
+  const finalizeFor = (scope: ExecutorDeps) =>
+    goalAwareFinalize(goalDeps, chatLimitsFinalize(goalDeps, endRunFor(scope)));
   const baseDeps: ExecutorDeps = {
     ...executorDeps,
     events: { ...executorDeps.events, finalizeRun: finalizeFor(executorDeps) },
@@ -102,6 +105,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
     ),
     retryRoutineRun: retryRoutineRun.bind(undefined, baseDeps),
     advanceGoal: advanceGoal.bind(undefined, goalDeps),
+    readChatLimits: readChatLimits.bind(undefined, goalDeps),
 
     async continueRun(runId: string, workerId: string, onRunStarted?: () => void) {
       const run = await findContinuableRun(baseDeps, endRunConnectorState, runId);
