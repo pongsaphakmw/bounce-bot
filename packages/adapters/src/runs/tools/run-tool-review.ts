@@ -16,7 +16,7 @@ import {
   TOO_LONG_TO_REVIEW,
 } from "../../approvals/auto-review.js";
 import type { AutoReviewCandidate } from "../../approvals/auto-review-backups.js";
-import { reviewWithBackups } from "../../approvals/auto-review-backups.js";
+import { checkerCandidates, reviewWithBackups } from "../../approvals/auto-review-backups.js";
 import { changedTextReviewArgs } from "../../approvals/changed-text-review-args.js";
 import type { RunContext, RunTrust } from "../assembly/run-context.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
@@ -168,33 +168,13 @@ export async function reviewToolCall(
     const included = injectedReview
       ? null
       : await bestEffort("auto_review.included_checker", includedAutoReviewChecker(deps));
-    const includedIsPrimary =
-      included &&
-      checker &&
-      !memberChecker &&
-      checker.provider === included.provider &&
-      checker.model === included.model &&
-      !checker.credentialId &&
-      !checker.creditOfferingId;
     const judge = await reviewWithBackups(
-      [
-        ...(checker
-          ? [{ ...checker, role: memberChecker ? ("member" as const) : ("default" as const) }]
-          : injectedReview
-            ? [{ provider: "injected", model: "injected", role: "default" as const }]
-            : []),
-        ...(reviewSettings?.backups.map((choice) => ({
-          provider: choice.provider,
-          model: choice.modelId,
-          thinkingLevel: choice.thinkingLevel,
-          credentialId: choice.credentialId,
-          creditOfferingId: choice.creditOfferingId,
-          protocol: choice.protocol,
-          role: "backup" as const,
-        })) ?? []),
-        // A member's unusable choice falls back to the deployment's included reviewer.
-        ...(included && !includedIsPrimary ? [{ ...included, role: "default" as const }] : []),
-      ],
+      checkerCandidates({
+        primary: checker ?? (injectedReview ? { provider: "injected", model: "injected" } : null),
+        memberPrimary: Boolean(checker) && memberChecker,
+        backups: reviewSettings?.backups ?? [],
+        included,
+      }),
       async (checker) => {
         const provider = await checkerProvider(checker);
         return provider.review(reviewRequest, reviewContext);

@@ -1,13 +1,14 @@
-import type { AgentRuntimeEvent, AutoReviewProvider } from "@rakazo/adapter-kit";
+import type { AgentRuntimeEvent, AutoReviewProvider, DecisionProvider } from "@rakazo/adapter-kit";
 import { recordUsage } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
-import type { AutoReviewChecker } from "../../approvals/auto-review.js";
+import type { AutoReviewChecker, LlmAutoReviewOptions } from "../../approvals/auto-review.js";
 import {
   autoReviewTimeoutMs,
   includedReviewChecker,
   isAutoReviewCheckerConfigured,
   resolveAutoReviewProviderKind,
 } from "../../approvals/auto-review.js";
+import type { CreateAutoReviewProviderOptions } from "../../approvals/auto-review-factory.js";
 import { createAutoReviewProvider } from "../../approvals/auto-review-factory.js";
 import { CheckerConnectionUnavailableError } from "../../approvals/auto-review-failures.js";
 import { DecisionAutoReviewProvider } from "../../approvals/decision-auto-review.js";
@@ -16,6 +17,7 @@ import {
   listedDecisionModel,
   listedDecisionPricing,
 } from "../../approvals/live-decision-models.js";
+import type { DecisionCalibration } from "../../approvals/model-descriptor.js";
 import { operatorReviewObserver } from "../../approvals/operator-review-usage.js";
 import { DataRetentionRefusedError } from "../../models/endpoints/data-retention.js";
 import {
@@ -32,18 +34,35 @@ export async function includedAutoReviewChecker(
   return includedReviewChecker(await modelCreditBillingEnabled(deps));
 }
 
+type CheckerScope = {
+  runId: string;
+  spaceId: string;
+  userId: string;
+  botId: string;
+  threadId: string;
+  /** Names the reviewed action on the review's usage records. */
+  operationId: string;
+};
+
+/** How to reach one checker choice, with its key, funding and usage recording settled. */
+export type CheckerConnection =
+  | ({ kind: "jev" | "scripted" } & Pick<
+      CreateAutoReviewProviderOptions,
+      "callObserver" | "onUsage"
+    >)
+  | {
+      kind: "decision";
+      provider: DecisionProvider;
+      providerId: string;
+      model: string;
+      calibration: DecisionCalibration;
+    }
+  | { kind: "llm"; llm: LlmAutoReviewOptions };
+
 /** The Auto Review provider that judges a run's action with one checker choice. */
 export async function autoReviewCheckerProvider(
   deps: ExecutorDeps,
-  scope: {
-    runId: string;
-    spaceId: string;
-    userId: string;
-    botId: string;
-    threadId: string;
-    /** Names the reviewed action on the review's usage records. */
-    operationId: string;
-  },
+  scope: CheckerScope,
   options: {
     injectedReview?: AutoReviewProvider;
     memberChecker: boolean;
@@ -51,9 +70,24 @@ export async function autoReviewCheckerProvider(
   },
   checker: AutoReviewChecker,
 ): Promise<AutoReviewProvider> {
+  if (options.injectedReview) return options.injectedReview;
+  const connection = await resolveCheckerConnection(deps, scope, options, checker);
+  if (connection.kind === "decision") return new DecisionAutoReviewProvider(connection);
+  if (connection.kind === "llm") return createAutoReviewProvider("llm", { llm: connection.llm });
+  return createAutoReviewProvider(connection.kind, {
+    callObserver: connection.callObserver,
+    onUsage: connection.onUsage,
+  });
+}
+
+export async function resolveCheckerConnection(
+  deps: ExecutorDeps,
+  scope: CheckerScope,
+  options: { memberChecker: boolean; registerSecrets: (values: string[]) => void },
+  checker: AutoReviewChecker,
+): Promise<CheckerConnection> {
   const { runId, spaceId, userId, botId, threadId, operationId } = scope;
-  const { injectedReview, memberChecker, registerSecrets } = options;
-  if (injectedReview) return injectedReview;
+  const { memberChecker, registerSecrets } = options;
   const deploymentChoice = !memberChecker && !checker.credentialId && !checker.creditOfferingId;
   const kind =
     memberChecker || (checker.provider !== "jev" && checker.provider !== "scripted")
@@ -105,10 +139,11 @@ export async function autoReviewCheckerProvider(
       fundingSource: operatorFunded ? "operator" : "customer",
     });
   if (kind === "jev" || kind === "scripted") {
-    return createAutoReviewProvider(kind, {
+    return {
+      kind,
       callObserver: operatorObserver,
       onUsage: operatorFunded ? undefined : onUsage,
-    });
+    };
   }
   const decision = checkerDecisionModel(checker);
   // A model only the member's own connection lists runs on that key, never the deployment's or credits.
@@ -161,7 +196,8 @@ export async function autoReviewCheckerProvider(
             ),
           )
         : undefined;
-    return new DecisionAutoReviewProvider({
+    return {
+      kind: "decision",
       provider: decision.create(
         {
           apiKey: deploymentKey ?? judgeKey?.apiKey ?? "",
@@ -174,10 +210,11 @@ export async function autoReviewCheckerProvider(
       providerId: checker.provider,
       model: checker.model,
       calibration: decision.calibration,
-    });
+    };
   }
   if (!judgeKey) throw new CheckerConnectionUnavailableError();
-  return createAutoReviewProvider("llm", {
+  return {
+    kind: "llm",
     llm: {
       onUsage,
       runtime: deps.runtime,
@@ -212,5 +249,5 @@ export async function autoReviewCheckerProvider(
       threadId,
       timeoutMs: autoReviewTimeoutMs(),
     },
-  });
+  };
 }

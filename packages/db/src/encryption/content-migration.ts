@@ -39,6 +39,7 @@ interface TableSpec {
     | "collectionRecord"
     | "messagingOutbound"
     | "task"
+    | "runRequest"
     | "externalMessage";
   /** Scans return them in this order as `values`. */
   columns: string[];
@@ -285,6 +286,17 @@ const TABLES: TableSpec[] = [
       WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
     writePlaintext: (id, row) =>
       Prisma.sql`UPDATE tasks SET prompt = ${row.prompt as string}, "routineScript" = ${row.routineScript as string | null} WHERE id = ${id}`,
+  },
+  {
+    model: "RunRequest",
+    delegate: "runRequest",
+    columns: ["request"],
+    json: true,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, jsonb_build_array(request) AS values, "spaceId", "threadId" AS owner
+      FROM run_requests WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
+    writePlaintext: (id, row) => Prisma.sql`
+      UPDATE run_requests SET request = ${JSON.stringify(row.request)}::jsonb WHERE id = ${id}`,
   },
   {
     model: "ExternalMessage",

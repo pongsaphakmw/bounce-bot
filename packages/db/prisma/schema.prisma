@@ -1054,6 +1054,7 @@ model Space {
   routines                    Routine[]
   scratchpadItems             ScratchpadItem[]
   goals                       Goal[]
+  runRequests                 RunRequest[]
   calendarEvents              CalendarEvent[]
   botEmailMessages            BotEmailMessage[]
   emailLabels                 EmailLabel[]
@@ -1656,6 +1657,7 @@ model Thread {
   runs                        Run[]
   routines                    Routine[]
   goal                        Goal?
+  runRequests                 RunRequest[]
   phoneCalls                  PhoneCall[]
 
   @@index([spaceId])
@@ -1715,6 +1717,7 @@ model Message {
   toolHistory      String?
   sourceRuns            Run[]             @relation("RunSourceMessage")
   goals                 Goal[]            @relation("GoalSourceMessage")
+  runRequests           RunRequest[]
   externalTranscriptFor  ExternalMessage?
   steeringMessages SteeringMessage[]
   pinnedAt         DateTime?
@@ -1874,6 +1877,7 @@ model Run {
   effects              ExternalEffect[]
   nativeCalendarRequests NativeCalendarRequest[]
   steeringMessages     SteeringMessage[]
+  requests             RunRequest[]
   externalMessage      ExternalMessage?
 
   @@unique([spaceId, clientNonce])
@@ -1894,6 +1898,29 @@ model Run {
   // Partial index runs_helper_outcome_pending_idx (unreturned background-helper outcomes) is created in SQL.
   @@index([routineId, createdAt])
   @@map("runs")
+}
+
+/// What one message of a run asks for, split into parts (see RunRequestSchema). A row without parts
+/// says the message was read and asks for nothing, so a resumed run does not read it again.
+model RunRequest {
+  id        String   @id @default(cuid())
+  spaceId   String
+  space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  threadId  String
+  thread    Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  runId     String
+  run       Run      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  /// Null for a routine's own instruction, which is no message.
+  messageId String?
+  message   Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  request   Json
+  createdAt DateTime @default(now())
+
+  @@unique([runId, messageId])
+  @@index([messageId])
+  @@index([threadId])
+  @@index([spaceId])
+  @@map("run_requests")
 }
 
 model SteeringMessage {

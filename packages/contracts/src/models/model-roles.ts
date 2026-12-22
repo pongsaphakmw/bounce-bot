@@ -4,7 +4,7 @@ import type { ModelCatalogEntry } from "./model-connections.js";
 import { ModelBackupChoiceSchema, modelChoiceListSchema } from "./model-connections.js";
 
 /** Add purposes here; connections, persistence, pickers and backups stay shared. */
-export const ModelRoleSchema = z.enum(["main", "approval", "computer"]);
+export const ModelRoleSchema = z.enum(["main", "approval", "computer", "check"]);
 export type ModelRole = z.infer<typeof ModelRoleSchema>;
 export const ModelRoleChoiceSchema = ModelBackupChoiceSchema.extend({
   thinkingLevel: ThinkingLevelSchema.nullable().optional(),
@@ -37,7 +37,12 @@ export const ModelRoleViewSchema = ModelRoleSettingsSchema.extend({
 });
 export type ModelRoleView = z.infer<typeof ModelRoleViewSchema>;
 
+/** Roles that only judge, so a model answering nothing but decisions can fill them. */
+export function roleAcceptsDecisions(role: ModelRole): boolean {
+  return role === "approval" || role === "check";
+}
+
 export function modelSupportsRole(entry: ModelCatalogEntry, role: ModelRole): boolean {
-  if (role === "approval") return true;
+  if (roleAcceptsDecisions(role)) return true;
   return entry.protocol !== "decisions" && (role !== "computer" || entry.images !== false);
 }

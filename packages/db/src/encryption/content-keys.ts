@@ -182,6 +182,7 @@ export type SpaceSource =
   | "external_conversations"
   | "external_messages"
   | "goals"
+  | "run_requests"
   | "calendar_events";
 
 export interface SpaceKeyStore {
@@ -224,6 +225,7 @@ export const ROW_OWNER: Record<SpaceSource, string> = {
   messaging_outbound: "idempotencyKey",
   tasks: "threadId",
   goals: "threadId",
+  run_requests: "threadId",
   calendar_events: "userId",
   external_conversations: "botId",
   external_messages: "externalConversationId",
@@ -261,6 +263,7 @@ const ROW_CONTEXT: Record<SpaceSource, string> = {
   messaging_outbound: `SELECT '${OUTBOUND_KEY_SCOPE}' AS "spaceId", ${OUTBOUND_OWNER_SQL} AS owner FROM messaging_outbound WHERE id = $1`,
   tasks: `SELECT "spaceId", "threadId" AS owner FROM tasks WHERE id = $1`,
   goals: `SELECT "spaceId", "threadId" AS owner FROM goals WHERE id = $1`,
+  run_requests: `SELECT "spaceId", "threadId" AS owner FROM run_requests WHERE id = $1`,
   calendar_events: `SELECT "spaceId", "userId" AS owner FROM calendar_events WHERE id = $1`,
   external_conversations: `SELECT "spaceId", "botId" AS owner FROM external_conversations WHERE id = $1`,
   external_messages: `SELECT c."spaceId", m."externalConversationId" AS owner FROM external_messages m JOIN external_conversations c ON c.id = m."externalConversationId" WHERE m.id = $1`,

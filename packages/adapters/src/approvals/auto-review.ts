@@ -443,14 +443,18 @@ export function parseAutoReviewJudgeText(text: string): {
 }
 
 function readStrictVerdict(text: string): z.infer<typeof AutoReviewVerdict> | undefined {
+  const result = AutoReviewVerdict.safeParse(readStrictJsonObject(text));
+  return result.success ? result.data : undefined;
+}
+
+/** The reply as one JSON object, optionally in one code fence, with no repeated keys. */
+export function readStrictJsonObject(text: string): unknown {
   const trimmed = text.trim();
   const body = /^```(?:json)?[ \t]*\r?\n([\s\S]*)```$/i.exec(trimmed)?.[1]?.trim() ?? trimmed;
   if (!body.startsWith("{")) return undefined;
   try {
     const parsed: unknown = JSON.parse(body);
-    if (hasRepeatedTopLevelKey(body)) return undefined;
-    const result = AutoReviewVerdict.safeParse(parsed);
-    return result.success ? result.data : undefined;
+    return hasRepeatedTopLevelKey(body) ? undefined : parsed;
   } catch {
     return undefined;
   }
@@ -490,6 +494,82 @@ function checkerSecrets(input: LlmAutoReviewOptions) {
   });
 }
 
+/**
+ * One tool-less turn of a checker model. Returns its reply, or the runtime's failure text, and
+ * throws when the run itself fails.
+ */
+export async function runCheckerTurn(
+  input: LlmAutoReviewOptions & {
+    /** Names the check on its run id and provider operation. */
+    label: string;
+    prompt: string;
+    instructions: string;
+    signal: AbortSignal;
+    /** Hidden from content traces. */
+    secrets?: readonly string[];
+    allowSilentEmpty?: boolean;
+  },
+): Promise<{ text: string; failure: string }> {
+  let text = "";
+  let failure = "";
+  for await (const event of input.runtime.run(
+    {
+      botId: input.botId,
+      threadId: input.threadId,
+      runId: `${input.runId}:${input.label}`,
+      usageOperationKind: "setup",
+      onUsage: async (event) => {
+        await input.onUsage?.(event);
+      },
+      prompt: input.prompt,
+      instructions: input.instructions,
+      history: [],
+      tools: [],
+      ...(input.secrets ? { secrets: input.secrets } : {}),
+      ...(input.allowSilentEmpty ? { allowSilentEmpty: true } : {}),
+      model: {
+        provider: input.checker.provider,
+        id: input.checker.model,
+        apiKey: input.oauth ? undefined : input.apiKey,
+        accountId: input.accountId,
+        gatewayId: input.gatewayId,
+        projectId: input.projectId,
+        region: input.region,
+        zeroDataRetention: input.zeroDataRetention,
+        baseUrl: input.baseUrl,
+        headers: input.headers,
+        allowPrivateEndpoint: input.allowPrivateEndpoint,
+        cacheCapabilities: input.cacheCapabilities,
+        contextWindow: input.contextWindow,
+        maxTokens: input.maxTokens,
+        reasoning: input.reasoning,
+        thinkingLevel: input.checker.thinkingLevel ?? null,
+        oauth: input.oauth,
+        callObserver: input.callObserver,
+        billing: input.billing,
+      },
+    },
+    {
+      operationId: `${input.label}:${input.runId}`,
+      traceId: `${input.label}:${input.runId}`,
+      spaceId: input.spaceId,
+      userId: input.userId,
+      signal: input.signal,
+    },
+  )) {
+    if (event.type === "usage" && !event.accounted) await input.onUsage?.(event);
+    if (event.type === "text" && CHECKER_ERROR_REPLY.test(event.text.trim())) {
+      failure ||= event.text.trim();
+    }
+    if (event.type === "done" && event.text) {
+      const body = event.text.trim();
+      if (CHECKER_ERROR_REPLY.test(body)) failure = body;
+      else text = body;
+    }
+  }
+  return { text, failure };
+}
+
 export async function runAutoReviewJudge(
   input: LlmAutoReviewOptions & {
     prompt: string;
@@ -501,62 +581,15 @@ export async function runAutoReviewJudge(
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
   for (let attempt = 0; ; attempt++) {
-    let text = "";
-    let failure = "";
+    let text: string;
+    let failure: string;
     try {
-      for await (const event of input.runtime.run(
-        {
-          botId: input.botId,
-          threadId: input.threadId,
-          runId: `${input.runId}:auto-review`,
-          usageOperationKind: "setup",
-          onUsage: async (event) => {
-            await input.onUsage?.(event);
-          },
-          prompt: input.prompt,
-          instructions: autoReviewInstructions(),
-          history: [],
-          tools: [],
-          model: {
-            provider: input.checker.provider,
-            id: input.checker.model,
-            apiKey: input.oauth ? undefined : input.apiKey,
-            accountId: input.accountId,
-            gatewayId: input.gatewayId,
-            projectId: input.projectId,
-            region: input.region,
-            zeroDataRetention: input.zeroDataRetention,
-            baseUrl: input.baseUrl,
-            headers: input.headers,
-            allowPrivateEndpoint: input.allowPrivateEndpoint,
-            cacheCapabilities: input.cacheCapabilities,
-            contextWindow: input.contextWindow,
-            maxTokens: input.maxTokens,
-            reasoning: input.reasoning,
-            thinkingLevel: input.checker.thinkingLevel ?? null,
-            oauth: input.oauth,
-            callObserver: input.callObserver,
-            billing: input.billing,
-          },
-        },
-        {
-          operationId: `auto-review:${input.runId}`,
-          traceId: `auto-review:${input.runId}`,
-          spaceId: input.spaceId,
-          userId: input.userId,
-          signal,
-        },
-      )) {
-        if (event.type === "usage" && !event.accounted) await input.onUsage?.(event);
-        if (event.type === "text" && CHECKER_ERROR_REPLY.test(event.text.trim())) {
-          failure ||= event.text.trim();
-        }
-        if (event.type === "done" && event.text) {
-          const body = event.text.trim();
-          if (CHECKER_ERROR_REPLY.test(body)) failure = body;
-          else text = body;
-        }
-      }
+      ({ text, failure } = await runCheckerTurn({
+        ...input,
+        label: "auto-review",
+        instructions: autoReviewInstructions(),
+        signal,
+      }));
     } catch (error) {
       const timedOut =
         timeoutSignal.aborted ||

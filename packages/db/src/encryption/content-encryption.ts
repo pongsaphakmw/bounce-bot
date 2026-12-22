@@ -172,6 +172,13 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "thread",
   },
+  /** The person's own words, copied from their message. */
+  RunRequest: {
+    table: "run_requests",
+    fields: { request: { plainKeys: NO_PLAINTEXT_KEYS } },
+    space: { column: "spaceId" },
+    ownerRelation: "thread",
+  },
   /** What a person writes in their own calendar. */
   CalendarEvent: {
     table: "calendar_events",

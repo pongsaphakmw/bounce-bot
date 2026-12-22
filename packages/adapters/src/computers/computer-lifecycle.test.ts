@@ -3342,6 +3342,7 @@ describe("computer execution leases", () => {
         updateMany: vi.fn(async () => ({ count: 0 })),
       },
       externalEffect: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+      runRequest: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       goal: {
         deleteMany: vi.fn(async () => ({ count: 0 })),
         updateMany: vi.fn(async () => ({ count: 0 })),

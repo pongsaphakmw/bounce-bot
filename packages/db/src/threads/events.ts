@@ -45,6 +45,7 @@ import {
   lockRoutineItemScope,
   prepareRoutineItemCommit,
 } from "../runs/routine-items.js";
+import { clearChatRequests } from "../runs/run-requests.js";
 import { deleteRunSecretsInTransaction } from "../runs/run-secrets.js";
 import { isRunResponse, readRunTimingFields } from "../runs/run-timing.js";
 import { RUN_TURN_CHECKPOINT_KIND } from "../runs/run-turn-checkpoint.js";
@@ -367,8 +368,7 @@ export async function clearThread(
       select: { nextMessageSeq: true, historyCompactionGeneration: true, userId: true },
     });
     await clearThreadReads(tx, input.threadId);
-    // A cleared chat starts over, so the goal set in it goes with its messages.
-    await tx.goal.deleteMany({ where: { threadId: input.threadId } });
+    await clearChatRequests(tx, input.threadId);
     const { threadIds, activeRuns } = await runsForChatClear(tx, input);
     const now = new Date();
     const runIds = (await cancelRunsInTransaction(tx, activeRuns, now)).map((run) => run.id);

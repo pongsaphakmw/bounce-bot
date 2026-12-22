@@ -64,6 +64,7 @@ import {
   hasLab,
   modelSupportsRole,
   OPENAI_COMPATIBLE_PROVIDER_ID,
+  roleAcceptsDecisions,
 } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { SavedModelRoleChoice } from "@rakazo/db";
@@ -252,7 +253,9 @@ export function createRouterContext(deps: RouterDeps) {
         auth,
         deps.providerCatalog ?? providerCatalogCache,
       ),
-      role === "approval" ? liveDecisionCatalog(deps.prisma, deps.secrets, actor.userId, auth) : [],
+      roleAcceptsDecisions(role)
+        ? liveDecisionCatalog(deps.prisma, deps.secrets, actor.userId, auth)
+        : [],
     ]);
     const codexMerged = live.size > 0 ? applyCodexLiveCatalog(available, auth, live) : available;
     let selected = providerLive.size
@@ -272,7 +275,7 @@ export function createRouterContext(deps: RouterDeps) {
         applyProviderLiveCatalog(codexMerged, auth, providerLive, selected),
       ),
       ...personalCliEntries,
-      ...(role === "approval"
+      ...(roleAcceptsDecisions(role)
         ? decisionModelCatalog().filter((entry) =>
             modelProviderAllowed(modelProviderAllowlist(), entry.provider),
           )

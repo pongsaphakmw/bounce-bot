@@ -20,7 +20,7 @@ import {
   reviewTaskMaxChars,
   truncateReviewText,
 } from "./auto-review.prompt.js";
-import { passConfidenceFloor } from "./decision-models.js";
+import { clearsConfidenceFloor } from "./decision-models.js";
 import type { DecisionCalibration } from "./model-descriptor.js";
 
 const MAX_BOT_CHARS = 240;
@@ -92,18 +92,12 @@ export class DecisionAutoReviewProvider implements AutoReviewProvider {
       if (answer?.choice === "ask") return { decision: "ask", model };
       if (answer?.choice !== "pass")
         return { decision: "error", model, reason: "Checker returned no decision." };
-      const operatorFloor = this.options.minConfidence ?? autoReviewMinConfidence();
-      const passProbability = answer.probabilities?.pass;
-      const sure =
-        operatorFloor === undefined && typeof passProbability === "number"
-          ? passProbability >= this.options.calibration.minPassProbability
-          : typeof answer.confidence === "number" &&
-            answer.confidence >=
-              (operatorFloor ??
-                passConfidenceFloor(
-                  this.options.calibration,
-                  Object.keys(question.criteria).length,
-                ));
+      const sure = clearsConfidenceFloor(
+        this.options.calibration,
+        answer,
+        Object.keys(question.criteria).length,
+        this.options.minConfidence ?? autoReviewMinConfidence(),
+      );
       // An unsure checker asks like any other ask: a reason saying so tells the person nothing.
       if (!sure) return { decision: "ask", model };
       return { decision: "pass", model };
