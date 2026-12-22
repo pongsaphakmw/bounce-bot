@@ -1,3 +1,10 @@
+import { containsSecret } from "@rakazo/core";
+import { LOCATION_INPUT_UNAVAILABLE } from "../../personal-calendar/mac-app.prompt.js";
+import type { RunContext } from "../assembly/run-context.js";
+
+/** The approval check said no before anyone was asked; the next call of that tool asks the owner. */
+export const REVIEW_REFUSED = "action_review_refused";
+
 const codes = new WeakMap<object, string>();
 
 /**
@@ -17,3 +24,9 @@ export function refusalCode(result: unknown): string | undefined {
 
 /** A logged refusal: its code, and the connector tool a catalog call resolved to, if any. */
 export type ToolRefusal = { code: string; target?: string };
+
+export function locationInputRefusal(ctx: RunContext, input: unknown) {
+  const coordinates = ctx.state.locationSecrets;
+  if (coordinates && containsSecret(input, coordinates))
+    return refusal("location_disclosure", LOCATION_INPUT_UNAVAILABLE);
+}

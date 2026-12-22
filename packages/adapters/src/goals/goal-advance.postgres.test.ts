@@ -331,6 +331,40 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     expect(await queuedRuns()).toEqual([]);
   });
 
+  it("pauses the goal of someone the bot is no longer shared with, before its check runs", async () => {
+    const { spaceId, botId } = identity;
+    const userId = randomUUID();
+    await system.user.create({
+      data: { id: userId, name: "Member", email: `goal-${userId}@rakazo.test` },
+    });
+    // Joining the organization also joins its first Space.
+    const joined = {
+      id: randomUUID(),
+      organizationId: spaceId,
+      userId,
+      role: "member",
+      createdAt: new Date(),
+    };
+    await system.member.create({ data: joined });
+    const access = (value: string) =>
+      system.bot.update({ where: { id: botId }, data: { access: value } });
+    try {
+      const set = await goal({}, "npm test");
+      await system.goal.update({ where: { id: set.id }, data: { userId } });
+      const run = await endedRun();
+      await access("selected");
+      await advanceGoal(deps, set.id, run.id);
+      expect(await stored(set.id)).toMatchObject({ status: "paused", pauseReason: "stopped" });
+      expect(judged).toBe(0);
+      expect(checkCommand).not.toHaveBeenCalled();
+      expect(await queuedRuns()).toEqual([]);
+    } finally {
+      await access("space");
+      await system.goal.deleteMany({ where: { threadId: identity.threadId } });
+      await system.user.delete({ where: { id: userId } });
+    }
+  });
+
   it("advances a goal in a member's private chat under row security", async () => {
     const shared = identity;
     const { spaceId, userId, botId } = shared;

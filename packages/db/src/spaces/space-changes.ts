@@ -7,6 +7,7 @@ import { ChangeLatch } from "../threads/event-stream.js";
 const IDLE_WAIT_MS = 60_000;
 
 export const deploymentModelChangesScope = "deployment:model";
+export const integrationInventoryScope = (userId: string) => `inventory:${userId}`;
 export const accountPreferencesChangesScope = (userId: string) => `preferences:${userId}`;
 /** One member's own calendar in a Space, which no other member reads. */
 export const calendarChangesScope = (spaceId: string, userId: string) =>
@@ -14,7 +15,7 @@ export const calendarChangesScope = (spaceId: string, userId: string) =>
 /** A member's vaults: the account's, and those of the Spaces that keep their own. */
 export const vaultChangesScope = (userId: string) => `vault:${userId}`;
 
-const spaceChangesTopic = (spaceId: string) => `space-changes:${spaceId}`;
+export const spaceChangesTopic = (spaceId: string) => `space-changes:${spaceId}`;
 
 const PUBLISH_RETRY_MS = 15_000;
 

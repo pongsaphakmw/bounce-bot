@@ -22,9 +22,12 @@ import {
   routineNoticeTarget,
   runBeforeEnd,
   stableStringify,
+  TRANSFERRED_WATCH_ERROR,
+  transferredToolWatch,
   validateMcpRoutineEvent,
   validateRoutineWatch,
   wakeRun,
+  watchBinding,
 } from "@rakazo/adapters";
 import type { Actor, PageRoutineAction, RoutineWatch } from "@rakazo/contracts";
 import {
@@ -36,19 +39,21 @@ import {
 import {
   ACTIVE_RUN_STATUSES,
   ClientError,
-  expandSkillReferencesInPrompt,
   hasMixedOneShotSchedule,
   isOneShotRoutineCrons,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
+  assertCanChangeBot,
   IsolationError,
   isPrivateBot,
   isRecordNotFound,
   memberVisibleWhere,
   Prisma,
   routineActorVisibleWhere,
+  safeIsSpaceOwner,
   THREAD_LOCK_TRANSACTION_OPTIONS,
+  visibleBotWhere,
   withTransactionRetry,
 } from "@rakazo/db";
 import { assertRoutineModel } from "../bots/model-pins.js";
@@ -64,6 +69,7 @@ import {
   createRoutineTestRun,
   findRoutineTestRun,
   listRoutinesDto,
+  manualRoutineInstructions,
   nextRoutineDate,
   routineNextRunAt,
   routineRowData,
@@ -77,16 +83,20 @@ import type { RouterContext } from "./context.js";
 
 /** A watch the caller wrote that cannot be checked is theirs to fix; anything else is a fault. */
 async function assertRoutineWatch(
+  deps: RouterContext["deps"],
   watch: RoutineWatch,
   actor: Actor,
   bot: { id: string; computer?: { scope: string } | null },
-): Promise<void> {
-  await validateRoutineWatch({}, watch, { ...actor, botId: bot.id }, bot.computer).catch(
-    (error: unknown) => {
-      if (error instanceof RoutineWatchError) throw new ClientError("BAD_REQUEST", error.message);
-      throw error;
-    },
-  );
+) {
+  return validateRoutineWatch(
+    { connector: deps.connectors, prisma: deps.prisma },
+    watch,
+    { ...actor, botId: bot.id },
+    bot.computer,
+  ).catch((error: unknown) => {
+    if (error instanceof RoutineWatchError) throw new ClientError("BAD_REQUEST", error.message);
+    throw error;
+  });
 }
 
 async function readMcpEvents<T>(read: () => Promise<T>): Promise<T> {
@@ -108,8 +118,8 @@ export function routinesRoutes(ctx: RouterContext) {
     actor: Actor,
     bot: { id: string; computer?: { scope: string } | null },
   ) {
-    if (watch.kind !== "mcp") return assertRoutineWatch(watch, actor, bot);
-    return readMcpEvents(() => validateMcpRoutineEvent(deps, { ...actor, botId: bot.id }, watch));
+    if (watch.kind !== "mcp") return assertRoutineWatch(deps, watch, actor, bot);
+    await readMcpEvents(() => validateMcpRoutineEvent(deps, { ...actor, botId: bot.id }, watch));
   }
 
   /**
@@ -197,7 +207,8 @@ export function routinesRoutes(ctx: RouterContext) {
     const existing = await findExisting();
     if (existing) return runResult(existing);
     const skillRecords = await agentSkills.listWithContent(actor);
-    const prompt = expandSkillReferencesInPrompt(target.routine.prompt, skillRecords);
+    const instructions = await manualRoutineInstructions(deps.prisma, actor, target, skillRecords);
+    const { prompt } = instructions;
     let run: { id: string; thread: { groupId: string | null } };
     try {
       // Task + run must commit together so a nonce collision cannot leave an orphan queued Task.
@@ -222,7 +233,7 @@ export function routinesRoutes(ctx: RouterContext) {
                 { ...target, prompt },
               );
             }
-            return createRoutineTestRun(tx, actor, target, prompt, nonce);
+            return createRoutineTestRun(tx, actor, target, instructions, nonce);
           },
           pageAction ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
         ),
@@ -252,12 +263,14 @@ export function routinesRoutes(ctx: RouterContext) {
       }),
       listForMentions: authed.routines.listForMentions.handler(async ({ context, input }) => {
         const { actor } = context;
-        // Same ownership predicates as getBot, so a batch never widens what routines/list allows.
+        const spaceOwner = await safeIsSpaceOwner(deps.prisma, actor);
+        // Same visibility predicates as getBot, so a batch never widens what routines/list allows.
         const bots = await deps.prisma.bot.findMany({
           where: {
             id: { in: input.botIds },
             spaceId: actor.spaceId,
             archivedAt: null,
+            AND: [visibleBotWhere(actor.userId, spaceOwner)],
           },
           select: { id: true, userId: true },
         });
@@ -330,6 +343,7 @@ export function routinesRoutes(ctx: RouterContext) {
       create: authed.routines.create.handler(async ({ context, input }) => {
         assertRoutineSchedule(input);
         const bot = await repos.getBot(context.actor, input.botId);
+        await assertCanChangeBot(deps.prisma, context.actor, bot, { ignorePrivateMode: true });
         // Webhook, GitHub, and email deliveries run as the bot's creator and select only their routines.
         if (
           (input.webhookEnabled || input.githubEnabled || input.emailSenders) &&
@@ -340,7 +354,7 @@ export function routinesRoutes(ctx: RouterContext) {
             "Only the bot's creator can add a webhook, GitHub, or email trigger to its routines.",
           );
         }
-        if (input.watch) await validateWatch(input.watch, context.actor, bot);
+        const binding = input.watch && (await validateWatch(input.watch, context.actor, bot));
         if (input.emailSenders) {
           await assertEmailTrigger(deps.prisma, deps.env.inboundEmailDomain, bot.id);
         }
@@ -360,6 +374,8 @@ export function routinesRoutes(ctx: RouterContext) {
           { end: true, nextRun: true },
         );
         if (endError) throw new ClientError("BAD_REQUEST", endError);
+        if (binding && input.watch)
+          data.watch = { ...input.watch, ...binding } as Prisma.InputJsonValue;
         const row = await deps.prisma.routine.create({ data });
         await announceRoutine(context.actor, bot, row);
         await postRoutineNotice(deps, {
@@ -390,6 +406,7 @@ export function routinesRoutes(ctx: RouterContext) {
           }
         }
         const bot = await repos.getBot(context.actor, existing.botId);
+        await assertCanChangeBot(deps.prisma, context.actor, bot, { ignorePrivateMode: true });
         const active = input.active ?? existing.active;
         const crons = input.crons ?? existing.crons;
         const timezone = input.timezone ?? existing.timezone;
@@ -464,6 +481,14 @@ export function routinesRoutes(ctx: RouterContext) {
         }
         // A stored watch that no longer reads is still the routine's trigger until it is replaced.
         const keepsUnreadableWatch = input.watch === undefined && existing.watch != null && !watch;
+        let binding =
+          input.watch?.kind === "tool" &&
+          previousWatch?.kind === "tool" &&
+          input.watch.tool === previousWatch.tool
+            ? watchBinding(existing)
+            : undefined;
+        if (active && transferredToolWatch(input.watch === undefined ? existing.watch : binding))
+          throw new ClientError("BAD_REQUEST", TRANSFERRED_WATCH_ERROR);
         const watchChanged =
           input.watch !== undefined &&
           stableStringify(input.watch) !== stableStringify(previousWatch);
@@ -481,7 +506,8 @@ export function routinesRoutes(ctx: RouterContext) {
           previousWatch?.kind === "restock" &&
           watch.url === previousWatch.url &&
           watch.variant === previousWatch.variant;
-        if (input.watch && !sameMcpEvent) await validateWatch(input.watch, context.actor, bot);
+        if (input.watch && !sameMcpEvent && !binding?.routeKey && !binding?.installId)
+          binding = await validateWatch(input.watch, context.actor, bot);
         if (
           crons.length === 0 &&
           !webhookEnabled &&
@@ -654,7 +680,11 @@ export function routinesRoutes(ctx: RouterContext) {
               // Changing an MCP watch's interval preserves its subscription cursor.
               ...(input.watch === undefined
                 ? {}
-                : { watch: (input.watch as Prisma.InputJsonValue | null) ?? Prisma.DbNull }),
+                : {
+                    watch: input.watch
+                      ? ({ ...input.watch, ...binding } as Prisma.InputJsonValue)
+                      : Prisma.DbNull,
+                  }),
               ...(watchChanged && !sameMcpEvent && !sameRestockTarget
                 ? { watchState: Prisma.DbNull }
                 : {}),
@@ -737,6 +767,11 @@ export function routinesRoutes(ctx: RouterContext) {
           },
         });
         if (!existing) throw new IsolationError();
+        // A routine's creator can always delete their own routine even if downgraded or removed.
+        if (existing.userId !== context.actor.userId) {
+          const bot = await repos.getBot(context.actor, existing.botId, { includeArchived: true });
+          await assertCanChangeBot(deps.prisma, context.actor, bot, { ignorePrivateMode: true });
+        }
         await deps.prisma.routine.delete({ where: { id: existing.id } });
         await deps.jobs.cancel(routineJobKey(existing.id));
         await postRoutineNotice(deps, {

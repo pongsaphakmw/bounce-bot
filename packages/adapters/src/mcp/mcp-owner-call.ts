@@ -10,8 +10,8 @@ import {
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { McpOwnerCallOutcome } from "@rakazo/adapter-kit";
 import { sanitizeConnectorError } from "../integrations/connector-safety.js";
-import { McpReauthorizationRequiredError } from "./mcp-oauth-errors.js";
 import { needsMcpOAuthClient } from "./mcp-server-health.js";
+import { McpReauthorizationRequiredError } from "./oauth/mcp-oauth-errors.js";
 import { RemoteRequestSentError } from "./remote-mcp.js";
 
 /** The owner must sign in again; `httpStatus` is set when the server answered with one. */

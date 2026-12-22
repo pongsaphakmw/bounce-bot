@@ -1,8 +1,16 @@
 import { GOAL_MAX_TURNS } from "@rakazo/contracts";
 import type { GoalCommand } from "@rakazo/core";
-import { parseGoalCommand } from "@rakazo/core";
+import { ClientError, parseGoalCommand } from "@rakazo/core";
 import type { GoalRow, Prisma } from "@rakazo/db";
-import { endGoal, goalSelect, pauseGoal, resumeGoal, setGoal } from "@rakazo/db";
+import {
+  assertCanChangeBot,
+  endGoal,
+  goalSelect,
+  IsolationError,
+  pauseGoal,
+  resumeGoal,
+  setGoal,
+} from "@rakazo/db";
 import { goalCommandReplyPrompt, goalKickoffPrompt } from "./goal.prompt.js";
 
 const INVALID_REASONS: Record<Extract<GoalCommand, { kind: "invalid" }>["reason"], string> = {
@@ -11,6 +19,7 @@ const INVALID_REASONS: Record<Extract<GoalCommand, { kind: "invalid" }>["reason"
   verify_too_long: "The goal's check command is too long.",
 };
 const NOT_THE_OWNER = "This chat's goal was set by someone else, and only they can change it.";
+const CANNOT_EDIT = "Only people who can edit this bot can set a goal with a check command.";
 const NO_COMPUTER = "A goal with a check command needs a bot that has a computer.";
 
 interface GoalCommandInput {
@@ -23,17 +32,37 @@ interface GoalCommandInput {
   messageId: string;
 }
 
-/** Why a goal cannot be set here, or null: someone else's goal stands, or no computer to check on. */
+/**
+ * Why a goal cannot be set here, or null: someone else's goal stands, or the check command has no
+ * computer to run on or needs the right to edit the bot, as a routine's does.
+ */
 export async function goalSetRefusal(
   tx: Prisma.TransactionClient,
-  input: Pick<GoalCommandInput, "botId" | "userId">,
+  input: Pick<GoalCommandInput, "spaceId" | "botId" | "userId">,
   goal: Pick<GoalRow, "userId"> | null,
   verifyCommand: string | undefined,
 ): Promise<string | null> {
   if (goal && goal.userId !== input.userId) return NOT_THE_OWNER;
   if (!verifyCommand) return null;
-  const bot = await tx.bot.findUnique({ where: { id: input.botId }, select: { computerId: true } });
-  return bot?.computerId ? null : NO_COMPUTER;
+  const bot = await tx.bot.findUnique({
+    where: { id: input.botId },
+    select: {
+      id: true,
+      userId: true,
+      conversationMode: true,
+      access: true,
+      spaceRole: true,
+      computerId: true,
+    },
+  });
+  if (!bot?.computerId) return NO_COMPUTER;
+  try {
+    await assertCanChangeBot(tx, input, bot, { ignorePrivateMode: true });
+    return null;
+  } catch (error) {
+    if (error instanceof ClientError || error instanceof IsolationError) return CANNOT_EDIT;
+    throw error;
+  }
 }
 
 /**

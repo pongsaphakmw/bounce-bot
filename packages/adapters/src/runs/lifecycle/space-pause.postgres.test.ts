@@ -28,7 +28,9 @@ describePostgres("work in a paused Space (PostgreSQL)", () => {
     enqueue: async (job: BackgroundJob) => {
       enqueued.push(job);
     },
-    enqueueIn: async () => undefined,
+    enqueueIn: async (_tx: unknown, job: BackgroundJob) => {
+      enqueued.push(job);
+    },
     enqueueManyIn: async () => undefined,
     cancelIn: async () => undefined,
     cancel: async () => undefined,

@@ -18,6 +18,7 @@ import type { ToolCall } from "../runs/tools/run-tool-gate.js";
 import { planTools } from "../runs/tools/run-tools-plan.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { loadGoalActivity } from "./goal-activity.js";
+import { goalSetRefusal } from "./goal-command.js";
 import { listGoalProgress } from "./goal-progress.js";
 
 const url = process.env.DATABASE_URL;
@@ -196,6 +197,48 @@ describePostgres("the goals a bot's panel lists (PostgreSQL)", () => {
         data: { conversationMode: "shared" },
       });
       await system.thread.delete({ where: { id: chat.id } });
+    }
+  });
+
+  it("shows a restricted bot's goal only to the people it is shared with", async () => {
+    const other = { spaceId: owner.spaceId, userId: stranger.userId };
+    const share = { ...other, botId: owner.botId };
+    // Joining the organization also joins its first Space.
+    const joined = {
+      id: randomUUID(),
+      organizationId: owner.spaceId,
+      userId: stranger.userId,
+      role: "member",
+      createdAt: new Date(),
+    };
+    await system.member.create({ data: joined });
+    const set = await goal(owner);
+    const listed = async () =>
+      (await runAsTenant(other, () => listGoalProgress(db.prisma, other, owner.botId))).map(
+        (row) => row.id,
+      );
+    const refusal = () => system.$transaction((tx) => goalSetRefusal(tx, share, null, "npm test"));
+    try {
+      expect(await listed()).toEqual([set.id]);
+      await system.bot.update({ where: { id: owner.botId }, data: { access: "selected" } });
+      expect(await listed()).toEqual([]);
+      await expect(
+        runAsTenant(other, () => loadGoalActivity(db.prisma, other, { goalId: set.id })),
+      ).rejects.toMatchObject({ kind: "NOT_FOUND" });
+      expect(await refusal()).toMatch(/can edit this bot/);
+
+      const member = await system.botMember.create({ data: { ...share, role: "user" } });
+      expect(await listed()).toEqual([set.id]);
+      // Its check command runs on the bot's computer after every turn, so using the bot is not enough.
+      expect(await refusal()).toMatch(/can edit this bot/);
+      await system.botMember.update({
+        where: { botId_userId: { botId: member.botId, userId: member.userId } },
+        data: { role: "editor" },
+      });
+      expect(await refusal()).toBeNull();
+    } finally {
+      await system.bot.update({ where: { id: owner.botId }, data: { access: "space" } });
+      await system.member.delete({ where: { id: joined.id } });
     }
   });
 

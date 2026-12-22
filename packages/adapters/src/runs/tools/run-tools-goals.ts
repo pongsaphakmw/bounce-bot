@@ -47,7 +47,7 @@ export const goalTools: ToolHandlers = {
       const goal = await tx.goal.findUnique({ where: { threadId: thread.id }, select: goalSelect });
       const cannot = await goalSetRefusal(
         tx,
-        { botId: bot.id, userId: run.userId },
+        { spaceId: run.spaceId, botId: bot.id, userId: run.userId },
         goal,
         verifyCommand,
       );

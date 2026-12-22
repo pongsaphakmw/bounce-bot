@@ -1,2 +1,10 @@
 "NSMicrophoneUsageDescription" = "Bounce Bot usa el micrófono para el dictado y las llamadas de voz con tus bots.";
 "NSSpeechRecognitionUsageDescription" = "Bounce Bot convierte lo que dices en texto para el dictado y las llamadas de voz con tus bots.";
+"NSCalendarsFullAccessUsageDescription" = "Permite que Bounce Bot lea y añada eventos en los calendarios que elijas para tus bots.";
+"NSCalendarsUsageDescription" = "Permite que Bounce Bot lea y añada eventos en los calendarios que elijas para tus bots.";
+"NSRemindersFullAccessUsageDescription" = "Permite que Bounce Bot lea, añada y complete recordatorios en las listas que elijas para tus bots.";
+"NSRemindersUsageDescription" = "Permite que Bounce Bot lea, añada y complete recordatorios en las listas que elijas para tus bots.";
+"NSContactsUsageDescription" = "Permite que Bounce Bot busque personas en tus contactos para tus bots.";
+"NSAppleEventsUsageDescription" = "Permite que Bounce Bot use las apps de tu Mac para tus bots cuando confirmes cada solicitud.";
+"NSLocationUsageDescription" = "Permite que Bounce Bot comparta tu ubicación con tus bots cuando lo apruebes.";
+"NSLocationWhenInUseUsageDescription" = "Permite que Bounce Bot comparta tu ubicación con tus bots cuando lo apruebes.";

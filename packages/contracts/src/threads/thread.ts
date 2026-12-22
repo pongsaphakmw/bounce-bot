@@ -65,6 +65,8 @@ export const ThreadSnapshotSchema = z.object({
   members: z.array(GroupMemberSchema).optional(),
   run: RunSchema.nullable(),
   activeRuns: z.array(RunSchema).optional(),
+  /** Group event delivery can lag the run's end, including after a success cleared the banner. */
+  latestTerminal: RunSchema.pick({ id: true, createdAt: true, completedAt: true }).optional(),
   computer: ComputerStatusSchema.optional(),
   /** The goal set in this chat, while one is. */
   goal: ThreadGoalSchema.nullable().optional(),

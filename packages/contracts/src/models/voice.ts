@@ -32,8 +32,14 @@ export const VoiceCatalogEntrySchema = z.object({
   languages: z.boolean().optional(),
   /** The provider lists its speech models, so the model field can suggest them. */
   speechModels: z.boolean().optional(),
+  /** The speech model used when the connection leaves the override blank. */
+  defaultSpeechModel: z.string().optional(),
   /** A voice id can be typed, because a model's voices may be missing from its listing. */
   freeformVoice: z.boolean().optional(),
+  /** The provider can look up a single voice by id, so Settings can verify a pasted voice id. */
+  voiceLookup: z.boolean().optional(),
+  /** The provider supports low-latency bidirectional live speech-to-speech sessions. */
+  realtime: z.boolean().optional(),
 });
 export type VoiceCatalogEntry = z.infer<typeof VoiceCatalogEntrySchema>;
 
@@ -75,8 +81,12 @@ export type VoiceCredential = z.infer<typeof VoiceCredentialSchema>;
 
 export const VoiceStatusSchema = z.object({
   configured: z.boolean(),
+  included: z.enum(["active", "available"]).optional(),
   ready: z.boolean(),
   transcribe: z.boolean(),
+  /** True when the configured provider supports native live speech-to-speech sessions. */
+  realtime: z.boolean().optional(),
+  liveFallbacks: z.boolean().optional(),
   provider: z.string().nullable(),
   voiceId: z.string(),
 });

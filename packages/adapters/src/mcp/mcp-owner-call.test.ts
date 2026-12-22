@@ -54,18 +54,32 @@ type Where = {
     allSpaces?: boolean;
     availableIn?: { some: { spaceId: string } };
   }>;
-  AND?: Array<{ OR?: Array<{ id?: { in: string[] }; installId?: { in: string[] } }> }>;
+  AND?: Array<{
+    OR?: Array<{
+      id?: { in: string[] };
+      installId?: { in: string[] } | null;
+      user?: { members: { some: { organization: { allowPersonalMcp: boolean } } } };
+    }>;
+  }>;
 };
 
 /** Applies the filter `ownMcpServerIn` builds, so a call that asks for too much finds nothing. */
-function matches(row: ServerRow, where: Where): boolean {
+function matches(row: ServerRow, where: Where, personalMcp: boolean): boolean {
   const { id, enabled, userId, OR, AND = [], ...rest } = where;
   if (Object.keys(rest).length > 0) throw new Error("unsupported filter");
   return (
     (id === undefined || row.id === id) &&
     (enabled === undefined || row.enabled === enabled) &&
     (userId === undefined || row.userId === userId) &&
-    AND.every((policy) => !policy.OR || policy.OR.some((tool) => tool.id?.in.includes(row.id))) &&
+    AND.every(
+      (policy) =>
+        !policy.OR ||
+        policy.OR.some(
+          (tool) =>
+            tool.id?.in.includes(row.id) ||
+            tool.user?.members.some.organization.allowPersonalMcp === personalMcp,
+        ),
+    ) &&
     (OR === undefined ||
       OR.some(
         (clause) =>
@@ -76,12 +90,14 @@ function matches(row: ServerRow, where: Where): boolean {
   );
 }
 
-function fakePrisma(row: ServerRow, options: { assigned?: boolean } = {}) {
+function fakePrisma(row: ServerRow, options: { assigned?: boolean; personalMcp?: boolean } = {}) {
   const updateMany = vi.fn(async (_args: unknown) => ({ count: 1 }));
   const prisma = {
     spacePolicy: { findUnique: async () => null },
     mcpServer: {
-      findFirst: vi.fn(async ({ where }: { where: Where }) => (matches(row, where) ? row : null)),
+      findFirst: vi.fn(async ({ where }: { where: Where }) =>
+        matches(row, where, options.personalMcp ?? true) ? row : null,
+      ),
       findMany: async () => [],
       updateMany,
     },
@@ -208,6 +224,16 @@ describe("McpConnector.callForOwner", () => {
     expect(outcome).toMatchObject({ status: "ok", result: { content: [{ text: "ok" }] } });
   });
 
+  it("finds nothing where the organization turned members' own servers off", async () => {
+    const state = newServer();
+    stubServer(state);
+    const { prisma } = fakePrisma(ROW, { personalMcp: false });
+    expect(await connector(prisma).callForOwner(OWNER, echo, callOptions())).toEqual({
+      status: "missing",
+    });
+    expect(state.calls).toEqual([]);
+  });
+
   it("keeps the tool's own failure as a result", async () => {
     const state = newServer();
     state.call = (id) =>
@@ -311,7 +337,7 @@ describe("McpConnector.callForOwner", () => {
     await vi.waitFor(() =>
       expect(updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: ROW.id, revision: 1 },
+          where: { AND: [{ id: ROW.id, revision: 1 }, expect.anything()] },
           data: expect.objectContaining({ healthStatus: "error" }),
         }),
       ),
@@ -444,7 +470,7 @@ describe("calendar profile recorded with a server's health", () => {
     await vi.waitFor(() =>
       expect(updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: ROW.id, revision: 2 },
+          where: { AND: [{ id: ROW.id, revision: 2 }, expect.anything()] },
           data: expect.objectContaining({
             calendarProfile: "fake-profile",
             calendarProfileRevision: 2,

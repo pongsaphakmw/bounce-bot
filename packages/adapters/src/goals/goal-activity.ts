@@ -12,12 +12,12 @@ import type {
 import { GOAL_ACTIVITY_PAGE_SIZE } from "@rakazo/contracts";
 import { ClientError, withToolHistory } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
-import { readableBotWhere, readableGoalWhere, storedMessageBlocks } from "@rakazo/db";
+import { readableGoalWhere, storedMessageBlocks } from "@rakazo/db";
 import { parsedToolHistory } from "../runs/assembly/reply-context.js";
 import { triggerHoldsTransientProgress } from "../runs/lifecycle/run-progress.js";
-import { toolActivity } from "../tools/tool-activity.js";
+import { toolActivity } from "../runtime/pi/tools/tool-activity.js";
 import { goalRunTurn } from "./goal-advance.js";
-import { goalStates } from "./goal-progress.js";
+import { goalStates, openBotsWhere } from "./goal-progress.js";
 
 const OUTCOMES = ["succeeded", "failed", "stopped"] as const;
 
@@ -35,7 +35,10 @@ export async function loadGoalActivity(
 ): Promise<GoalActivity> {
   const goal = await prisma.goal.findFirst({
     where: {
-      AND: [{ id: input.goalId, bot: readableBotWhere(reader) }, readableGoalWhere(reader.userId)],
+      AND: [
+        { id: input.goalId, bot: await openBotsWhere(prisma, reader) },
+        readableGoalWhere(reader.userId),
+      ],
     },
     select: {
       id: true,

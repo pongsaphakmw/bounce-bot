@@ -14,6 +14,7 @@ import {
   assertBotChatOpen,
   assertSpaceNotPaused,
   ChatMovedError,
+  canViewBot,
   endGoal,
   goalSelect,
   HOLDS_CHAT,
@@ -156,6 +157,9 @@ async function checkGoal(
     select: { status: true, endReason: true },
   });
   if (!run || run.status === "cancelled") return { kind: "wait" };
+  // Someone the bot was taken away from has no turns or checks on it, as for their routines.
+  if (!(await canViewBot(deps.prisma, goal, goal.botId)))
+    return { kind: "pause", reason: "stopped" };
   if (run.status === "failed") return { kind: "pause", reason: "run_failed" };
   const reply = await deps.prisma.message.findFirst({
     where: { runId, role: "bot" },

@@ -9,7 +9,7 @@ import { flush } from "@rakazo/core/test-async";
 import type { DbContext } from "@rakazo/db";
 import { calendarChangesScope, currentDbContext } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
-import type { McpOAuthSummary } from "../mcp/mcp-oauth.js";
+import type { McpOAuthSummary } from "../mcp/oauth/mcp-oauth.js";
 import { CalendarService } from "./calendar-service.js";
 
 const actor = { spaceId: "space-1", userId: "user-1" };
@@ -73,18 +73,32 @@ type Where = {
     allSpaces?: boolean;
     availableIn?: { some: { spaceId: string } };
   }>;
-  AND?: Array<{ OR?: Array<{ id?: { in: string[] }; installId?: { in: string[] } }> }>;
+  AND?: Array<{
+    OR?: Array<{
+      id?: { in: string[] };
+      installId?: { in: string[] } | null;
+      user?: { members: { some: { organization: { allowPersonalMcp: boolean } } } };
+    }>;
+  }>;
 };
 
 /** Applies the filter `ownMcpServerIn` builds, so a read that asks for too much finds nothing. */
-function matches(row: Row, where: Where): boolean {
+function matches(row: Row, where: Where, personalMcp: boolean): boolean {
   const { id, enabled, userId, OR, AND = [], ...rest } = where;
   if (Object.keys(rest).length > 0) throw new Error("unsupported filter");
   return (
     (id === undefined || row.id === id) &&
     (enabled === undefined || row.enabled === enabled) &&
     (userId === undefined || row.userId === userId) &&
-    AND.every((policy) => !policy.OR || policy.OR.some((tool) => tool.id?.in.includes(row.id))) &&
+    AND.every(
+      (policy) =>
+        !policy.OR ||
+        policy.OR.some(
+          (tool) =>
+            tool.id?.in.includes(row.id) ||
+            tool.user?.members.some.organization.allowPersonalMcp === personalMcp,
+        ),
+    ) &&
     (OR === undefined ||
       OR.some(
         (clause) =>
@@ -158,6 +172,8 @@ function setup(
     ownRows?: unknown[];
     /** The Space policy's allowed tools; every tool is allowed without it. */
     allowedTools?: string[];
+    /** Whether the organization lets members connect MCP servers of their own. */
+    personalMcp?: boolean;
   } = {},
 ) {
   const rows = options.rows ?? [server("server-1")];
@@ -178,13 +194,11 @@ function setup(
     return { status: "ok" as const };
   });
   const summaryFor = vi.fn(async (row: { id: string }) => options.oauth?.[row.id] ?? SIGNED_IN);
+  const found = (where: Where) =>
+    rows.filter((row) => matches(row, where, options.personalMcp ?? true));
   const mcpServer = {
-    findMany: vi.fn(async ({ where }: { where: Where }) =>
-      rows.filter((row) => matches(row, where)),
-    ),
-    findFirst: vi.fn(
-      async ({ where }: { where: Where }) => rows.find((row) => matches(row, where)) ?? null,
-    ),
+    findMany: vi.fn(async ({ where }: { where: Where }) => found(where)),
+    findFirst: vi.fn(async ({ where }: { where: Where }) => found(where)[0] ?? null),
   };
   const spacePolicy = {
     findUnique: async () =>
@@ -261,6 +275,13 @@ describe("connected calendar sources", () => {
     const { sources } = await calendar.sources(actor);
     expect(sources.slice(1)).toEqual([expect.objectContaining({ connectorId: "server-2" })]);
     expect(callForOwner.mock.calls.map(([, call]) => call.serverId)).toEqual(["server-2"]);
+  });
+
+  it("shows no server of the member's own where the organization turned those off", async () => {
+    const { calendar, callForOwner } = setup({ personalMcp: false });
+    const { sources } = await calendar.sources(actor);
+    expect(sources).toHaveLength(1);
+    expect(callForOwner).not.toHaveBeenCalled();
   });
 
   it("checks a server at an old revision once, in the member's tenant, and signals once it serves calendars", async () => {

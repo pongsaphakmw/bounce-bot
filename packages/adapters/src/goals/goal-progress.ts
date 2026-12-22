@@ -1,13 +1,31 @@
 import type { GoalPauseReason, GoalProgress, GoalState } from "@rakazo/contracts";
 import { WORKING_RUN_STATUSES } from "@rakazo/core";
-import type { PrismaClient, ThreadEvents } from "@rakazo/db";
-import { conversationRunsWhere, readableBotWhere, readableGoalWhere } from "@rakazo/db";
+import type { Prisma, PrismaClient, ThreadEvents } from "@rakazo/db";
+import {
+  conversationRunsWhere,
+  readableGoalWhere,
+  safeIsSpaceOwner,
+  visibleBotWhere,
+} from "@rakazo/db";
 import { createdByWhere } from "../bots/child-bots.js";
 import type { WorkPlanResult } from "../tasks/work-plan.js";
 import { findStalledGoals, GOAL_STALLED_AFTER_MS, goalChatRunsWhere } from "./goal-sweep.js";
 
 /** A stuck goal is what the list is looked at for, so it comes first. */
 const STATE_ORDER: Record<GoalState, number> = { stalled: 0, working: 1, waiting: 2, paused: 3 };
+
+/** The bots whose chats this person may open now. */
+export async function openBotsWhere(
+  prisma: PrismaClient,
+  reader: { spaceId: string; userId: string },
+): Promise<Prisma.BotWhereInput> {
+  const spaceOwner = await safeIsSpaceOwner(prisma, reader);
+  return {
+    spaceId: reader.spaceId,
+    archivedAt: null,
+    AND: [visibleBotWhere(reader.userId, spaceOwner)],
+  };
+}
 
 /**
  * The goals a bot's panel shows, each with where it stands: the one in the bot's own chat, then
@@ -23,7 +41,7 @@ export async function listGoalProgress(
 ): Promise<GoalProgress[]> {
   const bots = await prisma.bot.findMany({
     where: {
-      ...readableBotWhere(reader),
+      ...(await openBotsWhere(prisma, reader)),
       OR: [{ id: botId }, createdByWhere({ botId, spaceId: reader.spaceId })],
     },
     select: { id: true, name: true },
