@@ -24,6 +24,7 @@ import type * as CheckCommand from "../computers/computer-check-command.js";
 import { runCheckCommand } from "../computers/computer-check-command.js";
 import { overLimitStopText } from "../runs/turn/tool-loop.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
+import { EncryptedSecretStore } from "../secrets/secrets.js";
 import { WORK_PLAN_TOOL } from "../tasks/work-plan.js";
 import type { GoalDeps } from "./goal-advance.js";
 import { advanceGoal, goalRunNonce } from "./goal-advance.js";
@@ -50,8 +51,10 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
   let verdict: string | Promise<string>;
   let judged: number;
   let judgePrompts: string[];
+  let judgeSecrets: (string[] | undefined)[];
   let backups: BackgroundJob[];
   const address = `goal-${randomUUID()}@rakazo.test`;
+  const secretStore = new EncryptedSecretStore("test-only-encryption-key");
 
   beforeAll(async () => {
     db = createDb(url!);
@@ -70,6 +73,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     woken = [];
     judged = 0;
     judgePrompts = [];
+    judgeSecrets = [];
     backups = [];
     verdict = JSON.stringify({ verdict: "not_met", reason: "Two pages are unchecked." });
     deps = {
@@ -84,13 +88,18 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
       },
       events: { notify: async () => undefined },
       runtime: {
-        async *run(request: { prompt: string }): AsyncIterable<AgentRuntimeEvent> {
+        async *run(request: {
+          prompt: string;
+          secrets?: string[];
+        }): AsyncIterable<AgentRuntimeEvent> {
           judged += 1;
           judgePrompts.push(request.prompt);
+          judgeSecrets.push(request.secrets);
           yield { type: "done", text: await verdict };
         },
       },
       resolveModel: async () => ({ provider: "scripted", id: "scripted" }),
+      secretStore,
     } as unknown as GoalDeps;
   });
   afterAll(async () => {
@@ -231,6 +240,31 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     expect(judgePrompts[0]).toContain("every page loads");
     expect(judgePrompts[0]).toContain("The pricing page works.");
     expect(judgePrompts[0]).toContain("HTTP 200 Pricing plans");
+  });
+
+  it("names the owner's saved secrets to the judge's run, so its traces hide them", async () => {
+    const set = await goal();
+    const id = randomUUID();
+    const key = "fake-api-key-0123456789";
+    const { ciphertext } = await secretStore.put(
+      key,
+      { ...identity, operationId: id, traceId: id, signal: new AbortController().signal },
+      { recordId: id },
+    );
+    await system.vaultCredential.create({
+      data: {
+        id,
+        userId: identity.userId,
+        name: `goal-${id}`,
+        origin: "https://example.test",
+        auth: { type: "bearer" },
+        ciphertext,
+      },
+    });
+
+    await advanceGoal(deps, set.id, (await endedRun()).id);
+
+    expect(judgeSecrets).toEqual([expect.arrayContaining([key])]);
   });
 
   it("checks the goal when a run really ends, whoever started it, and keeps a backup job", async () => {

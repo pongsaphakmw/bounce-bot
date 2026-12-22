@@ -6,6 +6,7 @@ import * as z from "zod";
 import { parseModelJson } from "../models/model-json.js";
 import { parsedToolHistory } from "../runs/assembly/reply-context.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
+import { loadLoginPasswordRedactions } from "../secrets/bot-secrets.js";
 import { GOAL_JUDGE_INSTRUCTIONS, GOAL_NOTE_MAX_LENGTH, goalJudgePrompt } from "./goal.prompt.js";
 
 export const GOAL_JUDGE_TIMEOUT_MS = 60_000;
@@ -22,7 +23,7 @@ const VerdictSchema = z.object({
 });
 export type GoalVerdict = z.infer<typeof VerdictSchema>;
 
-type GoalJudgeDeps = Pick<ExecutorDeps, "prisma" | "runtime"> & {
+type GoalJudgeDeps = Pick<ExecutorDeps, "prisma" | "runtime" | "secretStore"> & {
   resolveModel: (scope: {
     userId: string;
     spaceId: string;
@@ -122,6 +123,8 @@ export async function judgeGoal(
       history: [],
       tools: [],
       model: { ...model, thinkingLevel: "low" },
+      // Hidden from content traces, as in the bot's own turns.
+      secrets: await loadLoginPasswordRedactions(deps.prisma, deps.secretStore, goal),
       // An empty answer must fail the check below, not become the runtime's fallback text.
       allowSilentEmpty: true,
     },
