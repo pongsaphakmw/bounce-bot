@@ -10,7 +10,12 @@ const ReplySnapshotSchema = z.object({
   messageSegments: z.array(MessageBlock),
   pendingToolNames: z.array(z.string()),
   toolCalls: z.array(
-    z.object({ label: z.string(), executionId: z.string(), tool: z.string().optional() }),
+    z.object({
+      label: z.string(),
+      executionId: z.string(),
+      tool: z.string().optional(),
+      args: z.string().optional(),
+    }),
   ),
   toolOutcomes: z.array(z.tuple([z.string(), z.enum(["succeeded", "failed", "stopped"])])),
   toolStepCalls: z.array(z.tuple([z.string(), ToolStepCallSchema])),
@@ -34,6 +39,9 @@ const ReplySnapshotSchema = z.object({
   steeringResets: z.number().optional(),
   lastSteeringResetAt: z.number().optional(),
   turnStartedAtMs: z.number().optional(),
+  requestCheck: z
+    .object({ open: z.number(), missed: z.number().optional(), continued: z.boolean() })
+    .optional(),
 });
 export type ReplySnapshot = z.infer<typeof ReplySnapshotSchema>;
 
@@ -78,6 +86,7 @@ export function snapshotReply(reply: ReplyState): ReplySnapshot {
       lastSteeringResetAt: reply.lastSteeringResetAt,
     }),
     turnStartedAtMs: reply.turnStartedAtMs,
+    ...(reply.requestCheck && { requestCheck: reply.requestCheck }),
   };
 }
 

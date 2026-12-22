@@ -66,7 +66,7 @@ export async function openRequestParts(ctx: RunContext): Promise<OpenRequestPart
   return (await loadRunRequests(ctx.deps.prisma, ctx.runId)).open;
 }
 
-function tracksRequests({ deps, run }: RunContext): boolean {
+export function tracksRequests({ deps, run }: RunContext): boolean {
   return deps.experiments?.variant("request-tracking", run.userId) === "tracked";
 }
 

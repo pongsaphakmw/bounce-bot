@@ -76,6 +76,7 @@ export * from "./runs/lease-signals.js";
 export * from "./runs/other-members-runs.js";
 export * from "./runs/routine-items.js";
 export * from "./runs/routine-run-health.js";
+export type { RequestCheck, RunEndLog } from "./runs/run-end-log.js";
 export * from "./runs/run-requests.js";
 export * from "./runs/run-secrets.js";
 export * from "./runs/run-timing.js";
@@ -109,6 +110,7 @@ export {
   followThreadEvents,
   notifyRealtime,
   observeThreadChanges,
+  threadTopic,
 } from "./threads/event-stream.js";
 export * from "./threads/events.js";
 export * from "./threads/message-blocks.js";

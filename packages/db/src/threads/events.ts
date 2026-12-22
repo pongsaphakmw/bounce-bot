@@ -45,6 +45,8 @@ import {
   lockRoutineItemScope,
   prepareRoutineItemCommit,
 } from "../runs/routine-items.js";
+import type { RunEndLog } from "../runs/run-end-log.js";
+import { runEndLogFields } from "../runs/run-end-log.js";
 import { clearChatRequests } from "../runs/run-requests.js";
 import { deleteRunSecretsInTransaction } from "../runs/run-secrets.js";
 import { isRunResponse, readRunTimingFields } from "../runs/run-timing.js";
@@ -191,7 +193,7 @@ export interface FinalizeRunResult {
   messageId?: string;
 }
 
-interface FinalizeRunBase {
+interface FinalizeRunBase extends RunEndLog {
   spaceId: string;
   threadId: string;
   botId: string;
@@ -200,8 +202,6 @@ interface FinalizeRunBase {
   attemptId: string;
   leaseOwner: string;
   leaseFence: number;
-  /** How many times the open-steps reminder fired in the attempt that ended the run, for its log line. */
-  workPlanReminders?: number;
   /**
    * Runs last in the finalize transaction, so work recorded for the run's end (the backup job of
    * a goal check) exists only if the run ended. Returns the goal to check, if any.
@@ -844,9 +844,7 @@ export async function finalizeRun(
     "run.id": input.runId,
     "run.outcome": input.outcome,
     "run.end_reason": runEndReason(input),
-    ...(input.workPlanReminders === undefined
-      ? {}
-      : { "run.work_plan_reminders": input.workPlanReminders }),
+    ...runEndLogFields(input),
     ...timing,
     "space.id": input.spaceId,
     "thread.id": input.threadId,

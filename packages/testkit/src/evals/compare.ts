@@ -29,6 +29,7 @@ const ReportSchema = z.looseObject({
   provider: z.string().nullable(),
   // Reports from before the reply-mode option always ran in chat mode.
   replyMode: z.enum(["chat", "messages"]).default("chat"),
+  experiments: z.string().nullish(),
   cacheCapabilities: z
     .unknown()
     .optional()
@@ -137,6 +138,9 @@ async function main(args: string[]) {
       `Judge endpoint, output limit and reasoning settings: unknown in ${unrecordedJudgeSettings.join(" and ")}`,
     );
   }
+  // The sides of an A/B test are what a comparison may differ in, so they are named, not refused.
+  const sides = [baseline, candidate].map(({ report }) => report.experiments ?? "none");
+  if (sides.some((side) => side !== "none")) console.log(`Experiments: ${sides.join(" -> ")}`);
   const baselineNotRun = notRun(baseline.trials);
   printTrials("Regressions (passed -> failed):", regressions);
   printTrials("Not run in candidate:", notRun(candidate.trials));

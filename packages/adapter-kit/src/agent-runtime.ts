@@ -305,6 +305,11 @@ export interface AgentRunRequest {
   onTranscript?: (transcript: string) => void;
   /** Called each time the reminder about open work plan steps is sent to the model. */
   onWorkPlanReminder?: () => void;
+  /**
+   * The consumer answers an `ending` event before a turn the model finished ends. A runtime that
+   * supports it waits for the answer; one that does not just ends the turn.
+   */
+  confirmsEnding?: boolean;
   /** Atomically claim durable user steering at the runtime's next safe turn boundary. */
   claimSteering?: (seenIds: string[]) => Promise<AgentSteeringMessage[]>;
   /**
@@ -471,6 +476,12 @@ export type AgentRuntimeEvent =
    * turn ends; `answer(false)` keeps the turn going here.
    */
   | { type: "yielded"; retryAt?: number; checkpoint: string; answer: (handedBack: boolean) => void }
+  /**
+   * The model finished its reply and the turn is about to end. Sent only with `confirmsEnding`.
+   * The consumer answers with what the reply passed over, in the words of whoever asked, for the
+   * model to go on with; an empty answer lets the turn end.
+   */
+  | { type: "ending"; answer: (missed: readonly string[]) => void }
   | {
       type: "subagent";
       agentId: string;

@@ -31,6 +31,7 @@ import type {
   Bot,
   Computer,
   effectiveMemoryScope,
+  RequestCheck,
   RoutineItemNote,
   RoutineItemScope,
   Run,
@@ -158,7 +159,13 @@ export interface ReplyState {
    */
   pendingToolNames: string[];
   /** Every step label a call made, in call order, so its outcome can be saved on its step. */
-  toolCalls: { label: string; executionId: string; tool?: string }[];
+  toolCalls: {
+    label: string;
+    executionId: string;
+    tool?: string;
+    /** Kept for the check before the run ends, when the call's step does not keep them. */
+    args?: string;
+  }[];
   /** How each finished call ended, by execution id. */
   toolOutcomes: Map<string, ToolStepOutcome>;
   /** What each call that shows as its own step was called with and returned, by execution id. */
@@ -181,6 +188,8 @@ export interface ReplyState {
   redactor: ReturnType<typeof createStreamingRedactor>;
   /** The runtime's record of the turn as sent, stored with the final reply. */
   transcript?: string;
+  /** The latest look for a passed-over request before the run ends (`request-gate.ts`). */
+  requestCheck?: RequestCheck;
 }
 
 export interface ApprovalState {

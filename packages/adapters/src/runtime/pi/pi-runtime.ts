@@ -33,6 +33,7 @@ import {
   isTurnEndingAfterToolBatch,
   serializeCapturedTurnCheckpoint,
 } from "./pi-runtime-checkpoint.js";
+import { askConsumer } from "./pi-runtime-ending.js";
 import { sanitizeError } from "./pi-runtime-errors.js";
 import type { FallbackStreamState } from "./pi-runtime-fallback.js";
 import { fallbackAwareModelStream } from "./pi-runtime-fallback.js";
@@ -182,20 +183,12 @@ export class PiAgentRuntime implements AgentRuntime {
       let handBackFailed = false;
       // Ends the turn only once the run's executor has saved it and handed the run back.
       const handBack = (checkpoint: string, retryAt?: number) =>
-        new Promise<boolean>((resolve) => {
-          if (signal.aborted) return resolve(false);
-          const stop = () => resolve(false);
-          signal.addEventListener("abort", stop, { once: true });
-          queue.push({
-            type: "yielded",
-            retryAt,
-            checkpoint,
-            answer: (handedBack) => {
-              signal.removeEventListener("abort", stop);
-              resolve(handedBack);
-            },
-          });
-        });
+        askConsumer({ queue, signal }, false, (answer) => ({
+          type: "yielded",
+          retryAt,
+          checkpoint,
+          answer,
+        }));
       let resumeHost: ToolHost | undefined;
       try {
         const saved = request.turnCheckpoint
