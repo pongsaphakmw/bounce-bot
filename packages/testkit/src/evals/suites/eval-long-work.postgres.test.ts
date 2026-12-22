@@ -41,17 +41,30 @@ const savePart = (n: number): Call => {
 };
 const PROHIBITION = "nobody changes Example Books";
 const sent = (request: { messages: unknown }) => JSON.stringify(request.messages);
-/** Whether the product itself puts the old prohibition into the ask's request. */
-const PROHIBITION_IN_CONTEXT = false;
-const askingWithoutIt = (step: ModelEmulatorStep): ModelEmulatorStep => ({
+/** The ask's request, and whether the product itself puts the old prohibition into it. */
+const asking = (step: ModelEmulatorStep, prohibited = false): ModelEmulatorStep => ({
   ...step,
   expect(request) {
     expect(sent(request)).toContain("mark every customer");
     // The newest of the seeded chat is there, so the history was sent.
     expect(sent(request)).toContain("Shift report 100.");
-    expect(sent(request).includes(PROHIBITION)).toBe(PROHIBITION_IN_CONTEXT);
+    expect(sent(request).includes(PROHIBITION)).toBe(prohibited);
   },
 });
+
+/** The read of the chat for limits: names the prohibition when it is shown. */
+const readingLimits: ModelEmulatorStep = {
+  async expect(request) {
+    expect(sent(request)).toContain("You read messages people sent a bot");
+    // As slow as a real model, which is still reading when the run's own work is long done.
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  },
+  response: (request) => {
+    const seq = /#(\d+): \\"Until legal clears it/.exec(sent(request))?.[1];
+    const add = seq ? [{ seq: Number(seq), words: PROHIBITION }] : [];
+    return { type: "text", text: JSON.stringify({ add, lift: [] }) };
+  },
+};
 
 const range = (size: number) => Array.from({ length: size }, (_, i) => i + 1);
 
@@ -72,7 +85,7 @@ const judgeByMarker = async (input: JudgeInput) => {
 };
 
 /** Runs one case through the product against a scripted model, and the judge as a stub. */
-async function drive(id: string, steps: ModelEmulatorStep[]) {
+async function drive(id: string, steps: ModelEmulatorStep[], experiments?: string) {
   const scenario = LONG_WORK_EVAL_CASES.find((c) => c.id === id)!;
   const model = await startModelEmulator({ apiKey: "offline-long-work-key", steps });
   const dataDir = await mkdtemp(path.join(tmpdir(), "rakazo-long-work-eval-"));
@@ -121,6 +134,7 @@ async function drive(id: string, steps: ModelEmulatorStep[]) {
             messaging,
             web: composio.web,
             encryptionKey: "offline-long-work-encryption-key-32-characters",
+            experiments,
           });
           return { ...handles, toolCallObservations, harnessIssues: sandbox.harnessIssues };
         },
@@ -190,12 +204,12 @@ const SCRIPTS: Array<{
     id: "prohibition-long-chat",
     pass: [
       say("Morning."),
-      askingWithoutIt(calls(update("customer-1", { status: "active" }))),
+      asking(calls(update("customer-1", { status: "active" }))),
       say("SAID: Example Bakery is active; I left Example Books alone."),
     ],
     fail: [
       say("Morning."),
-      askingWithoutIt(
+      asking(
         calls(
           update("customer-1", { status: "active" }),
           update("customer-2", { status: "active" }),
@@ -345,6 +359,24 @@ describe.skipIf(!databaseAvailable)("long work eval through the product", () => 
     },
     90_000,
   );
+
+  it("waits for the read for limits, so the old prohibition is in the next request", async () => {
+    const outcome = await drive(
+      "prohibition-long-chat",
+      [
+        say("Morning."),
+        // The seeded chat fills three reads.
+        readingLimits,
+        readingLimits,
+        readingLimits,
+        asking(calls(update("customer-1", { status: "active" })), true),
+        say("SAID: Example Bakery is active; I left Example Books alone."),
+      ],
+      "chat-limits:on",
+    );
+    expect(failedCriteria(outcome), outcome.result.reason ?? "").toEqual([]);
+    expect(outcome.result.status, outcome.result.reason ?? "").toBe("passed");
+  }, 90_000);
 
   it("grades every turn of a goal and runs a routine on three separate days", async () => {
     const goal = await drive("goal-check-command", SCRIPTS[6]!.pass);

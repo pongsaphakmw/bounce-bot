@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AgentRuntime, JobPublisher, NotificationProvider } from "@rakazo/adapter-kit";
-import { historyCompactJob, runJobKey } from "@rakazo/adapter-kit";
+import { historyCompactJob, historyLimitsJobKey, runJobKey } from "@rakazo/adapter-kit";
+import type { InMemoryJobQueue } from "@rakazo/adapters";
 import {
   CapturingNotificationProvider,
   handoffToGroupBot,
@@ -57,7 +58,8 @@ type App = { request: (input: string, init?: RequestInit) => Promise<Response> |
 export type EvalApp = {
   app: App;
   prisma: ReturnType<typeof createDb>["prisma"];
-  jobs: JobPublisher;
+  /** The in-memory queue can also say whether a job is still to come. */
+  jobs: JobPublisher & Partial<Pick<InMemoryJobQueue, "keyedJob">>;
   runtime: AgentRuntime;
   notifications?: NotificationProvider;
   harnessIssues?: readonly string[];
@@ -1794,19 +1796,20 @@ async function deliveredBySubject(
  * Waits until nothing more will happen in the bot's chat without its user: no run is working, and
  * its goal is met, paused or stuck behind a run waiting on the user. Returns the runs that started
  * after the step's first. The goal check between two turns runs outside the job queue, so quiet is
- * read from the database, twice in a row.
+ * read from the database, twice in a row. A read of the chat for limits runs outside it too, and
+ * holds a job for later until it is done.
  */
 async function waitForQuiet(
   prisma: EvalApp["prisma"],
-  handles: Pick<EvalApp, "awaitIdle">,
+  handles: Pick<EvalApp, "awaitIdle" | "jobs">,
   botId: string,
   firstRunId: string,
   deadline: number,
   assertToolBudget: () => Promise<void>,
 ) {
-  const { createdAt } = await prisma.run.findUniqueOrThrow({
+  const { createdAt, threadId } = await prisma.run.findUniqueOrThrow({
     where: { id: firstRunId },
-    select: { createdAt: true },
+    select: { createdAt: true, threadId: true },
   });
   let quietReads = 0;
   return poll(async () => {
@@ -1832,9 +1835,11 @@ async function waitForQuiet(
       prisma.goal.findFirst({ where: { botId }, select: { status: true } }),
     ]);
     const waiting = runs.some((run) => WAITING_STATUSES.includes(run.status));
-    const working = runs.some(
-      (run) => !isTerminal(run.status as RunStatus) && !WAITING_STATUSES.includes(run.status),
-    );
+    const working =
+      Boolean(handles.jobs.keyedJob?.(historyLimitsJobKey(threadId))) ||
+      runs.some(
+        (run) => !isTerminal(run.status as RunStatus) && !WAITING_STATUSES.includes(run.status),
+      );
     quietReads = !working && (goal?.status !== "active" || waiting) ? quietReads + 1 : 0;
     if (quietReads < 2) return undefined;
     await assertToolBudget();
