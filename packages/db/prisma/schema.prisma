@@ -1645,6 +1645,8 @@ model Thread {
   nextMessageSeq              Int        @default(0)
   historyCompactedUpToSeq     Int?
   historyCompactionSummary    String?    @db.Text
+  // Encrypted JSON: what people told the bot not to do, and how far the chat was read for it.
+  historyLimits               String?    @db.Text
   historyCompactionGeneration Int        @default(0)
   /// After a summary came back over the size limit, compaction waits until nextMessageSeq reaches this.
   historyCompactionRetryAfterSeq Int?

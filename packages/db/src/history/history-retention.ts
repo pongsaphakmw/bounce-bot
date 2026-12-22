@@ -8,6 +8,7 @@ import {
   withTransactionRetry,
 } from "../database/transaction-retry.js";
 import { conversationRunsWhere } from "../runs/cancel-runs.js";
+import { FORGOTTEN_SUMMARY } from "./history-limits.js";
 import { parseRetentionDays } from "./retention-days.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -111,7 +112,7 @@ async function pruneThreadChunk(
           where: { id: threadId },
           data: {
             historyCompactedUpToSeq: last.seq,
-            historyCompactionSummary: null,
+            ...FORGOTTEN_SUMMARY,
             historyCompactionGeneration: { increment: 1 },
           },
         });

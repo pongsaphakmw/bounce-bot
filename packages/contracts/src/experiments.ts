@@ -12,4 +12,5 @@ export const EXPERIMENTS = {
   "trial-model-picker": ["quick", "classic"],
   "onboarding-walkthrough": ["classic", "walkthrough"],
   "first-routine-offer": ["control", "offer"],
+  "chat-limits": ["off", "on"],
 } as const satisfies ExperimentCatalog;

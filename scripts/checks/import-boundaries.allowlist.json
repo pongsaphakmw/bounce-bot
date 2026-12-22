@@ -116,6 +116,8 @@
     "packages/testkit/src/product/agent-import.postgres.test.ts -> ../../../adapters/src/memory/memory-context.ts",
     "packages/testkit/src/product/agent-import.postgres.test.ts -> ../../../logging/src/index.js",
     "packages/testkit/src/product/agent-import.postgres.test.ts -> ../../../memory/src/index.ts",
+    "packages/testkit/src/product/history-limits.postgres.test.ts -> ../../../adapters/src/analytics/experiments.js",
+    "packages/testkit/src/product/history-limits.postgres.test.ts -> ../../../adapters/src/runtime/context/chat-limits-pass.js",
     "packages/testkit/src/product/usage-accounting.postgres.test.ts -> ../../../adapters/src/approvals/auto-review.js",
     "packages/testkit/src/product/usage-accounting.postgres.test.ts -> ../../../adapters/src/runtime/context/history-compaction.js",
     "packages/testkit/src/runtime/executor-turn-checkpoint.test.ts -> ../../../adapters/src/computers/computer-lifecycle.js",

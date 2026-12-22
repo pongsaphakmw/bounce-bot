@@ -37,6 +37,7 @@ import {
   withTransactionRetry,
 } from "../database/transaction-retry.js";
 import { contentEncryptionOf, loadSpaceContentKeys } from "../encryption/content-encryption.js";
+import { FORGOTTEN_SUMMARY } from "../history/history-limits.js";
 import { cancelRunsInTransaction, runsForChatClear } from "../runs/cancel-runs.js";
 import { HOLDS_CHAT } from "../runs/chat-holding-runs.js";
 import type { RoutineItemNote } from "../runs/routine-items.js";
@@ -417,29 +418,21 @@ export async function clearThread(
     await tx.event.deleteMany({ where: cleared });
     await tx.thread.updateMany({
       where: { id: { in: helperThreadIds }, historyCompactionSummary: { not: null } },
-      data: { historyCompactionSummary: null, historyCompactionGeneration: { increment: 1 } },
+      data: { ...FORGOTTEN_SUMMARY, historyCompactionGeneration: { increment: 1 } },
     });
-    if (thread.nextMessageSeq > 0) {
-      // nextMessageSeq is not reset, so mark every deleted message as already compacted.
-      // Leaving the cursor behind would let compaction re-summarize deleted history (or, reset
-      // to null, immediately re-fire on the fresh conversation).
-      await tx.thread.update({
-        where: { id: input.threadId },
-        data: {
-          historyCompactedUpToSeq: thread.nextMessageSeq - 1,
-          historyCompactionSummary: null,
-          historyCompactionGeneration: { increment: 1 },
-        },
-      });
-    } else {
-      await tx.thread.update({
-        where: { id: input.threadId },
-        data: {
-          historyCompactionSummary: null,
-          historyCompactionGeneration: { increment: 1 },
-        },
-      });
-    }
+    // nextMessageSeq is not reset, so mark every deleted message as already compacted.
+    // Leaving the cursor behind would let compaction re-summarize deleted history (or, reset
+    // to null, immediately re-fire on the fresh conversation).
+    await tx.thread.update({
+      where: { id: input.threadId },
+      data: {
+        ...(thread.nextMessageSeq > 0
+          ? { historyCompactedUpToSeq: thread.nextMessageSeq - 1 }
+          : {}),
+        ...FORGOTTEN_SUMMARY,
+        historyCompactionGeneration: { increment: 1 },
+      },
+    });
     if (input.groupId) {
       await tx.chatGroup.update({ where: { id: input.groupId }, data: { updatedAt: now } });
     } else {

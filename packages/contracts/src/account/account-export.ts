@@ -4,6 +4,7 @@ import { BotSchema } from "../bots/bot.js";
 import { BotAvatarSetSchema } from "../bots/bot-avatar.js";
 import { ConversationModeSchema, Id, IsoDate, ReplyModeSchema } from "../ids.js";
 import { RoutineEventFiltersSchema, RoutineSchema } from "../routines/routine.js";
+import { HistoryLimitSchema } from "../threads/history-limits.js";
 import { ReplyQuotesSchema, ThreadMessageSchema } from "../threads/thread-message.js";
 
 /**
@@ -119,6 +120,8 @@ export const AccountExportRecordSchema = z.discriminatedUnion("type", [
     memberBotName: z.string().optional(),
     historyCompactedUpToSeq: z.number().int().nullable(),
     historyCompactionSummary: z.string().nullable(),
+    /** Absent from chats without limits and from older archives. */
+    historyLimits: z.array(HistoryLimitSchema).optional(),
     createdAt: IsoDate,
   }),
   z.object({

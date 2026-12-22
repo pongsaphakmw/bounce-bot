@@ -1,4 +1,6 @@
+import type { HistoryLimit } from "@rakazo/contracts";
 import type { Prisma, PrismaClient } from "../database/client.js";
+import { exportedHistoryLimits } from "./history-limits.js";
 import { historyMessageText } from "./history-text.js";
 
 export interface ContentExportFilter {
@@ -18,6 +20,7 @@ export type ContentExportRecord =
       groupId: string | null;
       createdAt: string;
       historyCompactionSummary: string | null;
+      historyLimits?: HistoryLimit[];
     }
   | {
       type: "message";
@@ -88,9 +91,15 @@ export async function* exportContent(
         groupId: true,
         createdAt: true,
         historyCompactionSummary: true,
+        historyLimits: true,
+        historyCompactionGeneration: true,
       },
     });
-    for (const thread of threads) {
+    for (const {
+      historyLimits: storedLimits,
+      historyCompactionGeneration: generation,
+      ...thread
+    } of threads) {
       // In another bot's or a group's thread, only the bot's own messages, and not
       // the thread's summary, which covers everyone's.
       const foreign = Boolean(botId) && thread.botId !== botId;
@@ -99,6 +108,7 @@ export async function* exportContent(
         ...thread,
         createdAt: thread.createdAt.toISOString(),
         historyCompactionSummary: foreign ? null : thread.historyCompactionSummary,
+        ...(foreign ? {} : exportedHistoryLimits(storedLimits, generation)),
       };
       const own = foreign ? { botId } : {};
       for (let seq = -1; ; ) {

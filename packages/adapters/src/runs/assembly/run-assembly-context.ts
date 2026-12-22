@@ -10,7 +10,7 @@ import {
   redactSecrets,
   renderBotDirectory,
 } from "@rakazo/core";
-import { readRoutineItems } from "@rakazo/db";
+import { readHistoryLimits, readRoutineItems } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { loadBotGroupDirectory } from "../../bots/group-handoff.js";
 import { parsePlaybook } from "../../bots/teaching-session.js";
@@ -23,10 +23,12 @@ import { ROUTINE_ITEMS_TOOL } from "../../routines/items/routine-items.tool-defi
 import { routineEnded } from "../../routines/routine-end.js";
 import { lateRoutineRunInstruction } from "../../routines/routine-lateness.prompt.js";
 import { routineRunInstruction } from "../../routines/routine-run.prompt.js";
+import { chatLimitsOn } from "../../runtime/context/chat-limits-pass.js";
 import {
   formatCompactedSummary,
   formatRecalledMemory,
 } from "../../runtime/context/history-compaction.prompt.js";
+import { formatHistoryLimits } from "../../runtime/context/history-limits.prompt.js";
 import { inferScript } from "../../runtime/scripted-runtime.js";
 import { backgroundHelpersAllowed } from "../../tasks/background-helpers.js";
 import { runningHelpersPrompt } from "../../tasks/background-helpers.prompt.js";
@@ -577,13 +579,32 @@ export async function buildTurnPrompt(
     .filter(Boolean)
     .join("\n\n");
   const historicalContext: AgentRunRequest["history"] = [];
-  if (compactedHistory.usedLocalSummary && compactedHistory.summary) {
+  const hasSummary = Boolean(compactedHistory.usedLocalSummary && compactedHistory.summary);
+  if (hasSummary) {
     historicalContext.push({
       role: "user",
       content: redactSecrets(
-        formatCompactedSummary(compactedHistory.summary, thread.historyCompactedUpToSeq!),
+        formatCompactedSummary(compactedHistory.summary!, thread.historyCompactedUpToSeq!),
         runSecrets,
       ),
+    });
+  }
+  // Apart from the summary, which is untrusted: these are people's own words. They sit before
+  // the kept history and change only when the limits do, so the prefix stays cached. A run that
+  // reads no history, or answers people other than the owner, gets none.
+  const limits =
+    parts.records.historyReach !== "none" &&
+    !nonOwnerChatRun &&
+    chatLimitsOn(deps.experiments, thread.userId)
+      ? readHistoryLimits(thread.historyLimits, thread.historyCompactionGeneration).filter(
+          // A routine takes no other member's words.
+          (limit) => run.trigger !== "routine" || !(limit.by || limit.lifted?.by),
+        )
+      : [];
+  if (limits.length) {
+    historicalContext.push({
+      role: "user",
+      content: redactSecrets(formatHistoryLimits(limits), runSecrets),
     });
   }
   // Recall changes with each run's request, so it goes after the kept history: placed before
@@ -645,7 +666,7 @@ export async function buildTurnPrompt(
     basePrompt,
     prompt,
     // A provider returning its first hit must not invalidate the system prefix.
-    hasHistoricalContext: historicalContext.length > 0 || parts.turnContext.semanticMemoryEnabled,
+    hasHistoricalContext: hasSummary || parts.turnContext.semanticMemoryEnabled,
     runtimeHistory,
     resumeHistoryMessageIds: resumeHistory?.representedMessageIds,
     resumeAnswerReplyContexts: resumeHistory?.answerReplyContexts,

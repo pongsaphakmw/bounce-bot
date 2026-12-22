@@ -22,7 +22,13 @@ import {
   SandboxUnresponsiveError,
 } from "@rakazo/adapter-kit";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
-import { runAsSystem, runAsTenant, SpacePausedError, spacePaused } from "@rakazo/db";
+import {
+  LeaseHeldError,
+  runAsSystem,
+  runAsTenant,
+  SpacePausedError,
+  spacePaused,
+} from "@rakazo/db";
 import { enrichLogContext, getLogger } from "@rakazo/logging";
 import { expireApprovalCard } from "../../approvals/approval-expiry.js";
 import { expireTaughtSkillTeaching } from "../../bots/teaching-session.js";
@@ -102,6 +108,7 @@ function asOwner<Key, P extends Key>(
 const OWNER = { spaceId: true, userId: true } as const;
 const CONTROL_EXPIRE_RETRY_MS = 30_000;
 const PAUSED_SPACE_RECHECK_MS = 10 * 60_000;
+const LIMITS_BUSY_RECHECK_MS = 60_000;
 const MEETING_EXITS = new Set(["leave", "expire", "cleanup"]);
 /**
  * How long to wait before asking again whether the memory provider stored a turn: 5 s, doubling
@@ -562,6 +569,15 @@ export function createBackgroundJobHandlers(deps: {
         payload.threadId,
         payload.userId,
       );
+    }),
+    "history.limits": spaceWork(thread, async (payload) => {
+      try {
+        await deps.executor.readChatLimits(payload.threadId, payload.userId);
+      } catch (error) {
+        if (!(error instanceof LeaseHeldError)) throw error;
+        // Another process is reading; look again once it has had its turn.
+        throw new RetryJobLaterError(LIMITS_BUSY_RECHECK_MS, { held: true });
+      }
     }),
     "memory.purge-history": asOwner(
       async (payload: BackgroundJobPayloads["memory.purge-history"]) => payload,

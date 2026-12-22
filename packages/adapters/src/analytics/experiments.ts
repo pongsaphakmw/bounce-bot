@@ -77,7 +77,11 @@ export function addExperimentTags(
   const replyMode = experiments.running("first-bot-reply-mode");
   const trialModelPicker = experiments.running("trial-model-picker");
   const routineOffer = experiments.running("first-routine-offer");
-  if (!analytics || (!walkthrough && !replyMode && !trialModelPicker && !routineOffer))
+  const chatLimits = experiments.running("chat-limits");
+  if (
+    !analytics ||
+    (!walkthrough && !replyMode && !trialModelPicker && !routineOffer && !chatLimits)
+  )
     return analytics;
   return {
     ...analytics,
@@ -94,6 +98,9 @@ export function addExperimentTags(
       }
       if (routineOffer && firstRoutineOfferEvents.has(event.name)) {
         extra = { ...extra, ...experiments.tags("first-routine-offer", userId) };
+      }
+      if (chatLimits && event.name === "message_sent") {
+        extra = { ...extra, ...experiments.tags("chat-limits", userId) };
       }
       analytics.capture(userId, event, identity, extra ? { ...tags, ...extra } : tags);
     },

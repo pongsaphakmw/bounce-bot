@@ -24,6 +24,7 @@ import {
   createRepos,
   createSpaceForMember,
   InvalidSpaceNameError,
+  importedSummary,
   Prisma,
   parseComputerMode,
   runAsSystem,
@@ -431,7 +432,7 @@ class AccountImporter implements ArchiveSink {
               userId,
               helperBotId,
               historyCompactedUpToSeq: record.historyCompactedUpToSeq,
-              historyCompactionSummary: record.historyCompactionSummary,
+              ...importedSummary(record),
               createdAt: new Date(record.createdAt),
             },
           });
@@ -453,7 +454,7 @@ class AccountImporter implements ArchiveSink {
               memberBotId,
               memberUserId: userId,
               historyCompactedUpToSeq: record.historyCompactedUpToSeq,
-              historyCompactionSummary: record.historyCompactionSummary,
+              ...importedSummary(record),
               createdAt: new Date(record.createdAt),
             },
           });
@@ -474,7 +475,7 @@ class AccountImporter implements ArchiveSink {
           where: { id: threadId },
           data: {
             historyCompactedUpToSeq: record.historyCompactedUpToSeq,
-            historyCompactionSummary: record.historyCompactionSummary,
+            ...importedSummary(record),
             createdAt: new Date(record.createdAt),
           },
         });

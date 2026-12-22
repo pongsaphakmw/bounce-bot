@@ -32,6 +32,7 @@ import {
   providerContextPrefix,
   selectContext,
 } from "./context-selection.js";
+import { LIMITS_LEAD } from "./history-limits.prompt.js";
 import { CONVERSATION_START } from "./history-replay.prompt.js";
 import {
   UNSHORTENED_TOOL_RESULTS,
@@ -549,6 +550,7 @@ export function createRuntimeContextPolicy(
         (message as Message & OriginalMetadata).rakazoHistory &&
         !(message as Message & OriginalMetadata).rakazoMessageId &&
         (text(message).startsWith(COMPACTED_LEAD) ||
+          text(message).startsWith(LIMITS_LEAD) ||
           text(message).startsWith("Rakazo-owned compacted context through message sequence ") ||
           text(message).startsWith(`${RECALLED_MEMORY_LEAD} `)),
     );
@@ -562,7 +564,11 @@ export function createRuntimeContextPolicy(
       )
         continue;
       if (!messages.includes(summary)) {
-        const insertIndex = messages[0]?.role === "system" ? 1 : 0;
+        // A chat's limits stay behind its summary when both are put back.
+        const afterSummary = text(summary).startsWith(LIMITS_LEAD)
+          ? messages.findIndex((message) => text(message).startsWith(COMPACTED_LEAD)) + 1
+          : 0;
+        const insertIndex = afterSummary || (messages[0]?.role === "system" ? 1 : 0);
         messages.splice(insertIndex, 0, summary);
         protectedIndexes = protectedIndexes.map((index) => index + Number(index >= insertIndex));
         if (currentIndex >= insertIndex) currentIndex += 1;
@@ -627,6 +633,7 @@ export function createRuntimeContextPolicy(
           : 8 + laterUserMessages,
       notAnExchange: (message: ContextMessage) =>
         message === restoredNavigation ||
+        text(message as Message).startsWith(LIMITS_LEAD) ||
         text(message as Message).startsWith(`${RECALLED_MEMORY_LEAD} `),
       // Eight exchanges is a floor: a request often depends on a decision made before them
       // without sounding like a question about the past, so the bot never thinks to search.
