@@ -24,13 +24,14 @@ and worker and restart both.
 
 Use a comma-separated list to try backups in order. For example, set
 `WEB_PROVIDER=parallel,brave,keyless-http` and configure a Brave key in `WEB_SEARCH_API_KEY`.
-Search moves to the next provider after rate limits, temporary HTTP errors, or provider timeouts.
+Search moves to the next provider after rate limits, temporary HTTP errors, or provider timeouts,
+and when a provider rejects its key or is out of credit (HTTP 401, 402, or 403).
 Page reading follows the configured readers in the same order, with local Readability available
 as a final fallback. Brave uses local Readability for page reading. Each list can include only
 one provider that reads `WEB_SEARCH_API_KEY`: Exa, Octen, or Brave without its own key (see below).
 
 Each attempted search service receives the query. Each attempted remote page reader receives
-the URL. A successful empty result ends the search, as do cancellation and permanent errors.
+the URL. A successful empty result ends the search, as do cancellation and other permanent errors.
 Bots keep their disabled-tool settings. Remove `WEB_PROVIDER` to restore the default.
 
 To try cited research and other tools exposed by [Parallel MCP](https://docs.parallel.ai/integrations/mcp/quickstart),

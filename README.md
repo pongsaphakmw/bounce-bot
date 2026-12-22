@@ -208,7 +208,7 @@ WEB_PROVIDER=brave,firecrawl,serpapi,keyless-http
 BRAVE_API_KEY=
 FIRECRAWL_API_KEY=
 SERPAPI_API_KEY=
-# Append keyless-http, used when the configured providers are busy or time out:
+# Append keyless-http, used when the configured providers are busy, time out or refuse their key:
 WEB_FALLBACK_KEYLESS=true
 ```
 

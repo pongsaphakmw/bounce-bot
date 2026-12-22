@@ -43,7 +43,10 @@ describe("resolveUserWebProvider", () => {
     expect(result.redact).toEqual([]);
   });
 
-  it("tries a user's providers in their order with their keys, and redacts those keys", async () => {
+  it.each([
+    { answer: "too many requests", brave: 429, firecrawl: 429 },
+    { answer: "a bad key or no credit", brave: 401, firecrawl: 402 },
+  ])("tries a user's providers in order after $answer, and redacts keys", async (status) => {
     const fallback = fakeWebProvider("deployment-default");
     const prisma = {
       userSearchProviderChoice: {
@@ -102,7 +105,9 @@ describe("resolveUserWebProvider", () => {
             hostname,
             headers.get("x-subscription-token") ?? headers.get("authorization"),
           ]);
-          if (hostname !== "html.duckduckgo.com") return new Response("", { status: 429 });
+          if (hostname === "api.search.brave.com")
+            return new Response("", { status: status.brave });
+          if (hostname === "fc.example.test") return new Response("", { status: status.firecrawl });
           return new Response(
             '<div class="result"><a class="result__a" href="https://example.test/">Hit</a></div>',
           );

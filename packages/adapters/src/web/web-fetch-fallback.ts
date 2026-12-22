@@ -7,6 +7,28 @@ import { WebHttpError } from "./web-ssrf.js";
 
 const DEFAULT_BUSY_MS = 30_000;
 
+/** A web service's own unsuccessful HTTP answer, as opposed to the answer of the page being read. */
+export class WebProviderStatusError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "WebProviderStatusError";
+  }
+}
+
+/** The status a service used to say that it rejects the key or that the account has no credit. */
+function refusedStatus(error: unknown): number | undefined {
+  const status =
+    error instanceof WebProviderStatusError
+      ? error.status
+      : error instanceof StreamableHTTPError
+        ? error.code
+        : undefined;
+  return status === 401 || status === 402 || status === 403 ? status : undefined;
+}
+
 export function webProviderBusy(
   status: number | undefined,
   options?: { cause?: unknown; retryAfterMs?: number },
@@ -111,6 +133,16 @@ function withFallback<
       } catch (error) {
         context.signal.throwIfAborted();
         request.signal?.throwIfAborted();
+        const refused = providerCooldowns && refusedStatus(error);
+        if (refused) {
+          // No cooldown: a repaired key works at once, and the reason stays visible.
+          lastError = error;
+          getLogger().warn(`web.${operation}.provider_refused`, {
+            "web.provider": attempt.id,
+            "http.status": refused,
+          });
+          continue;
+        }
         const busy =
           error instanceof WebProviderBusyError
             ? error

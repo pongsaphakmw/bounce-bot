@@ -9,7 +9,7 @@ import type {
 import { parseRetryAfter } from "@rakazo/core";
 import { z } from "zod";
 import { combineSignals } from "../../../integrations/connector-safety.js";
-import { webProviderBusy } from "../../../web/web-fetch-fallback.js";
+import { WebProviderStatusError, webProviderBusy } from "../../../web/web-fetch-fallback.js";
 import {
   clampMaxChars,
   clampMaxResults,
@@ -212,7 +212,11 @@ export class FirecrawlWebProvider implements WebProvider {
       throw (
         webProviderBusy(response.status, {
           retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
-        }) ?? new Error(`Firecrawl ${operation} failed with HTTP ${response.status}`)
+        }) ??
+        new WebProviderStatusError(
+          response.status,
+          `Firecrawl ${operation} failed with HTTP ${response.status}`,
+        )
       );
     }
 

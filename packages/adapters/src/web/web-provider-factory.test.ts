@@ -10,7 +10,12 @@ const context = { signal: new AbortController().signal } as AdapterContext;
 const publicResolver = async () => [{ address: "203.0.113.10", family: 4 as const }];
 
 beforeEach(() => {
-  for (const name of ["BRAVE_API_KEY", "BRAVE_SEARCH_BASE_URL", "WEB_SEARCH_API_KEY"])
+  for (const name of [
+    "BRAVE_API_KEY",
+    "BRAVE_SEARCH_BASE_URL",
+    "WEB_SEARCH_API_KEY",
+    "FIRECRAWL_BASE_URL",
+  ])
     vi.stubEnv(name, "");
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -70,6 +75,79 @@ describe("the Brave provider's two keys", () => {
       url: "https://api.search.brave.com/res/v1/llm/context",
       key: "shared-key",
     });
+  });
+});
+
+describe("a provider that refuses its key or account", () => {
+  const DUCKDUCKGO = "html.duckduckgo.com";
+  const PAGE = "https://example.test/page";
+  const HIT = '<div class="result"><a class="result__a" href="https://example.test/">Hit</a></div>';
+
+  /** Every hosted service answers with `status`; DuckDuckGo and the page itself answer normally. */
+  function refusingWeb(kind: string, status: number, pageStatus = 200) {
+    const hosts = new Set<string>();
+    const provider = createWebProvider(kind, {
+      resolveHostname: publicResolver,
+      fetch: async (input, init) => {
+        const { url } = new Request(input, init);
+        const { hostname } = new URL(url);
+        hosts.add(hostname);
+        if (hostname === DUCKDUCKGO) return new Response(HIT);
+        if (url === PAGE)
+          return new Response(`<title>Page</title><p>${"Direct text. ".repeat(40)}</p>`, {
+            status: pageStatus,
+            headers: { "content-type": "text/html" },
+          });
+        return new Response("refused", { status });
+      },
+    });
+    return { provider, hosts };
+  }
+
+  beforeEach(() => {
+    for (const name of [
+      "BRAVE_API_KEY",
+      "FIRECRAWL_API_KEY",
+      "SERPAPI_API_KEY",
+      "WEB_SEARCH_API_KEY",
+      "PARALLEL_API_KEY",
+      "KEENABLE_API_KEY",
+    ])
+      vi.stubEnv(name, "rejected-key");
+  });
+
+  const kinds = ["brave", "firecrawl", "serpapi", "exa", "octen", "parallel", "keenable"];
+  it.each(kinds.flatMap((kind) => [401, 402, 403].map((status) => ({ kind, status }))))(
+    "searches on after $kind answers HTTP $status, in a list and with WEB_FALLBACK_KEYLESS",
+    async ({ kind, status }) => {
+      for (const env of [
+        { WEB_PROVIDER: `${kind},keyless-http` },
+        { WEB_PROVIDER: kind, WEB_FALLBACK_KEYLESS: "true" },
+      ]) {
+        const { provider, hosts } = refusingWeb(resolveWebProviderKind(env), status);
+        expect(await provider.search({ query: "q" }, context)).toMatchObject([{ title: "Hit" }]);
+        expect(hosts.size).toBe(2);
+      }
+      // On its own, the provider's refusal is the answer.
+      const alone = refusingWeb(kind, status);
+      await expect(alone.provider.search({ query: "q" }, context)).rejects.toThrow();
+      expect(alone.hosts.has(DUCKDUCKGO)).toBe(false);
+    },
+  );
+
+  it.each(["firecrawl", "parallel", "keenable"])(
+    "reads the page directly in a chain when %s refuses the key",
+    async (kind) => {
+      const { provider } = refusingWeb(`${kind},keyless-http`, 401);
+      expect((await provider.fetch({ url: PAGE }, context)).text).toContain("Direct text.");
+      await expect(refusingWeb(kind, 401).provider.fetch({ url: PAGE }, context)).rejects.toThrow();
+    },
+  );
+
+  it.each([401, 403])("does not send on a page that itself answers HTTP %i", async (status) => {
+    const { provider, hosts } = refusingWeb("keyless-http,firecrawl", 200, status);
+    await expect(provider.fetch({ url: PAGE }, context)).rejects.toThrow(`HTTP ${status}`);
+    expect([...hosts]).toEqual(["example.test"]);
   });
 });
 

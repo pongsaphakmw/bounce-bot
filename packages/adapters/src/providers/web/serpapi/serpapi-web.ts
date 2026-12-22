@@ -10,7 +10,7 @@ import type {
 import { isTimeoutError, parseRetryAfter } from "@rakazo/core";
 import { z } from "zod";
 import { combineSignals, sanitizeConnectorError } from "../../../integrations/connector-safety.js";
-import { webProviderBusy } from "../../../web/web-fetch-fallback.js";
+import { WebProviderStatusError, webProviderBusy } from "../../../web/web-fetch-fallback.js";
 import { clampMaxResults } from "../../../web/web-limits.js";
 import { mapPublicSearchHits, WEB_TOOLS_USER_AGENT } from "../../../web/web-provider-utils.js";
 import type { ResolveHostname } from "../../../web/web-ssrf.js";
@@ -119,7 +119,11 @@ export class SerpApiWebProvider implements WebProvider {
       throw (
         webProviderBusy(response.status, {
           retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
-        }) ?? new Error(`SerpAPI search failed with HTTP ${response.status}`)
+        }) ??
+        new WebProviderStatusError(
+          response.status,
+          `SerpAPI search failed with HTTP ${response.status}`,
+        )
       );
     }
 

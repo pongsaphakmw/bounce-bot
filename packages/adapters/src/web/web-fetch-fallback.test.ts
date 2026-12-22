@@ -7,9 +7,11 @@ import type {
 } from "@rakazo/adapter-kit";
 import { WebProviderBusyError } from "@rakazo/adapter-kit";
 import { deferred } from "@rakazo/core/test-async";
-import { describe, expect, it, vi } from "vitest";
+import { getLogger } from "@rakazo/logging";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   rethrowWebProviderBusy,
+  WebProviderStatusError,
   webWithFetchFallback,
   webWithProviderFallbacks,
 } from "./web-fetch-fallback.js";
@@ -47,6 +49,8 @@ function providers(primaryFetch: WebProvider["fetch"]) {
   };
   return { primary, direct };
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("web fetch fallback", () => {
   it("reads the page directly when the provider is busy, and skips it while it asked to wait", async () => {
@@ -225,5 +229,76 @@ describe("web fetch fallback", () => {
     await web.search({ query: "q" }, context);
     expect(await web.fetch({ url: "https://example.test/page" }, context)).toEqual(page("direct"));
     expect(primary.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 402, 403])(
+    "moves on from a provider that refuses its key or account with HTTP %i",
+    async (status) => {
+      const warn = vi.spyOn(getLogger(), "warn");
+      const refuse = async () => {
+        throw new WebProviderStatusError(status, `Search failed with HTTP ${status}`);
+      };
+      const { primary, direct } = providers(refuse);
+      primary.search = vi.fn(refuse);
+      const backup = providers(async () => page("backup")).primary;
+      const web = webWithProviderFallbacks([primary, backup], [primary, direct], direct);
+      const request = { url: "https://example.test/page" };
+
+      expect(await web.search({ query: "q" }, context)).toEqual([]);
+      expect(await web.fetch(request, context)).toEqual(page("direct"));
+      const skipped = { "web.provider": "remote", "http.status": status };
+      expect(warn.mock.calls).toEqual([
+        ["web.search.provider_refused", skipped],
+        ["web.fetch.provider_refused", skipped],
+      ]);
+
+      // A repaired key works on the next call.
+      await web.search({ query: "q" }, context);
+      expect(primary.search).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("shows the last provider's error when every provider fails", async () => {
+    const refused = (status: number) => {
+      const { primary } = providers(async () => page("unused"));
+      const error = new WebProviderStatusError(status, `Search failed with HTTP ${status}`);
+      primary.search = vi.fn().mockRejectedValue(error);
+      return { provider: primary, error };
+    };
+    const busy = providers(async () => page("unused")).primary;
+    busy.search = vi.fn().mockRejectedValue(new WebProviderBusyError("Busy"));
+    const first = refused(401);
+    const last = refused(402);
+    const web = webWithProviderFallbacks(
+      [first.provider, busy, last.provider],
+      [first.provider],
+      first.provider,
+    );
+    await expect(web.search({ query: "q" }, context)).rejects.toBe(last.error);
+    // The busy provider is waiting, and the reason the others fail is still shown.
+    await expect(web.search({ query: "q" }, context)).rejects.toBe(last.error);
+    expect(busy.search).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([401, 403])("does not skip a reader for a page's own HTTP %i", async (status) => {
+    const error = new WebHttpError(status, undefined);
+    const { primary, direct } = providers(async () => {
+      throw error;
+    });
+    const web = webWithProviderFallbacks([primary], [direct, primary], direct);
+    vi.mocked(direct.fetch).mockRejectedValue(error);
+    await expect(web.fetch({ url: "https://example.test/page" }, context)).rejects.toBe(error);
+    expect(primary.fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps a refused key as the error of a provider with no chain", async () => {
+    const error = new WebProviderStatusError(401, "Search failed with HTTP 401");
+    const { primary, direct } = providers(async () => {
+      throw error;
+    });
+    await expect(
+      webWithFetchFallback(primary, direct).fetch({ url: "https://example.test/page" }, context),
+    ).rejects.toBe(error);
+    expect(direct.fetch).not.toHaveBeenCalled();
   });
 });

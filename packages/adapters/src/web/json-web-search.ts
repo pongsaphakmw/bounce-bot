@@ -8,7 +8,7 @@ import {
 } from "@rakazo/core";
 import { z } from "zod";
 import { combineSignals } from "../integrations/connector-safety.js";
-import { webProviderBusy } from "./web-fetch-fallback.js";
+import { WebProviderStatusError, webProviderBusy } from "./web-fetch-fallback.js";
 import { clampMaxResults } from "./web-limits.js";
 import { isBlockedHostname } from "./web-ssrf.js";
 
@@ -63,7 +63,11 @@ export function webWithJsonSearch(
           throw (
             webProviderBusy(response.status, {
               retryAfterMs: parseRetryAfter(response.headers.get("retry-after")),
-            }) ?? new Error(`Web search returned HTTP ${response.status}`)
+            }) ??
+            new WebProviderStatusError(
+              response.status,
+              `Web search returned HTTP ${response.status}`,
+            )
           );
         }
         const bytes = await readResponseWithin(response, {
