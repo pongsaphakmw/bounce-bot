@@ -859,6 +859,7 @@ export async function selectRunTools(
       peerIntent: parts.records.peerMessage?.intent,
       hasGroups: otherGroups.length > 0,
       privateChat: Boolean(privateMemberUserId),
+      sideChat: Boolean(conversationThread.sideChatOfMessageId),
       followUpFromUser: sourceMessage?.role === "user",
       userComputer: userComputerShell,
       userComputerScreen,
@@ -957,6 +958,7 @@ export async function selectRunTools(
       computerAvailable,
       sandboxProviderWithoutConnection:
         ownerStartedRun && !nonOwnerChatRun ? sandbox?.missingProvider : undefined,
+      sideChat: Boolean(conversationThread.sideChatOfMessageId),
     },
     tools,
   );

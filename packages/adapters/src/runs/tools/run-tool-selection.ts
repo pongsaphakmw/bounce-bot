@@ -59,6 +59,7 @@ import {
   createdRunToolUnavailableReason,
   devSandboxUnavailableReason,
   disabledBuiltinToolUnavailableReason,
+  GOAL_IN_SIDE_CHAT_REASON,
   groupMessageBotUnavailableReason,
   routineRunToolUnavailableReason,
 } from "./run-tool-selection.prompt.js";
@@ -301,6 +302,8 @@ export function selectBuiltinToolsForRun(options: {
   hasGroups?: boolean;
   /** A member's private chat, which shares nothing with a group or another group member. */
   privateChat?: boolean;
+  /** A private chat beside the bot's own, which sets no goals. */
+  sideChat?: boolean;
   /** A follow-up run whose source message the user wrote. */
   followUpFromUser?: boolean;
   /** The person who started this run has their desktop connected (see userComputerOwner). */
@@ -384,11 +387,12 @@ export function selectBuiltinToolsForRun(options: {
       (!FLEET_TOOL_NAMES_SET.has(tool.name) || fleetToolsOffered) &&
       (ownerStartedRun ||
         !["update_preferences", "feedback", "web_search_settings"].includes(tool.name)) &&
-      // A goal belongs to the bot's own chat with its owner: never a group, a channel or a
-      // turn outside text started.
+      // A goal belongs to the bot's own chat with its owner: never a group, a side chat, a
+      // channel or a turn outside text started.
       (!GOAL_TOOL_NAMES.has(tool.name) ||
         (ownerStartedRun &&
           !options.groupId &&
+          !options.sideChat &&
           !options.messagingChannelRun &&
           ["user", "follow_up"].includes(options.trigger))) &&
       // Its card waits for the person talking to the bot; a routine or webhook has nobody to answer.
@@ -523,6 +527,7 @@ export function unavailableBuiltinToolReasons(
     disabledBuiltinTools?: readonly string[];
     computerAvailable?: boolean;
     sandboxProviderWithoutConnection?: string;
+    sideChat?: boolean;
   },
   offered: readonly { name: string }[],
 ): Record<string, string> {
@@ -539,6 +544,8 @@ export function unavailableBuiltinToolReasons(
       reasons[name] = computerUnavailableToolReason(name);
     } else if (name === DEV_SANDBOX_TOOL && options.sandboxProviderWithoutConnection) {
       reasons[name] = devSandboxUnavailableReason(options.sandboxProviderWithoutConnection);
+    } else if (options.sideChat && GOAL_TOOL_NAMES.has(name)) {
+      reasons[name] = GOAL_IN_SIDE_CHAT_REASON;
     } else if (options.groupId && name === "message_bot") {
       reasons[name] = groupMessageBotUnavailableReason(offeredNames.has("handoff_to_bot"));
     } else if (isBackgroundRunTrigger(options.trigger) && BACKGROUND_DROPPED_TOOL_NAMES.has(name)) {

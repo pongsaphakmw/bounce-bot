@@ -21,6 +21,7 @@ const INVALID_REASONS: Record<Extract<GoalCommand, { kind: "invalid" }>["reason"
 const NOT_THE_OWNER = "This chat's goal was set by someone else, and only they can change it.";
 const CANNOT_EDIT = "Only people who can edit this bot can set a goal with a check command.";
 const NO_COMPUTER = "A goal with a check command needs a bot that has a computer.";
+const SIDE_CHAT = "Goals work only in the bot's main chat, not in a side chat.";
 
 interface GoalCommandInput {
   spaceId: string;
@@ -73,7 +74,12 @@ export async function goalSetRefusal(
  */
 export async function applyGoalMessage(
   tx: Prisma.TransactionClient,
-  input: GoalCommandInput & { text: string; stopWord: boolean; activeRuns: number },
+  input: GoalCommandInput & {
+    text: string;
+    stopWord: boolean;
+    activeRuns: number;
+    sideChat: boolean;
+  },
 ): Promise<string | undefined> {
   const command = parseGoalCommand(input.text);
   if (!command && !input.stopWord) return undefined;
@@ -88,6 +94,7 @@ export async function applyGoalMessage(
     return goalCommandReplyPrompt({ kind: "stopped" });
   }
   const refused = (reason: string) => goalCommandReplyPrompt({ kind: "refused", reason });
+  if (input.sideChat) return refused(SIDE_CHAT);
   if (command.kind === "invalid") return refused(INVALID_REASONS[command.reason]);
   if (command.kind === "set") {
     const refusal = await goalSetRefusal(tx, input, goal, command.verifyCommand);

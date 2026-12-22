@@ -155,4 +155,51 @@ describe.skipIf(!enabled)("side questions (PostgreSQL)", () => {
     expect(await system.thread.findUnique({ where: { id: side.id } })).toBeNull();
     expect(await system.message.count({ where: { threadId: side.id } })).toBe(0);
   });
+
+  it("sets no goal and never touches the main chat's", async () => {
+    const { spaceId, userId, botId, threadId } = identity;
+    const anchor = await system.message.create({
+      data: { threadId, seq: 0, role: "user", blocks: [{ kind: "text", text: "Fix the build" }] },
+    });
+    const goal = await system.goal.create({
+      data: {
+        spaceId,
+        userId,
+        botId,
+        threadId,
+        condition: "The build passes",
+        setBy: "user",
+        maxTurns: 20,
+        sourceMessageId: anchor.id,
+      },
+    });
+    const side = await system.thread.create({
+      data: { spaceId, userId, memberUserId: userId, sideChatOfMessageId: anchor.id },
+    });
+    const actor = { userId, spaceId, email: "btw@example.test", isDeploymentOwner: false };
+    const jobs = { enqueue: async () => {}, enqueueIn: async () => {} } as never;
+    const events = { notify: async () => {}, publishSpaceChange: async () => {} } as never;
+    const target = await runAsTenant(actor, () =>
+      resolveThreadTarget(prisma, actor, { botId, sideThreadId: side.id }),
+    );
+    const send = (text: string) =>
+      runAsTenant(actor, () =>
+        sendThreadMessage({ prisma, jobs, sandbox: {} as never, events }, actor, target, {
+          text,
+          clientNonce: randomUUID(),
+        }),
+      );
+
+    await send("/goal Every page loads");
+    await expect(system.task.findFirstOrThrow({ where: { threadId: side.id } })).resolves.toEqual(
+      expect.objectContaining({ prompt: expect.stringContaining("not in a side chat") }),
+    );
+    // Stops the side chat's own turn, and nothing in the main chat.
+    await send("stop");
+
+    await expect(system.run.findFirstOrThrow({ where: { threadId: side.id } })).resolves.toEqual(
+      expect.objectContaining({ status: "cancelled" }),
+    );
+    await expect(system.goal.findMany({ where: { spaceId } })).resolves.toEqual([goal]);
+  });
 });

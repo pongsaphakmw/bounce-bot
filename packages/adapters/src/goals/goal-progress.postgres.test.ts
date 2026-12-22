@@ -15,6 +15,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunContext } from "../runs/assembly/run-context.js";
 import type { ToolCall } from "../runs/tools/run-tool-gate.js";
+import { goalTools } from "../runs/tools/run-tools-goals.js";
 import { planTools } from "../runs/tools/run-tools-plan.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
 import { loadGoalActivity } from "./goal-activity.js";
@@ -288,6 +289,44 @@ describePostgres("the goals a bot's panel lists (PostgreSQL)", () => {
       plan: { done: 1, total: 3, step: "Check the pricing page" },
     });
     expect(publishSpaceChange).toHaveBeenCalledWith(owner.spaceId, "goals");
+  });
+
+  it("lets the bot set and clear a goal only in its own chat, in a turn its owner started", async () => {
+    const run = { spaceId: owner.spaceId, userId: owner.userId };
+    const context = (extra: Record<string, unknown> = {}) =>
+      ({
+        deps: { prisma: db.prisma, events: { notify: async () => undefined } },
+        run,
+        bot: { id: owner.botId },
+        thread: { id: owner.threadId, botId: owner.botId },
+        source: { ownerStartedRun: true },
+        ...extra,
+      }) as unknown as RunContext;
+    const call = {
+      args: { condition: " All tests pass " },
+      finish: async (result: unknown) => result,
+    } as unknown as ToolCall;
+    const use = (tool: "goal_set" | "goal_clear", ctx: RunContext) =>
+      runAsTenant(owner, () => goalTools[tool]!(ctx, call));
+
+    for (const elsewhere of [
+      { source: { ownerStartedRun: false } },
+      { run: { ...run, clientNonce: goalRunNonce("goal-1", 1) } },
+      // A side chat belongs to a member, not to the bot's own chat.
+      { thread: { id: owner.threadId, memberUserId: owner.userId } },
+    ])
+      expect(await use("goal_set", context(elsewhere))).toEqual({ error: expect.any(String) });
+    expect(await system.goal.count({ where: { threadId: owner.threadId } })).toBe(0);
+
+    expect(await use("goal_set", context())).toMatchObject({ set: true });
+    expect(await system.goal.findUnique({ where: { threadId: owner.threadId } })).toMatchObject({
+      condition: "All tests pass",
+      setBy: "bot",
+      userId: owner.userId,
+    });
+
+    expect(await use("goal_clear", context())).toEqual({ cleared: true });
+    expect(await system.goal.count({ where: { threadId: owner.threadId } })).toBe(0);
   });
 
   it("starts a goal that replaces another with no plan", async () => {

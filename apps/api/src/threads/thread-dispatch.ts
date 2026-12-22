@@ -488,6 +488,7 @@ export async function sendThreadMessage(
           // A "stop" typed under picked quotes answers them, as for a running turn below.
           stopWord: !input.replyQuotes && isStopMessage(input),
           activeRuns: activeRuns.length,
+          sideChat: Boolean(target.bot.thread?.sideChatOfMessageId),
         });
         // A bare "stop" from the owner while work is active is the Stop button, not a reply.
         const stopping =

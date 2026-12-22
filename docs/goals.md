@@ -79,7 +79,8 @@ A goal pauses, and the chat says why, when:
 ## Limits
 
 - A goal belongs to a bot's own chat. Groups and chat apps have none: there `/goal` is an ordinary
-  message.
+  message. A side chat (`/btw`) has none either: the bot says so, and nothing in the side chat
+  touches the main chat's goal.
 - In a shared Space anyone in the chat can stop a goal. Only the person who set it can resume, clear
   or replace it, because its turns act with their connected accounts.
 - When a model reaches its usage limit and says when it resets, the goal's turn waits for the reset

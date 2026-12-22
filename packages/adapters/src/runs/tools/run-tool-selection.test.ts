@@ -118,6 +118,25 @@ describe("unavailableBuiltinToolReasons", () => {
     expect(offeredInRoutine).not.toHaveProperty("schedule_update");
   });
 
+  it("offers goals in the bot's main chat and says why a side chat has none", () => {
+    const chat = { groupId: null, trigger: "user", messagingChannelRun: false } as const;
+    const offered = (sideChat: boolean) =>
+      selectBuiltinToolsForRun({
+        ...chat,
+        sideChat,
+        graphicalToolsAllowed: false,
+        semanticMemoryEnabled: false,
+      });
+    const goalTools = (tools: readonly { name: string }[]) =>
+      tools.map((tool) => tool.name).filter((name) => name.startsWith("goal_"));
+
+    expect(goalTools(offered(false))).toEqual(["goal_set", "goal_clear"]);
+    expect(goalTools(offered(true))).toEqual([]);
+    const reasons = unavailableBuiltinToolReasons({ ...chat, sideChat: true }, offered(true));
+    expect(reasons.goal_set).toMatch(/only in the bot's main chat/);
+    expect(reasons.goal_clear).toBe(reasons.goal_set);
+  });
+
   it("explains a tool the bot turned off", () => {
     const reasons = unavailableBuiltinToolReasons(
       { groupId: null, trigger: "user", disabledBuiltinTools: ["message_user"] },
