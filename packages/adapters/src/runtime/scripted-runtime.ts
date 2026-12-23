@@ -18,6 +18,7 @@ import {
 } from "@rakazo/core";
 
 import { BACKGROUND_HELPER_TASK_CUE } from "../tasks/background-helpers.prompt.js";
+import { meetingScript } from "./scripted-meeting.js";
 import { REPLY_CONTEXT, withoutRunningSubagents } from "./scripted-prompt-blocks.js";
 import { scriptedTurns } from "./scripted-turns.js";
 
@@ -119,8 +120,7 @@ export function inferScript(
   prompt: string,
   resumeFromCheckpoint?: string,
 ): NonNullable<AgentRunRequest["script"]> {
-  if (containsMeetingTranscript(prompt))
-    return [{ assistant: "Meeting transcript received.", complete: true }];
+  if (containsMeetingTranscript(prompt)) return meetingScript(prompt);
   // A helper's brief and the result it sends back are generated prompts that quote other words,
   // so they are recognized before any phrase inside them can pick another action.
   if (prompt.toLowerCase().startsWith(BACKGROUND_HELPER_TASK_CUE.toLowerCase())) {

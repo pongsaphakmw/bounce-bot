@@ -342,6 +342,11 @@ describe("builtin tools", () => {
         disabledBuiltinTools: ["read_meeting_transcript"],
       }).map((tool) => tool.name),
     ).not.toContain("read_meeting_transcript");
+    // Only where the person reading can start one.
+    expect(enabled).not.toContain("suggest_next_steps");
+    expect(
+      selectBuiltinToolsForRun({ ...options, meetingChat: true }).map((tool) => tool.name),
+    ).toContain("suggest_next_steps");
     const native = { ...options, nativeMemoryEnabled: true };
     const available = selectBuiltinToolsForRun(native).map((tool) => tool.name);
     expect(available).toContain("recall_memory");

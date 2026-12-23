@@ -22,6 +22,7 @@ import {
   meetingTranscriptArgs,
   READ_MEETING_TRANSCRIPT,
 } from "../../meetings/meeting-chat.tool-definition.js";
+import { nextStepsTools } from "../../meetings/next-steps.js";
 import { teamChatTools } from "../../messaging/team-chat/team-chat-tools.js";
 import { BROADCAST_TEAM_CHAT_REPLY } from "../../messaging/team-chat/team-chat-tools.tool-definition.js";
 import { IMAGE_RETURNING_COMPUTER_TOOLS } from "../../models/model-vision.js";
@@ -109,6 +110,7 @@ const TOOL_HANDLERS = new Map<string, ToolHandler>([
       return call.finish(transcript ?? { error: "The meeting transcript is unavailable." });
     },
   ],
+  ...Object.entries(nextStepsTools),
   ...Object.entries(integrationTools),
   ...Object.entries(taskTools),
   ...Object.entries(planTools),

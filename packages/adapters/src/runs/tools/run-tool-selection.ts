@@ -23,6 +23,7 @@ import {
 } from "../../credential-proxy/credential-proxy.tool-definition.js";
 import { PHONE_APP_USAGE_TOOL } from "../../devices/tools/phone-app-usage.tool-definition.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
+import { SUGGEST_NEXT_STEPS } from "../../meetings/next-steps.tool-definition.js";
 import { selectMemoryTools } from "../../memory/memory-tools.js";
 import {
   BROADCAST_TEAM_CHAT_REPLY,
@@ -109,6 +110,7 @@ export const READ_ONLY_AGENT_TOOLS = new Set([
   "purchase_status",
   // Changes nothing outside the turn: the checklist is the call itself.
   "work_plan",
+  SUGGEST_NEXT_STEPS,
 ]);
 
 /**
@@ -207,6 +209,7 @@ export const SUBAGENT_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "update_bot",
   "update_preferences",
   "suggest_approval_rule",
+  SUGGEST_NEXT_STEPS,
   "feedback",
   BROADCAST_TEAM_CHAT_REPLY,
   DELETE_TEAM_CHAT_MESSAGE,
@@ -253,6 +256,8 @@ export function selectBuiltinToolsForRun(options: {
   /** A routine with its owner's computer: only OWN_PROMPT_ONLY_TOOLS. */
   ownPromptOnly?: boolean;
   meetingTranscriptsAvailable?: boolean;
+  /** The bot's own chat, in a turn a person started: only there can someone start a next step. */
+  meetingChat?: boolean;
   /** What the team chat conversation this run answers in supports; absent outside one. */
   teamChatCapabilities?: {
     broadcastReply?: boolean;
@@ -446,6 +451,7 @@ export function selectBuiltinToolsForRun(options: {
         !["search_history", "read_history"].includes(tool.name)) &&
       (!options.ownPromptOnly || OWN_PROMPT_ONLY_TOOLS.has(tool.name)) &&
       (options.meetingTranscriptsAvailable || tool.name !== READ_MEETING_TRANSCRIPT) &&
+      (options.meetingChat || tool.name !== SUGGEST_NEXT_STEPS) &&
       (options.teamChatCapabilities?.broadcastReply || tool.name !== BROADCAST_TEAM_CHAT_REPLY) &&
       (options.teamChatCapabilities?.messageLinks || tool.name !== GET_TEAM_CHAT_MESSAGE_LINK) &&
       (options.teamChatCapabilities?.deleteOwnMessage || tool.name !== DELETE_TEAM_CHAT_MESSAGE) &&

@@ -18,6 +18,7 @@ import {
   ExternalConversationPolicySchema,
   UpdateExternalConversationPolicyInput,
 } from "./external-conversations.js";
+import { MAX_NEXT_STEPS, NEXT_STEP_TEXT_MAX_LENGTH } from "./next-steps.js";
 import { MessageReactionSchema } from "./reactions.js";
 import { SEARCH_QUERY_MAX_LENGTH, SearchQueryOutputSchema } from "./search.js";
 import { ChatAlertSchema, ThreadMessagePageSchema, ThreadSnapshotSchema } from "./thread.js";
@@ -272,6 +273,25 @@ export const threadsRpc = {
         }),
       )
       .output(z.object({ runId: Id })),
+    /**
+     * Sends one of a card's next steps as the person's own message, in a turn of its own. The text
+     * is what they saw or made of it. A step starts once; a repeat changes nothing.
+     */
+    startNextStep: oc
+      .input(
+        chatTarget.safeExtend({
+          messageId: Id,
+          /** The step's place on the card. */
+          index: z
+            .number()
+            .int()
+            .min(0)
+            .max(MAX_NEXT_STEPS - 1),
+          text: z.string().trim().min(1).max(NEXT_STEP_TEXT_MAX_LENGTH),
+          expectedThreadId: Id.optional(),
+        }),
+      )
+      .output(z.object({ ok: z.literal(true) })),
     /** Answers a tool's question card while its call waits; only the run's own user may. */
     answerToolQuestion: oc
       .input(

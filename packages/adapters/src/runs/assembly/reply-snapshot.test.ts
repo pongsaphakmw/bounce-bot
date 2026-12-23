@@ -33,6 +33,7 @@ describe("a reply saved with a handed-back turn", () => {
     before.workingNotes.push("Looking at the files.");
     before.narrationSoFar = "Looking at the files.";
     before.assistantTurnBreakPending = true;
+    before.nextSteps = ["Email Sam"];
     before.latestScreenshot = {
       executionId: "call-1",
       mimeType: "image/png",
@@ -50,6 +51,7 @@ describe("a reply saved with a handed-back turn", () => {
     expect(after.workingNotes).toEqual(["Looking at the files."]);
     expect(after.narrationSoFar).toBe("Looking at the files.");
     expect(after.assistantTurnBreakPending).toBe(true);
+    expect(after.nextSteps).toEqual(["Email Sam"]);
     expect(after.latestScreenshot).toEqual(before.latestScreenshot);
   });
 

@@ -92,6 +92,7 @@ import {
   createPendingSteeringRun,
   hasChannelMessage,
   releaseUnreadHandovers,
+  sentSteering,
   settleCompletedRunSteering,
   settleFailedRunSteering,
 } from "./thread-steering.js";
@@ -254,6 +255,8 @@ export interface SendUserMessageInput {
   createRun?: boolean;
   /** When true, start a new run even if the bot is already busy (team-chat delivery). */
   allowParallelRun?: boolean;
+  /** When true, wait for a run of its own instead of joining the one at work. */
+  ownRun?: boolean;
   /** Model every routine in an inbound delivery agreed on. */
   modelPin?: {
     modelProvider: string;
@@ -574,7 +577,7 @@ export async function sendUserMessage(
       // A run acts with its sender's accounts, so another person's message waits for a run of
       // their own.
       const steersRun = (run: (typeof activeRuns)[number]) => {
-        if (run.userId !== input.userId) return false;
+        if (input.ownRun || run.userId !== input.userId) return false;
         const source = run.sourceMessage ? readMessageBlocks(run.sourceMessage) : undefined;
         const runChannelId = messagingChannelId(source?.blocks);
         // A source that lost entries may have lost its channel marker, so a chat-app message
@@ -632,23 +635,7 @@ export async function sendUserMessage(
       } else if (createRun && busy) {
         const held = !steersRun(busy);
         await tx.steeringMessage.create({
-          data: {
-            messageId: message.id,
-            botId: input.botId,
-            userId: input.userId,
-            // External deliveries retain their origin and never become app follow-ups.
-            runId: held ? null : busy.id,
-            ...(input.trigger === "messaging" || input.trigger === "webhook"
-              ? { originTrigger: input.trigger }
-              : {}),
-            ...(input.modelPin
-              ? {
-                  modelProvider: input.modelPin.modelProvider,
-                  modelId: input.modelPin.modelId,
-                  thinkingLevel: input.modelPin.thinkingLevel,
-                }
-              : {}),
-          },
+          data: sentSteering(input, message.id, held ? null : busy.id),
         });
         if (!held && input.trigger === "messaging" && busy.status === "waiting_takeover") {
           // A fresh same-conversation chat reply can run a screen-restricted turn while the user
@@ -663,7 +650,8 @@ export async function sendUserMessage(
             data: { wakeAt: new Date() },
           });
         }
-        await tx.message.update({ where: { id: message.id }, data: { runId: busy.id } });
+        if (!input.ownRun)
+          await tx.message.update({ where: { id: message.id }, data: { runId: busy.id } });
       }
       if (
         input.claim &&
@@ -677,7 +665,7 @@ export async function sendUserMessage(
         threadId: input.threadId,
         botId: input.botId,
         type: "thread.message.created",
-        runId: run?.id ?? busy?.id,
+        runId: run?.id ?? (input.ownRun ? undefined : busy?.id),
         payload: {
           messageId: message.id,
           role: "user",

@@ -51,6 +51,7 @@ import {
 import { redoSkippedStep } from "../threads/approval-redo.js";
 import { exportChat } from "../threads/chat-export.js";
 import { assertShownThread } from "../threads/chat-moved.js";
+import { startNextStep } from "../threads/next-steps.js";
 import {
   addThreadCartItem,
   assertCartCheckoutTarget,
@@ -560,6 +561,10 @@ export function threadsRoutes(ctx: RouterContext) {
         const target = await resolveThreadTarget(deps.prisma, actor, input);
         assertShownThread(target, input.expectedThreadId);
         return redoSkippedStep(deps, actor, target, input);
+      }),
+      startNextStep: authed.threads.startNextStep.handler(async ({ context, input }) => {
+        await startNextStep(deps, context.actor, input);
+        return { ok: true as const };
       }),
       stopHelper: authed.threads.stopHelper.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);

@@ -5,6 +5,7 @@ import { isAttachmentAudioMimeType } from "@rakazo/contracts";
 import type { ChildBotBlock, PeerExchange } from "@rakazo/core";
 import {
   askDetailIsMarkdown,
+  blockNextSteps,
   isApprovalAskBlock,
   isQuestionAskBlock,
   messagingProviderLabel,
@@ -47,6 +48,7 @@ import { ChangeUndo, isUndoableChange } from "../cards/change-undo";
 import { FeedbackReceiptCard } from "../cards/feedback-receipt-card";
 import { ImportSetupCard } from "../cards/ImportSetupCard";
 import { McpApprovalCard } from "../cards/McpApprovalCard";
+import { NextStepsCard } from "../cards/NextStepsCard";
 import { OutgoingDraftCard } from "../cards/OutgoingDraftCard";
 import { RedoSkippedAction } from "../cards/redo-skipped-action";
 import { RoutineApprovalDetail } from "../cards/routine-approval-detail";
@@ -142,7 +144,8 @@ function isOwnCardBlock(block: MessageBlock): boolean {
     block.kind === "products" ||
     block.kind === "app" ||
     block.kind === "feedback_receipt" ||
-    block.kind === "tool_question"
+    block.kind === "tool_question" ||
+    Boolean(blockNextSteps(block))
   );
 }
 
@@ -162,6 +165,9 @@ function MessageBubbleBody(props: ComponentProps<typeof MessageBubbleContent>) {
   const firstContent = pieces.findIndex(pieceShowsSender);
   const content = pieces.map((blocks, index) => {
     const first = blocks[0]!;
+    const nextSteps = blockNextSteps(first);
+    if (nextSteps)
+      return <NextStepsCard key="next-steps" steps={nextSteps} messageId={message.id} />;
     if (first.kind === "page")
       return <PageCard key={`page-${index}`} block={first} messageId={message.id} />;
     if (first.kind === "feedback_receipt")

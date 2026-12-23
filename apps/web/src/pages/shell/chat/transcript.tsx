@@ -10,6 +10,7 @@ import type {
 } from "@rakazo/contracts";
 import type { ChildBotBlock, FoldedTranscript } from "@rakazo/core";
 import {
+  blockNextSteps,
   continuedSenderMessageIds,
   expandPeerReplies,
   groupVoiceChats,
@@ -855,7 +856,8 @@ export const Transcript = memo(function Transcript({
                                 (block) =>
                                   block.kind === "ask" ||
                                   block.kind === "mcp_approval" ||
-                                  block.kind === "tool_question",
+                                  block.kind === "tool_question" ||
+                                  blockNextSteps(block),
                               )
                             ? "relative w-full min-w-0 max-w-[min(calc(100%_-_8rem),36rem)] [@media(hover:none)]:max-w-xl"
                             : // Product cards scroll across the transcript, wider than a bubble, but

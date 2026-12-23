@@ -15,6 +15,7 @@ import { OutgoingDraft } from "../integrations/outgoing-draft.js";
 import { ToolQuestionSchema } from "../integrations/tool-question.js";
 import { PhoneCallEndReason, PhoneCallStatus } from "../phone-calls/phone-calls.js";
 import { MAX_CHART_DATA_ROWS } from "./chart-limits.js";
+import { MAX_NEXT_STEPS, NextStepSchema } from "./next-steps.js";
 import { PointSourceBlock } from "./point-sources.js";
 
 export const MessageRole = z.enum(["user", "bot", "system"]);
@@ -157,6 +158,11 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     text: z.string(),
     /** A peer turn's reply the person needs to see in their own chat. */
     peerInline: z.literal(true).optional(),
+    /**
+     * Drawn as a card in place of `text`, which lists the same steps for every reader without the
+     * card. `text` stays as posted, since the bot's history replays it; the steps change.
+     */
+    nextSteps: z.array(NextStepSchema).min(1).max(MAX_NEXT_STEPS).optional(),
   }),
   z.object({
     kind: z.literal("card"),
