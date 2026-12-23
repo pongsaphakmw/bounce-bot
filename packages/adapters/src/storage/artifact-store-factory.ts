@@ -18,6 +18,7 @@ import {
 import {
   MEETING_TRANSCRIPT_STORAGE_PREFIX,
   meetingTranscriptText,
+  PARTIAL_TRANSCRIPT_NOTE,
   readMeetingTurns,
 } from "../meetings/meeting-transcript.js";
 import type { ArtifactKeys } from "./artifacts.js";
@@ -136,10 +137,13 @@ export class DeploymentArtifactStore implements ArtifactStore {
           status: "ready",
           sharedArtifact: { isNot: null },
         },
-        select: { id: true, transcript: true },
+        select: { id: true, transcript: true, error: true },
       });
       if (meeting?.transcript == null) throw new Error("Meeting transcript is unavailable");
-      return Buffer.from(meetingTranscriptText(readMeetingTurns(meeting.id, meeting.transcript)));
+      const partial = meeting.error === PARTIAL_TRANSCRIPT_NOTE;
+      return Buffer.from(
+        meetingTranscriptText(readMeetingTurns(meeting.id, meeting.transcript), partial),
+      );
     }
     return this.forId(id).get(id, context);
   }

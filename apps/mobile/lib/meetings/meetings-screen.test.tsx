@@ -14,6 +14,7 @@ type Meetings = {
     status: string;
     transcriptAvailable: boolean;
     createdAt: string;
+    error?: string | null;
   }[];
 };
 
@@ -95,15 +96,17 @@ vi.mock("../../components/settings/settings-group", () => ({
   SettingsInputRow: () => null,
   SettingsRow: ({
     title,
+    detail,
     value,
     onPress,
   }: {
     title: string;
+    detail?: string;
     value?: string;
     onPress?: () => void;
   }) => {
     if (onPress) mocks.actions.set(title, onPress);
-    return <div>{value ? `${title} ${value}` : title}</div>;
+    return <div>{[title, detail, value].filter(Boolean).join(" ")}</div>;
   },
 }));
 vi.mock("../api/roster-signals", () => ({ useSpaceChanges: () => undefined }));
@@ -224,4 +227,25 @@ it("keeps unavailable state and calendar retry separate from the meetings retry"
   mocks.actions.get("Could not load calendar")?.();
   expect(mocks.calendar.refetch).toHaveBeenCalledTimes(1);
   expect(mocks.list.refetch).not.toHaveBeenCalled();
+});
+
+it("shows the partial-transcript note under a finished meeting's time", () => {
+  const note = "Parts of the meeting couldn’t be transcribed.";
+  const meeting = {
+    id: "meeting-1",
+    platform: "meet",
+    status: "ready",
+    transcriptAvailable: true,
+    createdAt: "2026-12-23T03:00:00.000Z",
+  };
+  mocks.list.data = {
+    enabled: true,
+    meetings: [
+      { ...meeting, error: note },
+      { ...meeting, id: "meeting-2" },
+    ],
+  };
+  const markup = render();
+  expect(markup).toContain(`Example meeting 10:00\n${note}`);
+  expect(markup.split(note)).toHaveLength(2);
 });

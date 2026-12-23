@@ -216,7 +216,11 @@ function AccountMeetings() {
               <SettingsRow
                 key={meeting.id}
                 title={meetingPlatformLabel(meeting.platform)}
-                detail={canRead ? time : (meeting.error ?? meetingStatusLabel(meeting.status))}
+                detail={
+                  canRead
+                    ? [time, meeting.error].filter(Boolean).join("\n")
+                    : (meeting.error ?? meetingStatusLabel(meeting.status))
+                }
                 value={canRead ? undefined : time}
                 chevron={canRead ? "right" : undefined}
                 accessibilityRole={canRead ? "button" : undefined}

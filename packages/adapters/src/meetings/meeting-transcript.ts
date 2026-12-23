@@ -5,6 +5,8 @@ import { ClientError } from "@rakazo/core";
 import { JsonColumnMismatchError, readJsonColumn, reportJsonColumnOnce } from "@rakazo/db";
 
 export const MEETING_TRANSCRIPT_STORAGE_PREFIX = "meeting-transcript:";
+/** Stored as the session's error when some of the meeting could not be transcribed. */
+export const PARTIAL_TRANSCRIPT_NOTE = "Parts of the meeting couldn’t be transcribed.";
 
 export function meetingTranscriptStorageKey(id: string) {
   return MEETING_TRANSCRIPT_STORAGE_PREFIX + id;
@@ -20,8 +22,9 @@ export function meetingTranscriptArtifact(
     closedAt: Date | null;
   },
   turns: MeetingTurn[],
+  partial: boolean,
 ) {
-  const text = meetingTranscriptText(turns);
+  const text = meetingTranscriptText(turns, partial);
   const time = (row.closedAt ?? row.createdAt).toISOString().slice(0, 16).replace("T", " ");
   return {
     spaceId: row.spaceId,
@@ -55,10 +58,11 @@ export function readMeetingTurns(id: string, transcript: string) {
   }
 }
 
-export function meetingTranscriptText(turns: readonly MeetingTurn[]) {
-  return turns
+export function meetingTranscriptText(turns: readonly MeetingTurn[], partial = false) {
+  const lines = turns
     .map(({ speaker, startMs, text }) => `[${clock(startMs)}] ${speaker}: ${text}`)
     .join("\n");
+  return partial ? `${PARTIAL_TRANSCRIPT_NOTE}\n\n${lines}` : lines;
 }
 
 /** Attendees as the model reads them, with the same clock as the transcript lines. */

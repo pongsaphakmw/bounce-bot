@@ -22,6 +22,7 @@ import { bestEffort } from "@rakazo/logging";
 import { parseMeetingUrl } from "./meeting-link.js";
 import {
   meetingTranscriptArtifact,
+  PARTIAL_TRANSCRIPT_NOTE,
   readMeetingAttendance,
   readMeetingTurns,
 } from "./meeting-transcript.js";
@@ -49,7 +50,7 @@ const errors = {
   capture: "The bot didn’t receive permission to capture the meeting.",
   transcript: "The meeting transcript couldn’t be created.",
   join: "The bot couldn’t join the meeting.",
-  partialTranscript: "Parts of the meeting couldn’t be transcribed.",
+  partialTranscript: PARTIAL_TRANSCRIPT_NOTE,
 };
 
 function workJob(sessionId: string, action: JobAction, availableAt = new Date()): Job {
@@ -276,7 +277,11 @@ export class MeetingService {
     const row = await this.session(actor, sessionId, true);
     if (row.status !== "ready" || row.transcript === null)
       throw new ClientError("NOT_FOUND", "The meeting transcript is unavailable.");
-    const artifact = meetingTranscriptArtifact(row, readMeetingTurns(row.id, row.transcript));
+    const artifact = meetingTranscriptArtifact(
+      row,
+      readMeetingTurns(row.id, row.transcript),
+      row.error === PARTIAL_TRANSCRIPT_NOTE,
+    );
     const artifactAdded = await this.deps.prisma.$transaction(async (tx) => {
       const { count } = await tx.meetingSession.updateMany({
         where: { id: row.id, userId: actor.userId, spaceId: actor.spaceId, status: "ready" },
@@ -714,7 +719,9 @@ export class MeetingService {
       });
       if (saved) {
         if (saved.shareTranscript) {
-          await tx.artifact.create({ data: meetingTranscriptArtifact(row, turns) });
+          await tx.artifact.create({
+            data: meetingTranscriptArtifact(row, turns, artifact.partial === true),
+          });
         }
         const cleanup = workJob(row.id, "cleanup", new Date(Date.now() + BACKUP_AFTER));
         cleanup.payload.detached = { provider: row.provider, recordingId: row.recordingId! };

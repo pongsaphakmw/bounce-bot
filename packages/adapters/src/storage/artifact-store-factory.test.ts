@@ -6,7 +6,10 @@ import type { AdapterContext } from "@rakazo/adapter-kit";
 import type { DataKey, PrismaClient } from "@rakazo/db";
 import { isSealedArtifact } from "@rakazo/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MEETING_TRANSCRIPT_STORAGE_PREFIX } from "../meetings/meeting-transcript.js";
+import {
+  MEETING_TRANSCRIPT_STORAGE_PREFIX,
+  PARTIAL_TRANSCRIPT_NOTE,
+} from "../meetings/meeting-transcript.js";
 import {
   createArtifactStore,
   DeploymentArtifactStore,
@@ -122,6 +125,25 @@ describe("object artifacts", () => {
       router.getBounded(`${MEETING_TRANSCRIPT_STORAGE_PREFIX}fixture`, context(), 32),
     ).rejects.toThrow("Derived artifacts");
     expect(defaultRead).not.toHaveBeenCalled();
+  });
+
+  it("serves a meeting transcript with the partial note once, at the top, only when it is partial", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "artifact-transcript-"));
+    dirs.push(root);
+    const turns = JSON.stringify([{ speaker: "Alex", startMs: 0, text: "Hello" }]);
+    let error: string | null = PARTIAL_TRANSCRIPT_NOTE;
+    const prisma = {
+      meetingSession: {
+        findFirst: async () => ({ id: "meeting-1", transcript: turns, error }),
+      },
+    } as unknown as Pick<PrismaClient, "meetingSession">;
+    const store = new DeploymentArtifactStore(new LocalArtifactStore(root), undefined, prisma);
+    const key = `${MEETING_TRANSCRIPT_STORAGE_PREFIX}meeting-1`;
+    const partial = Buffer.from(await store.get(key, context())).toString("utf8");
+    expect(partial).toBe(`${PARTIAL_TRANSCRIPT_NOTE}\n\n[0:00] Alex: Hello`);
+    error = null;
+    const complete = Buffer.from(await store.get(key, context())).toString("utf8");
+    expect(complete).toBe("[0:00] Alex: Hello");
   });
 
   it("keeps local storage optional and refuses unencrypted object storage", () => {

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { meetingAttendeesForModel, readMeetingAttendance } from "./meeting-transcript.js";
+import {
+  meetingAttendeesForModel,
+  meetingTranscriptArtifact,
+  meetingTranscriptText,
+  PARTIAL_TRANSCRIPT_NOTE,
+  readMeetingAttendance,
+} from "./meeting-transcript.js";
 
 describe("meeting attendance", () => {
   it("treats stored attendance it cannot read as unknown, not as nobody", () => {
@@ -41,5 +47,32 @@ describe("meeting attendance", () => {
     });
     expect(tooManyStays.attendees[0]?.in_call).toHaveLength(10);
     expect(tooManyStays.attendees_complete).toBe(false);
+  });
+});
+
+describe("meeting transcript file", () => {
+  const turns = [{ speaker: "Alex", startMs: 0, text: "Hello" }];
+  const row = {
+    id: "meeting-1",
+    spaceId: "space-1",
+    userId: "user-1",
+    botId: "bot-1",
+    createdAt: new Date("2026-12-23T03:00:00Z"),
+    closedAt: null,
+  };
+
+  it("puts the partial-transcript note once, at the top, and only when it is partial", () => {
+    const partial = meetingTranscriptText(turns, true);
+    expect(partial).toBe(`${PARTIAL_TRANSCRIPT_NOTE}\n\n[0:00] Alex: Hello`);
+    expect(partial.split(PARTIAL_TRANSCRIPT_NOTE)).toHaveLength(2);
+    expect(meetingTranscriptText(turns)).toBe("[0:00] Alex: Hello");
+  });
+
+  it("sizes and hashes the file with the note, so the artifact matches what is served", () => {
+    const partial = meetingTranscriptArtifact(row, turns, true);
+    const complete = meetingTranscriptArtifact(row, turns, false);
+    expect(partial.size).toBe(Buffer.byteLength(meetingTranscriptText(turns, true)));
+    expect(partial.hash).not.toBe(complete.hash);
+    expect(complete.size).toBe(Buffer.byteLength("[0:00] Alex: Hello"));
   });
 });
