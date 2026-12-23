@@ -136,6 +136,20 @@ describe("run activity copy", () => {
   });
 
   it.each([
+    { from: "the command that set it", text: "/goal all tests pass", clientNonce: "send-1" },
+    { from: "a later turn", text: "Keep going until all tests pass", clientNonce: "goal:g1:3" },
+    { from: "a stop", text: "stop", clientNonce: "send-2" },
+  ])("shows the person's message for a goal's run, not the prompt: $from", (run) => {
+    const preview = activityPreview({
+      trigger: run.clientNonce.startsWith("goal:") ? "follow_up" : "user",
+      prompt: 'The user set a goal: <goal>"all tests pass"</goal> Before any work, confirm it once',
+      clientNonce: run.clientNonce,
+      sourceBlocks: [{ kind: "text", text: run.text }],
+    });
+    expect(preview).toEqual({ promptSnippet: run.text, agentMessage: null });
+  });
+
+  it.each([
     undefined,
     null,
     [],
