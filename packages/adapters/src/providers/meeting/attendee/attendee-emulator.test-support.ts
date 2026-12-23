@@ -29,8 +29,10 @@ export class AttendeeEmulator {
   createStatus = 201;
   /** Accept the next create but lose its reply. */
   loseReply = false;
-  recordingAvailable = true;
-  private nextId = 1;
+  /** No audio file is recorded, so `/recording` answers 404. */
+  recordingAvailable = false;
+  /** Set it where bots from several emulators share a database. */
+  nextId = 1;
   private clock = 0;
 
   utterances: unknown[] = [
@@ -62,7 +64,10 @@ export class AttendeeEmulator {
       state: "ended",
       metadata: { meetingSessionId: "finished-session" },
       deduplication_key: "finished-session",
-      events: [{ type: "joined_meeting", created_at: new Date(START).toISOString() }],
+      events: [
+        { type: "joined_meeting", created_at: new Date(START).toISOString() },
+        { type: "recording_permission_granted", created_at: new Date(START).toISOString() },
+      ],
       recording_state: "complete",
       transcription_state: "complete",
       config: {},
@@ -85,7 +90,7 @@ export class AttendeeEmulator {
       created_at: new Date(at(++this.clock)).toISOString(),
     });
     if (state === "joined_recording") bot.recording_state = "in_progress";
-    if (state === "ended" && bot.recording_state === "in_progress") {
+    if ((state === "ended" || state === "fatal_error") && bot.recording_state === "in_progress") {
       bot.recording_state = "complete";
       bot.transcription_state = "complete";
     }

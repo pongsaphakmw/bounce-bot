@@ -58,9 +58,11 @@ Zoom needs your own Zoom app configured in Attendee. Joining meetings hosted by 
 
 Calendar scheduling works with [CalDAV](#use-a-caldav-calendar-instead). Google Calendar is not available with Attendee.
 
-The bot waits three minutes to be admitted, records audio only and stays at most two hours. It leaves soon after everyone else has left. If nobody ever joins, it leaves after about 13 minutes of silence, which also applies to a meeting that stays silent that long.
+The bot waits three minutes to be admitted and stays at most two hours. It leaves soon after everyone else has left. If nobody ever joins, it leaves after about 13 minutes of silence, which also applies to a meeting that stays silent that long.
 
-Attendee keeps meeting data until it is deleted. Rakazo asks it to delete a bot's recording, transcript and participants after importing the transcript, or when transcription fails. Attendee keeps each bot's record, including the meeting link. Data from a meeting that never finishes importing, for example because its bot crashed or was deleted in Rakazo mid-call, stays until you remove it in Attendee.
+Only the transcript is imported, so the bot asks Attendee for no audio or video file. The exception is Zoom with the camera on: Attendee asks that host for recording permission only when it records a file, so it records one, which needs Attendee's file storage. With a speech-to-text service instead of captions, Attendee holds short audio clips while it transcribes them. It can also save screenshots of join errors to its file storage.
+
+Attendee keeps meeting data until it is deleted. Rakazo asks it to delete a bot's transcript, participants and any recording after importing the transcript, or when nothing could be transcribed. If only part was transcribed, or the bot crashed during the meeting, Rakazo imports what there is and notes on the meeting that parts are missing. When a bot is deleted in Rakazo during a meeting, Rakazo deletes the data once the Attendee bot has finished, and stops trying after about two days. Data stays until you remove it in Attendee if the Attendee bot never finishes, or if its transcript is not ready within 15 minutes. Attendee also keeps each bot's record, including the meeting link.
 
 ## Test without joining an external meeting
 

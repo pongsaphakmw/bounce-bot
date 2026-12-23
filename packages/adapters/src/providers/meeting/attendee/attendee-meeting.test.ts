@@ -3,7 +3,6 @@ import { MeetingCalendarScheduleRejected } from "@rakazo/adapter-kit";
 import { describe, expect, it } from "vitest";
 import { configuredMeetingMedia } from "../../../meetings/meeting-media-grant.js";
 import { configuredMeetingProviders } from "../../../meetings/meeting-provider.js";
-import { CalDavCalendarProvider } from "../caldav/caldav-calendar-provider.js";
 import {
   ATTENDEE_ORIGIN,
   AttendeeEmulator,
@@ -83,7 +82,7 @@ describe("Attendee webhook signatures", () => {
 });
 
 describe("Attendee bots", () => {
-  it("asks for an audio-only, announced bot with the same waiting and leaving times", async () => {
+  it("asks for an announced bot with the same waiting and leaving times", async () => {
     const { emulator, provider } = setup();
     await provider.join(media.buildJoin({ ...request, platform: "zoom" }), signal);
     expect(emulator.requests[0]?.body).toMatchObject({
@@ -93,10 +92,21 @@ describe("Attendee bots", () => {
       bot_chat_message: { to: "everyone", message: expect.stringContaining("may reply aloud") },
       voice_agent_settings: { url: expect.stringContaining("/api/meetings/media#") },
       zoom_settings: { sdk: "web" },
+      // A file is recorded only here, so that the Zoom web client asks the host's permission.
       recording_settings: { format: "mp3" },
       automatic_leave_settings: { waiting_room_timeout_seconds: 180, max_uptime_seconds: 7200 },
     });
     expect(emulator.requests[0]?.body).not.toHaveProperty("transcription_settings");
+  });
+
+  it.each([
+    ["google_meet", true],
+    ["zoom", false],
+  ] as const)("records no audio file (%s, camera %s)", async (platform, camera) => {
+    const { emulator, provider } = setup();
+    const input = { ...request, platform };
+    await provider.join(camera ? media.buildJoin(input) : input, signal);
+    expect(emulator.requests[0]?.body).toMatchObject({ recording_settings: { format: "none" } });
   });
 
   it("finds the bot of a join whose reply was lost, and never adds a second", async () => {
@@ -147,6 +157,7 @@ describe("Attendee bots", () => {
     expect(await provider.requestTranscript(FINISHED_BOT_ID, signal)).toEqual({
       id: FINISHED_BOT_ID,
       ready: true,
+      partial: false,
     });
     expect(await provider.downloadTranscript(FINISHED_BOT_ID, signal)).toEqual([
       { speaker: "Sam Chen", startMs: 1100, text: "Yes." },
@@ -156,13 +167,15 @@ describe("Attendee bots", () => {
     await expect(provider.deleteRecording(FINISHED_BOT_ID, signal)).resolves.toBeUndefined();
   });
 
-  it("reports a failed transcript as a failure and silence as an empty transcript", async () => {
+  it("marks a transcript with failed utterances partial and silence as empty", async () => {
     const { emulator, provider } = setup();
     emulator.bot(FINISHED_BOT_ID).transcription_state = "failed";
     expect(await provider.requestTranscript(FINISHED_BOT_ID, signal)).toMatchObject({
-      ready: false,
-      failed: true,
+      ready: true,
+      partial: true,
     });
+    expect(await provider.transcriptReady(FINISHED_BOT_ID, signal)).toBe("partial");
+    expect(await provider.downloadTranscript(FINISHED_BOT_ID, signal)).toHaveLength(2);
     emulator.bot(FINISHED_BOT_ID).transcription_state = "not_started";
     emulator.utterances = [];
     expect(await provider.get(FINISHED_BOT_ID, signal)).toMatchObject({
@@ -170,13 +183,35 @@ describe("Attendee bots", () => {
     });
     expect(await provider.requestTranscript(FINISHED_BOT_ID, signal)).toMatchObject({
       ready: true,
+      partial: false,
     });
     expect(await provider.downloadTranscript(FINISHED_BOT_ID, signal)).toEqual([]);
   });
 
-  it("counts attendance from the recording permission when there is no recording file", async () => {
+  it("keeps what a crashed bot captured, as part of a meeting, and removes it", async () => {
     const { emulator, provider } = setup();
-    emulator.recordingAvailable = false;
+    const { externalId } = await provider.join(request, signal);
+    emulator.move(externalId, "joined_recording", "recording_permission_granted");
+    emulator.move(externalId, "fatal_error", "fatal_error");
+    expect(await provider.get(externalId, signal)).toMatchObject({
+      status: "processing",
+      recordingId: externalId,
+    });
+    expect(await provider.requestTranscript(externalId, signal)).toMatchObject({
+      ready: true,
+      partial: true,
+    });
+    expect(await provider.downloadTranscript(externalId, signal)).toHaveLength(2);
+    expect(await provider.downloadAttendees(externalId, signal)).toMatchObject({
+      complete: false,
+    });
+    await provider.deleteRecording(externalId, signal);
+    expect(emulator.bot(externalId).state).toBe("data_deleted");
+  });
+
+  it("counts from a recording file's own start when there is one", async () => {
+    const { emulator, provider } = setup();
+    emulator.recordingAvailable = true;
     const attendance = await provider.downloadAttendees(FINISHED_BOT_ID, signal);
     expect(attendance?.attendees[2]?.intervals).toEqual([{ joinedMs: 312_000, leftMs: 1_140_000 }]);
   });
@@ -236,26 +271,6 @@ describe("Attendee scheduled bots", () => {
     expect(emulator.bot(id).state).toBe("leaving");
     emulator.move(id, "fatal_error", "could_not_join_meeting", "leave_requested_before_bot_joined");
     expect(await provider.get(id, signal)).toMatchObject({ status: "ended" });
-  });
-});
-
-describe("CalDAV with Attendee", () => {
-  it("reserves a bot for an event and releases it with the last booking", async () => {
-    const { emulator, bots } = setup();
-    const calendar = new CalDavCalendarProvider({
-      accounts: { load: async () => null },
-      bots,
-      participantProvider: "attendee",
-      fetch: async () => new Response("", { status: 500 }),
-    });
-    const externalId = await calendar.schedule("event", "key", joinAt, request, signal);
-    expect(emulator.bot(externalId).state).toBe("scheduled");
-    await calendar.unschedule("event", signal, {
-      sessionId: request.sessionId,
-      externalId,
-      lastBooking: true,
-    });
-    expect(emulator.bots).toHaveLength(1);
   });
 });
 

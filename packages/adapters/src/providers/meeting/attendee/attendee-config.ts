@@ -33,7 +33,9 @@ export function buildAttendeeBotConfig(input: MeetingJoinRequest, settings: Atte
       // Attendee shows a webpage in Zoom only through Zoom's web client.
       ...(input.platform === "zoom" && { zoom_settings: { sdk: "web" } }),
     }),
-    recording_settings: { format: "mp3" },
+    // Only the transcript is imported. Attendee asks a Zoom web client host for permission only
+    // when it records a file, so that case keeps one.
+    recording_settings: { format: input.platform === "zoom" && input.mediaUrl ? "mp3" : "none" },
     // Attendee has no "nobody joined" timeout, so silence detection starts early instead.
     automatic_leave_settings: {
       waiting_room_timeout_seconds: 180,

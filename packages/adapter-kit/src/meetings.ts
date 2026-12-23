@@ -45,12 +45,15 @@ export interface MeetingProvider {
     signal: AbortSignal,
     options?: { scheduled: boolean },
   ): Promise<MeetingObservation | undefined>;
-  /** `failed` says no transcript will ever come, so the meeting fails now. */
+  /**
+   * `failed` says no transcript will ever come, so the meeting fails now. `partial` says parts
+   * of it are missing for good: what there is gets imported and marked, and nothing is a failure.
+   */
   requestTranscript(
     recordingId: string,
     signal: AbortSignal,
-  ): Promise<{ id: string; ready: boolean; failed?: boolean }>;
-  transcriptReady(transcriptId: string, signal: AbortSignal): Promise<boolean>;
+  ): Promise<{ id: string; ready: boolean; failed?: boolean; partial?: boolean }>;
+  transcriptReady(transcriptId: string, signal: AbortSignal): Promise<boolean | "partial">;
   downloadTranscript(
     transcriptId: string,
     signal: AbortSignal,

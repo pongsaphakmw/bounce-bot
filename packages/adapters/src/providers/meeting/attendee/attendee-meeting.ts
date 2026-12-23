@@ -148,21 +148,27 @@ export class AttendeeMeetingProvider implements MeetingProvider {
     throw new Error(`Could not cancel scheduled participant (HTTP ${response.status})`);
   }
 
-  /** Attendee transcribes during the call: one transcript per bot, under the bot's ID. */
+  /**
+   * Attendee transcribes during the call: one transcript per bot, under the bot's ID. It calls
+   * the whole transcript failed when one utterance did, and a bot that crashed missed the rest
+   * of the meeting, so both are partial: what was transcribed is still there to read.
+   */
   async requestTranscript(recordingId: string, signal: AbortSignal) {
     const bot = await this.fetchBot(recordingId, signal);
-    if (!bot || bot.state === "data_deleted" || bot.transcription_state === "failed") {
+    if (!bot || bot.state === "data_deleted") {
       return { id: recordingId, ready: false, failed: true };
     }
     // `not_started` once the bot has ended means nobody spoke, or transcription is off.
     const ready =
-      bot.state === "ended" &&
-      (bot.transcription_state === "complete" || bot.transcription_state === "not_started");
-    return { id: recordingId, ready };
+      (bot.state === "ended" || bot.state === "fatal_error") &&
+      ["complete", "failed", "not_started"].includes(bot.transcription_state ?? "");
+    const partial = bot.state === "fatal_error" || bot.transcription_state === "failed";
+    return { id: recordingId, ready, partial: ready && partial };
   }
 
   async transcriptReady(transcriptId: string, signal: AbortSignal) {
-    return (await this.requestTranscript(transcriptId, signal)).ready;
+    const { ready, partial } = await this.requestTranscript(transcriptId, signal);
+    return partial ? "partial" : ready;
   }
 
   async downloadTranscript(transcriptId: string, signal: AbortSignal): Promise<MeetingTurn[]> {
@@ -195,7 +201,7 @@ export class AttendeeMeetingProvider implements MeetingProvider {
   ): Promise<MeetingAttendance | null> {
     const bot = attendeeBotId.parse(recordingId);
     const actual = await this.fetchBot(bot, signal);
-    if (actual?.state !== "ended") return null;
+    if (actual?.state !== "ended" && actual?.state !== "fatal_error") return null;
     const zero = await this.recordingStart(bot, signal);
     if (zero === undefined) return null;
     const people = await this.pages(`bots/${bot}/participants`, person, signal);
@@ -209,7 +215,9 @@ export class AttendeeMeetingProvider implements MeetingProvider {
         timestamp: { relative: (event.timestamp_ms - zero) / SECOND },
       })),
     );
-    return people.complete && events.complete ? attendance : { ...attendance, complete: false };
+    // A bot that crashed saw only part of the meeting.
+    const complete = people.complete && events.complete && actual.state === "ended";
+    return complete ? attendance : { ...attendance, complete: false };
   }
 
   /** Removes the recording, transcript and participants. Only a finished bot allows it. */
@@ -340,7 +348,8 @@ function finishedStatus(
   const captured = [bot.recording_state, bot.transcription_state].some(
     (state) => state && state !== "not_started",
   );
-  if (bot.state === "ended" && captured) return { status: "processing", recordingId: bot.id };
+  // A bot that crashed keeps what it captured, so that is imported and deleted like any other.
+  if (captured) return { status: "processing", recordingId: bot.id };
   const events = bot.events ?? [];
   const happened = (type: string) => events.some((event) => event.type === type);
   const reason = (subType: string) => events.some((event) => event.sub_type === subType);

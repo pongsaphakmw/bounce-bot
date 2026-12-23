@@ -7,7 +7,7 @@ import type {
   MeetingObservation,
   MeetingProvider,
 } from "@rakazo/adapter-kit";
-import { MeetingJoinRejected } from "@rakazo/adapter-kit";
+import { MeetingJoinRejected, RetryJobLaterError } from "@rakazo/adapter-kit";
 import type { Actor } from "@rakazo/contracts";
 import {
   hasLeftMeeting,
@@ -34,6 +34,10 @@ const BACKUP_AFTER = WORK_TIMEOUT + 5_000;
 export const ATTENDANCE_DEADLINE = 8_000;
 export const MEETING_SESSION_DURATION = 2 * 60 * MINUTE + 5 * MINUTE;
 export const MEETING_DAILY_LIMIT = 20;
+/** How often a deleted bot's participant is checked until it has finished. */
+const DETACHED_CHECK = MINUTE;
+/** Ends those checks after about two days of the queue's growing backoff. */
+const DETACHED_ATTEMPTS = 15;
 const TRANSCRIPT_DEADLINE = 15 * MINUTE;
 
 type Work = BackgroundJobPayloads["meeting.work"];
@@ -45,6 +49,7 @@ const errors = {
   capture: "The bot didn’t receive permission to capture the meeting.",
   transcript: "The meeting transcript couldn’t be created.",
   join: "The bot couldn’t join the meeting.",
+  partialTranscript: "Parts of the meeting couldn’t be transcribed.",
 };
 
 function workJob(sessionId: string, action: JobAction, availableAt = new Date()): Job {
@@ -55,6 +60,14 @@ function workJob(sessionId: string, action: JobAction, availableAt = new Date())
     replaceKey: workKey(sessionId, action),
     queueName: `meeting:${sessionId}`,
   };
+}
+
+/** Follows a participant whose meeting row is gone, until what it captured is deleted. */
+function detachedJob(sessionId: string, detached: NonNullable<Work["detached"]>): Job {
+  const job = workJob(sessionId, "expire", new Date(Date.now() + BACKUP_AFTER));
+  job.payload.detached = detached;
+  job.maxAttempts = DETACHED_ATTEMPTS;
+  return job;
 }
 
 function workKey(sessionId: string, action: JobAction) {
@@ -282,7 +295,7 @@ export class MeetingService {
     const artifactDeleted = await this.deps.prisma.$transaction(async (tx) => {
       const { count } = await tx.meetingSession.updateMany({
         where: { id: sessionId, status: "ready" },
-        data: { transcript: null, attendees: null, status: "ended" },
+        data: { transcript: null, attendees: null, status: "ended", error: null },
       });
       if (!count) return false;
       const deleted = await tx.artifact.deleteMany({
@@ -379,6 +392,8 @@ export class MeetingService {
             OR: [
               { externalId: { not: null }, closedAt: null },
               { recordingId: { not: null } },
+              // Left, but the provider has not said yet what it captured.
+              { externalId: { not: null }, status: "processing" },
               { scheduledFor: { not: null }, closedAt: null },
             ],
           },
@@ -387,20 +402,20 @@ export class MeetingService {
             provider: true,
             externalId: true,
             recordingId: true,
+            status: true,
             closedAt: true,
             scheduledFor: true,
           },
         }),
     );
     const retirements = sessions.map((row) => {
-      const job = workJob(row.id, "expire", new Date(Date.now() + BACKUP_AFTER));
-      job.payload.detached = {
+      const unsettled = !row.closedAt || (row.status === "processing" && !row.recordingId);
+      return detachedJob(row.id, {
         scheduled: !!row.scheduledFor && !row.closedAt,
         provider: row.provider,
-        externalId: row.closedAt ? undefined : (row.externalId ?? undefined),
+        externalId: unsettled ? (row.externalId ?? undefined) : undefined,
         recordingId: row.recordingId ?? undefined,
-      };
-      return job;
+      });
     });
     if (retirements.length) await this.deps.jobs.enqueueManyIn(tx, retirements);
     return retirements;
@@ -437,31 +452,8 @@ export class MeetingService {
           });
           if (!row) {
             const retired = payload.detached;
-            if (retired?.provider === this.providerId && retired) {
-              const provider = this.provider();
-              if (retired.externalId || retired.scheduled) {
-                const current = retired.externalId
-                  ? await provider.get(retired.externalId, signal)
-                  : await withLease(
-                      prisma,
-                      `meeting-schedule:${payload.sessionId}`,
-                      { ttlMs: 30_000, signal },
-                      (held) => provider.find(payload.sessionId, held.signal),
-                    );
-                const alreadyLeft =
-                  current?.status === "ended" ||
-                  current?.status === "processing" ||
-                  (current?.status === "failed" &&
-                    (current.error === "join" || current.error === "admission"));
-                if (current && !alreadyLeft) {
-                  await provider.leave(current.externalId, signal, {
-                    scheduled: !!retired.scheduled,
-                  });
-                }
-                if (current?.recordingId)
-                  await provider.deleteRecording(current.recordingId, signal);
-              }
-              if (retired.recordingId) await provider.deleteRecording(retired.recordingId, signal);
+            if (retired && retired.provider === this.providerId) {
+              await this.retireParticipant(payload.sessionId, retired, signal);
             }
             return;
           }
@@ -486,6 +478,39 @@ export class MeetingService {
         },
       ),
     );
+  }
+
+  /**
+   * Removes a deleted bot's participant and deletes what it captured. A provider may keep that
+   * until told otherwise, so this asks to be run again until the participant has finished.
+   */
+  private async retireParticipant(
+    sessionId: string,
+    retired: NonNullable<Work["detached"]>,
+    signal: AbortSignal,
+  ) {
+    const provider = this.provider();
+    let unfinished = false;
+    if (retired.externalId || retired.scheduled) {
+      let current = retired.externalId
+        ? await provider.get(retired.externalId, signal)
+        : await withLease(
+            this.deps.prisma,
+            `meeting-schedule:${sessionId}`,
+            { ttlMs: 30_000, signal },
+            (held) => provider.find(sessionId, held.signal),
+          );
+      if (current && !hasFinished(current) && current.status !== "processing") {
+        const left = await provider.leave(current.externalId, signal, {
+          scheduled: !!retired.scheduled,
+        });
+        current = left ?? current;
+      }
+      if (current?.recordingId) await provider.deleteRecording(current.recordingId, signal);
+      else unfinished = !!current && !hasFinished(current);
+    }
+    if (retired.recordingId) await provider.deleteRecording(retired.recordingId, signal);
+    if (unfinished) throw new RetryJobLaterError(DETACHED_CHECK);
   }
 
   private async dispatch(row: Session, signal: AbortSignal) {
@@ -531,11 +556,11 @@ export class MeetingService {
       await this.observe(row.id, observation);
       // The bot record can be deleted while a vendor request is in flight.
       if (!(await prisma.meetingSession.count({ where: { id: row.id } }))) {
-        const cleanup = workJob(row.id, "expire", new Date(Date.now() + BACKUP_AFTER));
-        cleanup.payload.detached = { provider: row.provider, externalId: observation.externalId };
-        await jobs.enqueue(cleanup);
+        await jobs.enqueue(
+          detachedJob(row.id, { provider: row.provider, externalId: observation.externalId }),
+        );
+        // The job stays to delete what was captured once the participant has finished.
         await provider.leave(observation.externalId, signal);
-        await jobs.cancel(workKey(row.id, "expire"));
       }
     } catch (error) {
       if (!(error instanceof MeetingJoinRejected)) throw error;
@@ -621,11 +646,14 @@ export class MeetingService {
       await this.finish(row, "ended");
       return;
     }
-    const artifact =
-      deadline && row.transcriptId
-        ? { id: row.transcriptId, ready: await provider.transcriptReady(row.transcriptId, signal) }
-        : await provider.requestTranscript(row.recordingId, signal);
-    if ("failed" in artifact && artifact.failed) {
+    let artifact: Awaited<ReturnType<MeetingProvider["requestTranscript"]>>;
+    if (deadline && row.transcriptId) {
+      const ready = await provider.transcriptReady(row.transcriptId, signal);
+      artifact = { id: row.transcriptId, ready: !!ready, partial: ready === "partial" };
+    } else {
+      artifact = await provider.requestTranscript(row.recordingId, signal);
+    }
+    if (artifact.failed) {
       // Removed now, since a provider the operator hosts may keep it forever.
       await this.cleanupRecording(row, signal);
       await this.finish(row, "failed", errors.transcript);
@@ -652,6 +680,11 @@ export class MeetingService {
     }
     const bot = await prisma.bot.findUnique({ where: { id: row.botId }, select: { name: true } });
     const turns = await provider.downloadTranscript(artifact.id, signal, { selfName: bot?.name });
+    if (artifact.partial && !turns.length) {
+      await this.cleanupRecording(row, signal);
+      await this.finish(row, "failed", errors.transcript);
+      return;
+    }
     // A transcript without attendees beats none, so a failed or slow attendee read only leaves
     // them out; only the import's own signal fails the import.
     const attendance = provider.describe().capabilities.attendees
@@ -676,7 +709,7 @@ export class MeetingService {
           transcript: JSON.stringify(turns),
           attendees: attendance ? JSON.stringify(attendance) : null,
           transcriptId: artifact.id,
-          error: null,
+          error: artifact.partial ? errors.partialTranscript : null,
         },
       });
       if (saved) {
@@ -861,6 +894,11 @@ function nextObservation(
     },
     actions,
   };
+}
+
+/** The participant is out of the call for good and has nothing more to report. */
+function hasFinished({ status, error }: MeetingObservation) {
+  return status === "ended" || (status === "failed" && (error === "join" || error === "admission"));
 }
 
 type MeetingQuotaReader = Pick<Prisma.TransactionClient, "meetingSession" | "meetingAllowanceUse">;
