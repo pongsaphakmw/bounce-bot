@@ -54,7 +54,13 @@ import { COMPUTER_MODE_TOOLS } from "./pi-runtime-computer-mode.js";
 import { normalizeAgentToolNames } from "./pi-runtime-tool-names.js";
 import { runsInOrder } from "./pi-runtime-tool-order.js";
 import { parametersFor, prepareFleetArguments } from "./pi-runtime-tool-parameters.js";
-import { boundAgentToolResult, serializeToolResult } from "./pi-runtime-tool-result.js";
+import {
+  boundAgentToolResult,
+  serializeToolResult,
+  toolErrorWithNote,
+  toolResultNote,
+  withToolResultNotes,
+} from "./pi-runtime-tool-result.js";
 import { isBridgeTarget, useToolAgentTool } from "./pi-runtime-use-tool.js";
 import {
   TOOL_CALL_BUDGET_SKIPPED,
@@ -439,6 +445,7 @@ function toAgentTool(
             ...(viaUseTool ? { viaUseTool } : {}),
             ...(host.scriptExecution ? { viaCodeMode: true } : {}),
           });
+          const call = { name: tool.name, args, response: host.modelResponses };
           const startedAt = Date.now();
           let result: unknown;
           let failure: unknown;
@@ -632,7 +639,8 @@ function toAgentTool(
               };
             })();
             const reported = markSoftFailure(result as AgentToolResult<unknown>);
-            // The sandbox needs intact data without model-facing budget warnings.
+            const loopNote = toolResultNote(host, { ...call, result });
+            // The sandbox needs intact data without model-facing warnings.
             if (host.scriptExecution) return reported;
             const finished = keepToolResultWhole(tool.name, args)
               ? reported
@@ -642,15 +650,12 @@ function toAgentTool(
               ? undefined
               : toolCallBudgetWarningFor(host.toolCallBudget);
             // A turn-ending or pausing result is shown to the user as is.
-            return budgetWarning && !host.pausePending && !isTerminatingReplyResult(finished)
-              ? {
-                  ...finished,
-                  content: [...finished.content, { type: "text", text: budgetWarning }],
-                }
-              : finished;
+            return host.pausePending || isTerminatingReplyResult(finished)
+              ? finished
+              : withToolResultNotes(finished, loopNote, budgetWarning);
           } catch (error) {
             failure = error;
-            throw error;
+            throw toolErrorWithNote(error, toolResultNote(host, { ...call, error }));
           } finally {
             // Pi only terminates a parallel batch when every result terminates.
             // A single paused or turn-ending call must stop the turn before another
@@ -759,6 +764,8 @@ export interface ToolHost {
   signal: AbortSignal;
   agentNamespace?: string;
   scriptExecution?: import("../pi-runtime-checkpoint.js").ScriptExecution;
+  /** Notes a script's calls earned, for the script's own result. */
+  scriptNotes?: string[];
   pausePending: boolean;
   captureCheckpoint?: (toolCallId: string, executionId: string) => Promise<void>;
   /** Shell commands that returned output and are still running. */

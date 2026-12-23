@@ -53,6 +53,7 @@ import { consumeRunEvents, handbackSaveTarget } from "./run-turn.js";
 import { claimRunSteering } from "./run-turn-images.js";
 import { appendToolCompletionAudit, toolCompletionOutcome } from "./tool-completion-audit.js";
 import { toolResultFingerprint } from "./tool-loop.js";
+import { advanceLoopWarning } from "./tool-loop-note.js";
 import { keepToolStepResult } from "./tool-step-calls.js";
 
 export async function runModelTurn(
@@ -465,6 +466,16 @@ function modelTurnRequest(
         toolResultFingerprint(completion.result, completion.error),
       );
       return audited;
+    },
+    toolResultNote: ({ name, args, response, result, error }) => {
+      const { state: warnings, warning } = advanceLoopWarning(state.loopWarnings, {
+        name,
+        args,
+        response,
+        result: toolResultFingerprint(result, error),
+      });
+      state.loopWarnings = warnings;
+      return warning;
     },
     claimSteering: async (seenIds) => {
       const messages = await claimRunSteering(

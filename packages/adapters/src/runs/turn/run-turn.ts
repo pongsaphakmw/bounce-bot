@@ -44,6 +44,7 @@ import { missedRequestParts } from "./request-gate.js";
 import { pauseForAnswer, pauseForTakeover } from "./run-turn-pause.js";
 import { onToolCalled } from "./run-turn-tools.js";
 import { takeoverCheckpointOf } from "./takeover-resume.js";
+import { NO_LOOP_WARNINGS } from "./tool-loop-note.js";
 import { watchTopic } from "./watch-topic.js";
 
 export type RuntimeEvent<T extends AgentRuntimeEvent["type"]> = Extract<
@@ -347,6 +348,12 @@ function settleHeldTurn(ctx: RunContext, held: HeldSilentTurn, stripFromReply: b
   releaseHeldTurn(reply, held);
 }
 
+/** The model writing ends every repeat it was on. */
+function resetToolLoop(ctx: RunContext) {
+  ctx.state.toolCallStreak = { key: undefined, count: 0 };
+  ctx.state.loopWarnings = NO_LOOP_WARNINGS;
+}
+
 async function streamText(ctx: RunContext, event: RuntimeEvent<"text">, held: HeldSilentTurn) {
   const { reply } = ctx.state;
   reply.assistantTurnText += event.text;
@@ -363,7 +370,7 @@ async function streamText(ctx: RunContext, event: RuntimeEvent<"text">, held: He
   }
   reply.assembled += event.text;
   reply.currentTextSegment += event.text;
-  ctx.state.toolCallStreak = { key: undefined, count: 0 };
+  resetToolLoop(ctx);
   tryFlushPendingTools(reply);
   if (held.active) {
     held.separator += separator;
@@ -383,7 +390,7 @@ async function streamProgress(ctx: RunContext, event: RuntimeEvent<"progress">) 
   const { deps, run, runId, bot, thread } = ctx;
   const { reply } = ctx.state;
   // Tool status lines are not the model writing.
-  if (!event.activity) ctx.state.toolCallStreak = { key: undefined, count: 0 };
+  if (!event.activity) resetToolLoop(ctx);
   if (holdsTransientProgress(ctx)) return;
   // The bot's own note stays the working line until it writes again.
   if (event.activity && reply.narrationStatus && !event.modelRetry) return;

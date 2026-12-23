@@ -236,11 +236,13 @@ async function stopStuckToolLoop(ctx: RunContext, toolName: string, refusal?: To
       tool: toolName,
       reason: stoppedForOverLimit
         ? "over_limit_actions"
-        : loop.kind === "same_result"
-          ? "repeated_results"
-          : "repeated_calls",
+        : loop.kind === "cycle"
+          ? "repeated_cycle"
+          : loop.kind === "same_result"
+            ? "repeated_results"
+            : "repeated_calls",
       count: stoppedForOverLimit ? overLimit : loop.count,
-      failures: ctx.state.toolCallStreak.failures ?? 0,
+      failures: loop.failures ?? ctx.state.toolCallStreak.failures ?? 0,
       ...(refusal ? { refusal } : {}),
     },
     ctx.secrets,

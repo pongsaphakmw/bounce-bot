@@ -44,6 +44,7 @@ import { approvalRuleCallArgs, SUGGEST_APPROVAL_RULE } from "../tools/run-tools-
 import { offlineUserComputerCalls } from "../tools/run-tools-user-computer.js";
 import { withLatestStepScreenshot, withRecentTurnImages } from "../turn/run-turn-images.js";
 import { missingTurnImagesInstruction } from "../turn/run-turn-images.prompt.js";
+import { NO_LOOP_WARNINGS } from "../turn/tool-loop-note.js";
 import { checkpointAnswerHistory } from "./checkpoint-answer-history.js";
 import { formatCurrentTimeInstruction, unknownTimeZoneInstruction } from "./current-time.prompt.js";
 import { loadReplyContext } from "./reply-context.js";
@@ -185,6 +186,7 @@ export async function createRunContext(
       turn: { controlFence: undefined, mustLook: false },
     },
     toolCallStreak: { key: undefined, count: 0 },
+    loopWarnings: NO_LOOP_WARNINGS,
     overLimitActionCalls: 0,
     workPlanReminders: 0,
     toolResults: new Map(),

@@ -17,6 +17,7 @@ import { REVIEW_REFUSED, refusalCode } from "../../../../runs/turn/tool-refusal.
 import { toolResultError } from "../../../../runs/turn/tool-result-error.js";
 import { WORK_PLAN_TOOL } from "../../../../tasks/work-plan.js";
 import { clipToolResultText } from "../../pi-runtime-limits.js";
+import { withScriptNotes } from "../pi-runtime-tool-result.js";
 import type { ToolHost } from "../pi-runtime-tools.js";
 import { codeModeErrors, routineCodeModeTool } from "./code-mode.tool-definition.js";
 
@@ -69,7 +70,7 @@ export function codeModeAgentTool(
   host: ToolHost,
 ): AgentTool {
   const resuming = Boolean(host.request.turnCheckpoint || host.request.resumeFromCheckpoint);
-  return {
+  const script: AgentTool = {
     ...wrapper,
     ...(!resuming && host.request.routineScript
       ? {
@@ -254,4 +255,5 @@ export function codeModeAgentTool(
       }
     },
   };
+  return withScriptNotes(script, host);
 }
