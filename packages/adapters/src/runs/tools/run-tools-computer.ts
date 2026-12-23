@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { BrowserProvider, ComputerObservation, SandboxProvider } from "@rakazo/adapter-kit";
+import type {
+  BrowserProvider,
+  BrowserSnapshotNode,
+  ComputerObservation,
+  SandboxProvider,
+} from "@rakazo/adapter-kit";
 import { SandboxCwdMissingError } from "@rakazo/adapter-kit";
 import type { ComputerCommand } from "@rakazo/contracts";
 import { COMPUTER_COMMAND_OUTPUT_MAX_CHARS } from "@rakazo/contracts";
@@ -263,9 +268,21 @@ export async function pageBrowserTool(ctx: RunContext, call: ToolCall) {
   // A refused step reports no address, which leaves the last one the run saw.
   const previous = ctx.state.pageUrlUncertain ? undefined : URL.parse(ctx.state.pageUrl ?? "");
   const raw = ctx.providers.browser;
-  const seen = <T extends { url?: string; ok?: boolean; uncertain?: boolean; error?: string }>(
+  const seen = <
+    T extends {
+      url?: string;
+      ok?: boolean;
+      uncertain?: boolean;
+      error?: string;
+      elements?: BrowserSnapshotNode[];
+    },
+  >(
     result: T,
   ) => {
+    if (result.elements)
+      ctx.state.pageElements = new Map(
+        result.elements.map(({ ref, role, name }) => [ref, `${role} "${name.slice(0, 120)}"`]),
+      );
     // A failed or unsure step may have moved the page, and reports the page it asked for, not the
     // one the browser shows; only a step that went through says where the page now is.
     const unsure = result.ok === false || result.uncertain === true || !!result.error;

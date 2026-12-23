@@ -28,6 +28,7 @@ vi.mock("@rakazo/chat-ui/web", () => ({
 const { rpc, spaceRpc } = vi.hoisted(() => {
   const client = () => ({
     bots: { update: vi.fn(async () => ({})), restoreInstructions: vi.fn(async () => ({})) },
+    ownerRules: { remove: vi.fn(async () => ({ ok: true })) },
   });
   return { rpc: client(), spaceRpc: client() };
 });
@@ -1095,6 +1096,36 @@ it("undoes a settings change from chat while it still holds", async () => {
     },
   });
   expect(button("Restored")?.disabled).toBe(true);
+});
+
+it("shows everyone a rule the bot saved, and lets only its person take it back", async () => {
+  const card = (meId: string) =>
+    act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <AskCard
+            block={{
+              kind: "ask",
+              text: "Rule saved",
+              detail: "No meetings before 10:00.",
+              status: "answered",
+              savedRule: { id: "learned-1", userId: "user-1" },
+            }}
+            canAnswer={false}
+            canDismiss={false}
+            meId={meId}
+            onAnswer={async () => undefined}
+            onDismiss={async () => undefined}
+          />
+        </QueryClientProvider>,
+      ),
+    );
+  await card("user-2");
+  expect(container.textContent).toBe("Rule savedNo meetings before 10:00.");
+  await card("user-1");
+  await act(async () => button("Undo")!.click());
+  expect(rpc.ownerRules.remove).toHaveBeenCalledExactlyOnceWith({ id: "learned-1" });
+  expect(button("Removed")?.disabled).toBe(true);
 });
 
 const codeCard: AskBlock = {

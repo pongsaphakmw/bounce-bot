@@ -7,6 +7,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { RedoSkippedContext } from "../../lib/thread/redo-skipped";
 import { ChangeUndo } from "./change-undo";
 
 const { rpc, alert } = vi.hoisted(() => ({ rpc: vi.fn(), alert: vi.fn() }));
@@ -90,4 +91,32 @@ it("alerts a failure and offers Undo again", async () => {
   expect(alert).toHaveBeenCalledWith("Changed since");
   expect(button().textContent).toBe("Undo");
   expect(button().disabled).toBe(false);
+});
+
+it("lets only the person a saved rule belongs to take it back", async () => {
+  const saved = {
+    kind: "ask",
+    text: "Rule saved",
+    detail: "No meetings before 10:00.",
+    savedRule: { id: "learned-1", userId: "user-1" },
+  } as unknown as ComponentProps<typeof ChangeUndo>["block"];
+  const view = (userId: string) =>
+    act(async () =>
+      root.render(
+        <RedoSkippedContext value={{ userId, target: { groupId: "group-1" } }}>
+          <ChangeUndo block={saved} />
+        </RedoSkippedContext>,
+      ),
+    );
+  await view("user-2");
+  expect(container.textContent).toBe("Rule savedNo meetings before 10:00.");
+  await view("user-1");
+  await act(async () => button().click());
+  expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    "ownerRules/remove",
+    { id: "learned-1" },
+    { requestContext: expect.objectContaining({ apiBase: "http://api.test" }) },
+  );
+  await act(async () => undo.resolve({ ok: true }));
+  expect(button().textContent).toBe("Removed");
 });

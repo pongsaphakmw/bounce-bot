@@ -209,6 +209,7 @@ export const SUBAGENT_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "update_bot",
   "update_preferences",
   "suggest_approval_rule",
+  "save_rule",
   SUGGEST_NEXT_STEPS,
   "feedback",
   BROADCAST_TEAM_CHAT_REPLY,
@@ -403,6 +404,12 @@ export function selectBuiltinToolsForRun(options: {
       // Its card waits for the person talking to the bot; a routine or webhook has nobody to answer.
       ((ownerStartedRun && PERSON_TRIGGERS.has(options.trigger ?? "")) ||
         tool.name !== "suggest_approval_rule") &&
+      // A rule comes from what the person types to the bot, so only a turn with them may save one.
+      ((ownerStartedRun &&
+        PERSON_TRIGGERS.has(options.trigger ?? "") &&
+        !options.messagingChannelRun &&
+        !options.voiceCall) ||
+        tool.name !== "save_rule") &&
       (options.createBotsAllowed !== false || tool.name !== "spawn_bot") &&
       (options.paymentWalletEnabled || !PURCHASE_TOOL_NAMES.has(tool.name)) &&
       (options.mediaImagesEnabled || tool.name !== "generate_image") &&

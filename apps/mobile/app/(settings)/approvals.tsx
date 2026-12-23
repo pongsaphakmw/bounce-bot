@@ -13,6 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo } from "react";
 import { StyleSheet, Text } from "react-native";
+import { OwnerRulesGroup } from "../../components/settings/owner-rules-group";
 import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
 import { SettingsScreen } from "../../components/settings/settings-screen";
 import { LoadFailure } from "../../components/ui/load-failure";
@@ -177,6 +178,7 @@ export default function ApprovalRules() {
             })}
         </SettingsGroup>
       ))}
+      {rules ? <OwnerRulesGroup target={target} unused={mode === "never"} /> : null}
     </SettingsScreen>
   );
 }

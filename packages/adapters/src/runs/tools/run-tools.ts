@@ -43,6 +43,7 @@ import { markReadOutsideContent } from "../assembly/run-context.js";
 import { noteComputerTaskStep } from "../lifecycle/run-progress.js";
 import { logToolRefusal } from "../turn/tool-completion-audit.js";
 import { locationInputRefusal, refusal, refusalCode } from "../turn/tool-refusal.js";
+import { ownerRuleTools } from "./approval/run-tools-owner-rules.js";
 import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolHandler } from "./run-tool-gate.js";
 import { gateToolCall } from "./run-tool-gate.js";
@@ -130,6 +131,7 @@ const TOOL_HANDLERS = new Map<string, ToolHandler>([
   ...Object.entries(preferenceTools),
   ...Object.entries(feedbackTools),
   ...Object.entries(approvalRuleTools),
+  ...Object.entries(ownerRuleTools),
   ...Object.entries(emailTools),
   ...personalCalendarTools.map(({ name }) => [name, calendarTool] as const),
   [PHONE_APP_USAGE_TOOL, phoneAppUsage],

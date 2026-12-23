@@ -144,6 +144,7 @@ export const BUILTIN_TOOL_NAMES = [
   "post_to_group",
   "update_preferences",
   "suggest_approval_rule",
+  "save_rule",
   "feedback",
   "connect_agent",
   "respond_agent_connection",

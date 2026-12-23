@@ -81,7 +81,11 @@ function historyTurn(
   // A display-only card contributes no message to the model. Steps can still
   // carry structured calls even without text.
   if (block.kind !== "steps" && !content.trim()) return { runId, kind: "outbound" } as const;
-  if (block.kind === "ask" && block.status === "answered" && block.settingsUpdate)
+  if (
+    block.kind === "ask" &&
+    block.status === "answered" &&
+    (block.settingsUpdate || block.savedRule)
+  )
     return { runId, kind: "outbound" } as const;
   if (block.kind === "text" && isUserProgressClientNonce(clientNonce))
     return { runId, kind: "progress" } as const;

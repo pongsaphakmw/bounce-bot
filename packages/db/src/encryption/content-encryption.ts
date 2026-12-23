@@ -151,6 +151,13 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "bot",
   },
+  /** A person's correction to their bot, and the message it came from. */
+  OwnerRule: {
+    table: "owner_rules",
+    fields: { rule: {}, words: {} },
+    space: { column: "spaceId" },
+    ownerRelation: "bot",
+  },
   /** The compacted summary of older history is derived message content. */
   Thread: {
     table: "threads",

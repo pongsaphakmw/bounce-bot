@@ -22,21 +22,33 @@ import { withCheckModel } from "./run-check.js";
  * and any answer typed to its questions. Work already listed by an earlier attempt is kept.
  */
 export function listFirstRequest(ctx: RunContext, routineInstructions: string | undefined): void {
-  const { run, runId } = ctx;
+  const { run } = ctx;
   beside(ctx, async () => {
     await carryRunRequests(ctx.deps.prisma, run, leaseOf(ctx));
     // A skill's text came with its name; the person did not write it.
     if (routineInstructions && !mayContainSkillBody(routineInstructions))
       await listRequest(ctx, null, [routineInstructions]);
-    await listMessages(ctx, {
-      OR: [
-        ...(run.sourceMessageId ? [{ id: run.sourceMessageId }] : []),
-        // A message on its way to this run is listed once the run has read it.
-        { runId, steeringMessages: { none: { claimedAt: null } } },
-      ],
-    });
+    await listMessages(ctx, answeredByRun(ctx));
   });
 }
+
+/** The person's own messages a run answers: what started it, and what joined it once it was read. */
+export function answeredByRun({ run, runId }: RunContext): Prisma.MessageWhereInput {
+  return {
+    OR: [
+      ...(run.sourceMessageId ? [{ id: run.sourceMessageId }] : []),
+      // A message on its way to this run is not read yet.
+      { runId, steeringMessages: { none: { claimedAt: null } } },
+    ],
+    ...ownMessages(run),
+  };
+}
+
+const ownMessages = (run: RunContext["run"]) => ({
+  threadId: run.threadId,
+  role: "user",
+  authorUserId: run.userId,
+});
 
 /** Lists what the messages that just joined the run add, withdraw or change. */
 export function listJoinedRequests(
@@ -82,7 +94,7 @@ const leaseOf = (ctx: RunContext) => ({ owner: ctx.workerId, fence: ctx.fence })
 /** Only the run's own person may add to the list: their messages, in the chat the run is in. */
 async function listMessages(ctx: RunContext, where: Prisma.MessageWhereInput): Promise<void> {
   const messages = await ctx.deps.prisma.message.findMany({
-    where: { ...where, threadId: ctx.run.threadId, role: "user", authorUserId: ctx.run.userId },
+    where: { ...where, ...ownMessages(ctx.run) },
     orderBy: { seq: "asc" },
     select: { id: true, blocks: true, clientNonce: true },
   });

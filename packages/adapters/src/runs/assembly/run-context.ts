@@ -293,6 +293,8 @@ export interface RunState {
    * changed: Auto Review treats what a page action types as going to a site the run was not given.
    */
   pageUrlUncertain?: boolean;
+  /** What the page browser last named each element it gave a ref, for a check of what a click presses. */
+  pageElements?: ReadonlyMap<string, string>;
   locationSecrets?: string[];
   vaultUses: Set<string>;
   /** The run shared its answer to a team chat channel, so it may end without another reply. */

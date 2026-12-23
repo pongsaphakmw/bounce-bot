@@ -8,7 +8,6 @@ import {
   connectorReadRequiresApproval,
   connectorToolApprovalIdentity,
   connectorToolRequiresApproval,
-  displayName,
   outboundSiteGate,
   outsideRunToolRequiresApproval,
   ownComputerActionNeedsReview,
@@ -24,15 +23,11 @@ import {
 } from "@rakazo/core";
 import { normalizedHttpUrl, urlSite } from "@rakazo/core/egress";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@rakazo/core/node/approval-effect-key";
-import type { Prisma } from "@rakazo/db";
-import { organizationPolicyForSpace, readJsonColumn, runSecretKind } from "@rakazo/db";
+import type { Prisma, RunOwnerRule } from "@rakazo/db";
+import { readJsonColumn, runSecretKind } from "@rakazo/db";
 import { z } from "zod";
 import type { ApprovalCardOptions } from "../../approvals/approval-ask.js";
-import {
-  approvalActionName,
-  buildApprovalAskBlock,
-  MAX_FETCH_URL_LENGTH,
-} from "../../approvals/approval-ask.js";
+import { MAX_FETCH_URL_LENGTH } from "../../approvals/approval-ask.js";
 import type { ReviewRefusalResult } from "../../approvals/approval-effect.js";
 import {
   approvalRequestRoute,
@@ -43,23 +38,15 @@ import {
   resolveDuplicateEffectGate,
   uncertainEffectResult,
 } from "../../approvals/approval-effect.js";
-import { scheduleApprovalExpiry } from "../../approvals/approval-expiry.js";
-import {
-  isAutoReviewCheckerConfigured,
-  resolveAutoReviewChecker,
-} from "../../approvals/auto-review.js";
-import { checkerFromChoice } from "../../approvals/auto-review-backups.js";
 import { resolveCallApproval } from "../../approvals/call-approval.js";
+import { RULES_UNCHECKED_REASON } from "../../approvals/owner-rule-reasons.js";
 import { reviewRefusalError } from "../../approvals/review-refusal.prompt.js";
 import { pagePaymentPrecheck, paysWithWallet } from "../../billing/spending-gate.js";
-import { reportBotMessageWait } from "../../messaging/bot-messages.js";
-import { findConnectedModelCredential } from "../../models/model-selection.js";
 import { paidRequestEffect } from "../../payments/paid-request.js";
 import type { PurchaseApproval } from "../../payments/purchase-gate.js";
 import { PURCHASE_CHECKED_TOOLS, purchaseApprovalOf } from "../../payments/purchase-gate.js";
 import { asksRoutineEvents } from "../../routines/routine-triggers.js";
 import { resolveCompletedSecretLeftover } from "../../secrets/run-secret.js";
-import { scheduleRunSecretsExpiry } from "../../secrets/run-secrets-expiry.js";
 import { RAKAZO_DOCS_URLS } from "../../tools/builtin-skills.prompt.js";
 import { watchFromTool } from "../../tools/schedule-tools.js";
 import type { RunContext } from "../assembly/run-context.js";
@@ -68,7 +55,6 @@ import {
   nextMutatingEffectOccurrence,
   pauseForApproval,
   pauseForSecret,
-  persistTurnCheckpoint,
 } from "../assembly/run-context.js";
 import { connectorTrustKeys } from "../assembly/run-trust.js";
 import {
@@ -78,10 +64,14 @@ import {
   recordEffect,
   uncertainEffectError,
 } from "../lifecycle/run-effects.js";
-import { enqueueSteeringContinuation, renewRunLease } from "../lifecycle/run-lifecycle.js";
-import { notifyRun } from "../lifecycle/run-notifications.js";
-import { publishNarrationBeforeAsk } from "../lifecycle/run-progress.js";
 import { locationInputRefusal, REVIEW_REFUSED, refusal } from "../turn/tool-refusal.js";
+import { requestApproval } from "./approval/run-tool-approval-card.js";
+import { loadCallChecker } from "./approval/run-tool-checker.js";
+import {
+  ownerRulesForCall,
+  RULE_REVIEW_DECISION,
+  showsOwnerRule,
+} from "./approval/run-tool-owner-rules.js";
 import { blockingRuleSuffix } from "./blocking-rule-suffix.js";
 import { connectorReads } from "./connector-reads.js";
 import { auditToolCall } from "./run-tool-audit.js";
@@ -446,32 +436,8 @@ export async function gateToolCall(
     },
   });
   const reviewable = mode === "auto" && !mandatoryInAnyRun;
-  const injectedReview = reviewable ? deps.autoReview : undefined;
-  const reviewSettings = !reviewable || injectedReview ? null : await ctx.trust.loadApprovalModel();
-  const memberChecker = reviewSettings?.primarySource === "member";
-  const checker = !reviewable
-    ? undefined
-    : reviewSettings
-      ? reviewSettings.primary
-        ? checkerFromChoice(reviewSettings.primary)
-        : null
-      : resolveAutoReviewChecker();
-  const checkerConfigured =
-    reviewable &&
-    (Boolean(injectedReview) ||
-      memberChecker ||
-      Boolean(reviewSettings?.backups.length) ||
-      (checker
-        ? isAutoReviewCheckerConfigured({ checker }) ||
-          Boolean(
-            await findConnectedModelCredential(
-              deps.prisma,
-              deps.secretStore,
-              { userId: run.userId, spaceId: run.spaceId },
-              checker.provider,
-            ),
-          )
-        : false));
+  let checking = reviewable ? await loadCallChecker(ctx) : undefined;
+  const checkerConfigured = checking?.configured ?? false;
   const planned = USER_COMPUTER_TOOLS.has(name)
     ? await userComputerGate(ctx, approvalResolved.decision === "deny", name, args, mode)
     : planActionGate({
@@ -487,7 +453,7 @@ export async function gateToolCall(
               (!ctx.source.ownerStartedRun || (await isRunTainted(ctx))))),
         consequential:
           requiresApprovalByDefault ||
-          (reviewOnly && !checkerConfigured && reviewSettings?.reviewerBlocked === true),
+          (reviewOnly && !checkerConfigured && checking?.reviewSettings?.reviewerBlocked === true),
         reviewOnly,
         checkerConfigured,
         newDestination: siteGate === "new",
@@ -540,12 +506,23 @@ export async function gateToolCall(
       return { result: refusal("spending_limit", refused) };
     }
   }
+  const ownerRules = await ownerRulesForCall(ctx, {
+    name,
+    args,
+    mode,
+    plan,
+    consequential: requiresApprovalByDefault,
+    approved: nextApprovedTool === name || Boolean(approvedEffectKey),
+  });
+  const rulesOnly = ownerRules?.only === true;
+  if (rulesOnly) checking ??= await loadCallChecker(ctx);
+  let brokenRule: RunOwnerRule | undefined;
   let reviewReason: string | undefined;
   let gateDecision: "ask" | "allow" = plan === "ask" ? "ask" : "allow";
   let refusedByReview = false;
   // Auto Review passing one URL clears that call only; it does not give the run the whole site.
   let passedByReview = false;
-  const needsApprovalEarly = plan === "ask" || plan === "judge";
+  const needsApprovalEarly = plan === "ask" || plan === "judge" || rulesOnly;
   // The save validates an allowed edit directly. A call that can produce a card
   // needs the same validation and its before-values before the effect is stored.
   if (name === "schedule_update" && needsApprovalEarly && nextApprovedTool !== name) {
@@ -591,6 +568,7 @@ export async function gateToolCall(
   const transient =
     (READ_ONLY_AGENT_TOOLS.has(name) || toolDiscoveryRead) &&
     plan === "allow" &&
+    !rulesOnly &&
     siteGate !== "new" &&
     nextApprovedTool !== name &&
     !approvedEffectKey;
@@ -703,6 +681,14 @@ export async function gateToolCall(
         ).expected
       : undefined;
   const runAutoReview = async () => {
+    // With no checker set up, a call that would have asked does, and any other runs as it did.
+    if (!checking?.configured && rulesOnly) {
+      if (requiresApprovalByDefault) {
+        gateDecision = "ask";
+        reviewReason = RULES_UNCHECKED_REASON;
+      }
+      return;
+    }
     const judged = await reviewToolCall(ctx, {
       name,
       args,
@@ -716,10 +702,8 @@ export async function gateToolCall(
       matchingRules: approvalResolved.matchingRules,
       gated,
       applied,
-      injectedReview,
-      checker,
-      reviewSettings,
-      memberChecker,
+      ownerRules,
+      checking: checking!,
     });
     if (!judged) {
       gateDecision = "ask";
@@ -727,18 +711,31 @@ export async function gateToolCall(
     }
     reviewReason = judged.reason;
     gateDecision = judged.decision;
-    passedByReview = judged.decision === "allow";
+    brokenRule = judged.brokenRule;
+    passedByReview = judged.decision === "allow" && !rulesOnly;
     // In Auto the owner chose to be asked as little as possible, so a checker's ask is first
-    // answered with a refusal the bot reads. The next ask for that tool asks the owner.
-    refusedByReview = Boolean(judged.checkerAsked) && !(await refusedByReviewEarlier());
+    // answered with a refusal the bot reads. The next ask for that tool asks the owner. A rule is
+    // the owner's own wish to be asked, so that ask goes to them at once.
+    refusedByReview =
+      Boolean(judged.checkerAsked) &&
+      !brokenRule &&
+      !rulesOnly &&
+      !(await refusedByReviewEarlier());
   };
 
-  if (applied && plan === "judge") {
+  if (applied && (plan === "judge" || rulesOnly)) {
     if (!applied.duplicate) {
       await runAutoReview();
     } else {
       const priorDecision = applied.effect.reviewDecision;
-      if (priorDecision === "ask" || priorDecision === "error") {
+      // A rule removed since no longer holds, so its call is judged again.
+      brokenRule =
+        priorDecision === RULE_REVIEW_DECISION
+          ? ownerRules?.saved.find((rule) => rule.id === applied.effect.reviewReason)
+          : undefined;
+      if (brokenRule) {
+        gateDecision = "ask";
+      } else if (priorDecision === "ask" || priorDecision === "error") {
         reviewReason =
           typeof applied.effect.reviewReason === "string" ? applied.effect.reviewReason : undefined;
         gateDecision = "ask";
@@ -746,7 +743,7 @@ export async function gateToolCall(
         reviewReason =
           typeof applied.effect.reviewReason === "string" ? applied.effect.reviewReason : undefined;
         gateDecision = "allow";
-        passedByReview = true;
+        passedByReview = !rulesOnly;
       } else {
         await runAutoReview();
       }
@@ -789,7 +786,17 @@ export async function gateToolCall(
     bypassApproval: gateDecision === "allow" && gated,
     spend: spends,
   });
-  const card = { ...cardOptions, offersTask, reviewReason, summary: request.fleetSummary };
+  const card = {
+    ...cardOptions,
+    offersTask,
+    reviewReason,
+    summary: request.fleetSummary,
+    // A rule asks whatever else was allowed, so this card offers nothing lasting.
+    ...(brokenRule || (rulesOnly && needsApproval) ? { onceOnly: true, offersTask: false } : {}),
+    ...(brokenRule
+      ? { brokenRule: showsOwnerRule(ctx, brokenRule) ? { rule: brokenRule.rule } : {} }
+      : {}),
+  };
 
   if (applied?.duplicate) {
     const gate = resolveDuplicateEffectGate(applied.effect, name);
@@ -920,80 +927,4 @@ function createToolCall(
     },
   };
   return call;
-}
-
-/** Ask the owner through an approval card. Parallel calls share the first call's pause. */
-function requestApproval(ctx: RunContext, call: ToolCall, card: ApprovalCardOptions) {
-  const { approval } = ctx.state;
-  // Parallel calls can need approval at once. Only the first saves the turn and shows
-  // its card; the others wait for that pause. Otherwise a later call's save could make
-  // the turn resume a call other than the one the user approved.
-  if (approval.request) return approval.request.then(() => pauseForApproval(ctx));
-  approval.request = showApprovalCard(ctx, call, card);
-  return approval.request;
-}
-
-async function showApprovalCard(ctx: RunContext, call: ToolCall, card: ApprovalCardOptions) {
-  const { deps, run, runId, bot, thread } = ctx;
-  const { name, args, executionId, applied } = call;
-  if (!(await renewRunLease(deps, runId, ctx.workerId, ctx.fence))) {
-    // Another worker owns the run now; exit without leaving a local pause card.
-    return pauseForApproval(ctx);
-  }
-  if (ctx.replyMode === "chat") {
-    // Keep narration above the card so it reads as context for the approval.
-    await publishNarrationBeforeAsk(ctx);
-  }
-  await ctx.computer.checkpoint.flush();
-  await persistTurnCheckpoint(ctx, executionId);
-  await ctx.settleRunningHelpers();
-  const paused = await deps.events.pauseRunForInput({
-    spaceId: run.spaceId,
-    threadId: run.threadId,
-    botId: run.botId,
-    runId,
-    attemptId: ctx.attempt.id,
-    leaseOwner: ctx.workerId,
-    leaseFence: ctx.fence,
-    onPaused: async (tx) => {
-      await scheduleRunSecretsExpiry(deps.jobs, runId)(tx);
-      await scheduleApprovalExpiry(deps.jobs, tx, {
-        trigger: run.trigger,
-        runId,
-        effectId: applied!.effect.id,
-      });
-    },
-    blocks: [
-      buildApprovalAskBlock(
-        applied!.effect.id,
-        name,
-        name === "update_bot" && "previousInstructions" in args ? { ...args, botId: bot.id } : args,
-        ctx.secrets,
-        {
-          ...card,
-          onceOnly:
-            card.onceOnly ||
-            !(await organizationPolicyForSpace(deps.prisma, run.spaceId)).allowPermanentApprovals,
-        },
-      ),
-    ],
-  });
-  // pauseRunForInput returning false after a successful renew means the run row no
-  // longer matches this worker. Exiting via pauseForApproval() would leave the run
-  // stuck in "running" with no ask card — fail instead so the user can retry.
-  if (!paused) {
-    throw new Error("Could not pause this run for approval; try sending again.");
-  }
-  await enqueueSteeringContinuation(deps, paused.continuationRunId);
-  await reportBotMessageWait(deps, run, bot, `approve ${name}`, ctx.attempt.id);
-  await notifyRun(deps, run, {
-    kind: "help",
-    title: `${displayName(bot.name, "Bot")} needs approval`,
-    // Only the action, with no verb: the card's title can name a recipient or subject, and a call
-    // can decline rather than allow, so both stay on the card.
-    body: approvalActionName(name, args, card.batch, ctx.secrets),
-    botId: bot.id,
-    threadId: thread.id,
-  });
-  return pauseForApproval(ctx);
 }

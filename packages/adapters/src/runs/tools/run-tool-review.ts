@@ -8,8 +8,8 @@ import {
   lastingWriteKind,
   redactSecrets,
 } from "@rakazo/core";
+import type { RunOwnerRule } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
-import type { AutoReviewChecker } from "../../approvals/auto-review.js";
 import {
   ownComputerReviewArgs,
   redactToolArgsForReview,
@@ -18,10 +18,21 @@ import {
 import type { AutoReviewCandidate } from "../../approvals/auto-review-backups.js";
 import { checkerCandidates, reviewWithBackups } from "../../approvals/auto-review-backups.js";
 import { changedTextReviewArgs } from "../../approvals/changed-text-review-args.js";
+import {
+  RULE_MAY_BREAK_REASON,
+  RULES_UNCHECKED_REASON,
+} from "../../approvals/owner-rule-reasons.js";
 import { SpendLimitReachedError } from "../../billing/run-spend-limit.js";
-import type { RunContext, RunTrust } from "../assembly/run-context.js";
-import type { ExecutorDeps } from "../executor/executor-deps.js";
+import type { RunContext } from "../assembly/run-context.js";
 import { autoReviewCheckerProvider, includedAutoReviewChecker } from "../turn/run-auto-review.js";
+import type { CallChecker } from "./approval/run-tool-checker.js";
+import type { CallOwnerRules } from "./approval/run-tool-owner-rules.js";
+import {
+  RULE_REVIEW_DECISION,
+  reviewedOwnerRules,
+  showsOwnerRule,
+  withPageElementNames,
+} from "./approval/run-tool-owner-rules.js";
 import { reviewOwnerContext, routinePromptsForReview } from "./run-review-context.js";
 import { auditToolCall } from "./run-tool-audit.js";
 import type { AppliedEffect } from "./run-tool-gate.js";
@@ -41,10 +52,9 @@ export type ToolReview = {
   matchingRules: ReturnType<typeof resolveActionApprovalForTools>["matchingRules"];
   gated: boolean;
   applied: AppliedEffect | undefined;
-  injectedReview: ExecutorDeps["autoReview"];
-  checker: AutoReviewChecker | null | undefined;
-  reviewSettings: Awaited<ReturnType<RunTrust["loadApprovalModel"]>> | null;
-  memberChecker: boolean;
+  /** The person's own rules the call is checked against, when they have any. */
+  ownerRules: CallOwnerRules | undefined;
+  checking: CallChecker;
 };
 
 /** Runs whose task is the product's own prompt: a new bot's intro, and the wrap-up after a call. */
@@ -58,6 +68,8 @@ type ToolReviewVerdict = {
    * the call, or never ran on it also decides "ask", but says nothing about the action.
    */
   checkerAsked?: boolean;
+  /** The person's rule the call breaks. */
+  brokenRule?: RunOwnerRule;
 };
 
 /**
@@ -69,9 +81,12 @@ export async function reviewToolCall(
   review: ToolReview,
 ): Promise<ToolReviewVerdict | undefined> {
   const { deps, run, runId, bot, thread, context } = ctx;
-  const { name, args, connectorKind, newSiteUrl, gated, applied } = review;
-  const { injectedReview, checker, reviewSettings, memberChecker } = review;
+  const { name, args, connectorKind, newSiteUrl, applied, ownerRules } = review;
+  const { injectedReview, checker, reviewSettings, memberChecker } = review.checking;
   if (!injectedReview && !checker && !reviewSettings?.backups.length) return;
+  const rulesOnly = ownerRules?.only === true;
+  // A call held to the person's rules asks when nobody could check them, as any reviewed call does.
+  const gated = review.gated || rulesOnly;
   try {
     const delegated =
       run.trigger === BACKGROUND_HELPER_TRIGGER || run.trigger === HELPER_RESULT_TRIGGER;
@@ -81,19 +96,22 @@ export async function reviewToolCall(
       ? await ctx.trust.loadOwnerWords()
       : (continuation && (await ctx.trust.loadOwnerWords()).trim()) || ctx.task.prompt;
     // Older helpers and deleted origins cannot establish authorization from their brief.
-    if (delegated && !userTask.trim()) return { decision: "ask", reason: undefined };
+    if (delegated && !rulesOnly && !userTask.trim()) return { decision: "ask", reason: undefined };
     const botDescription = redactSecrets(`${bot.name}\n${bot.description}`, ctx.secrets);
     // A webhook or meeting can carry someone else's instructions. Only the owner's words can authorize a call.
     const outsideRun = run.trigger === "webhook" || containsMeetingTranscript(ctx.task.prompt);
     const ownerWords = outsideRun ? await ctx.trust.loadOwnerWords() : "";
-    if (outsideRun && !ownerWords.trim()) return { reason: undefined, decision: "ask" };
+    if (outsideRun && !rulesOnly && !ownerWords.trim())
+      return { reason: undefined, decision: "ask" };
     // A new site, a write that outlives the run (a memory or skill save, a routine, the bot's own
     // instructions), or an action on the bot's own computer after outside content, is judged on the
     // owner's own words only: the task prompt of a webhook or bot-started run carries text someone
     // else wrote, which must not authorize a write that later runs with the owner's trust. A new
     // bot's intro and a call's wrap-up keep their task, the product's own prompt, which no one else
-    // wrote and which the owner's words do not reach.
+    // wrote and which the owner's words do not reach. A check of the owner's rules reads no one
+    // else's words either.
     const ownerWordsOnly =
+      rulesOnly ||
       Boolean(newSiteUrl) ||
       review.ownComputerAction ||
       (!PRODUCT_PROMPT_TRIGGERS.has(run.trigger) &&
@@ -104,7 +122,7 @@ export async function reviewToolCall(
     // Targets come from the whole call: an edit's changes list addresses it removes or keeps too.
     const targetArgs = newSiteUrl
       ? { url: redactSecrets(newSiteUrl, ctx.secrets) }
-      : review.ownComputerAction
+      : review.ownComputerAction || rulesOnly
         ? ownComputerReviewArgs(
             name,
             redacted,
@@ -115,10 +133,14 @@ export async function reviewToolCall(
       targetArgs === redacted
         ? await routinePromptsForReview(ctx, name, args, review.routinePrompt)
         : {};
-    const reviewArgs =
+    const shownArgs =
       targetArgs === redacted
         ? changedTextReviewArgs(name, redacted, routine.current, routine.edited)
         : targetArgs;
+    const reviewArgs =
+      ownerRules && name === "browser_act"
+        ? withPageElementNames(shownArgs, ctx.state.pageElements, ctx.secrets)
+        : shownArgs;
     const reviewRequest: AutoReviewRequest = {
       toolName: name,
       connectorKind,
@@ -132,7 +154,10 @@ export async function reviewToolCall(
       ...(newSiteUrl ? { newSite: true } : {}),
       ...(review.savedContextWrite ? { savedContextWrite: true } : {}),
       ...(review.ownComputerAction ? { ownComputerAction: true } : {}),
-      ...(await reviewOwnerContext(ctx, targetArgs, !newSiteUrl && !review.savedContextWrite)),
+      ...(rulesOnly
+        ? {}
+        : await reviewOwnerContext(ctx, targetArgs, !newSiteUrl && !review.savedContextWrite)),
+      ...(ownerRules ? { ownerRules: await reviewedOwnerRules(ctx, ownerRules) } : {}),
     };
     // The usage names the reviewed action, so a run's reviews are counted and priced one by one.
     const operationId = applied
@@ -185,17 +210,24 @@ export async function reviewToolCall(
     );
     if (context.signal.aborted) return;
     if (judge.decision === "error" && ctx.spendLimit?.reached) throw new SpendLimitReachedError();
+    const checkerAsked = judge.decision === "ask" && judge.reason !== TOO_LONG_TO_REVIEW;
+    const brokenRule = checkerAsked && ownerRules && ruleBroken(ownerRules, judge.brokenRule);
+    const reason = ownerRules
+      ? ruleReviewReason(ctx, ownerRules, judge, checkerAsked)
+      : judge.reason;
     const verdict = {
-      reason: judge.reason,
+      reason: brokenRule ? undefined : reason,
       decision: applyJudgeDecision({ decision: judge.decision, consequential: gated }),
-      checkerAsked: judge.decision === "ask" && judge.reason !== TOO_LONG_TO_REVIEW,
+      checkerAsked,
+      ...(brokenRule ? { brokenRule } : {}),
     };
     if (applied) {
       await deps.prisma.externalEffect.update({
         where: { id: applied.effect.id },
         data: {
-          reviewDecision: judge.decision,
-          reviewReason: judge.reason,
+          reviewDecision: brokenRule ? RULE_REVIEW_DECISION : judge.decision,
+          // Effects are not encrypted as rules are, so only the rule's id is kept here.
+          reviewReason: brokenRule ? brokenRule.id : reason,
           reviewModel: judge.model,
         },
       });
@@ -215,7 +247,7 @@ export async function reviewToolCall(
       throw error;
     }
     // Auth/refresh failures must fail closed like a checker error, not fail the run.
-    const reviewReason = "Checker could not authenticate.";
+    const reviewReason = rulesOnly ? RULES_UNCHECKED_REASON : "Checker could not authenticate.";
     const verdict = {
       reason: reviewReason,
       decision: applyJudgeDecision({ decision: "error", consequential: gated }),
@@ -232,6 +264,32 @@ export async function reviewToolCall(
     await auditAutoReview(ctx, name, applied, "error", reviewModel);
     return verdict;
   }
+}
+
+/** The rule an ask names. One that names none can only mean a lone rule nothing else was judged on. */
+function ruleBroken(
+  { saved, only }: CallOwnerRules,
+  number: number | undefined,
+): RunOwnerRule | undefined {
+  if (number !== undefined) return saved[number - 1];
+  return only && saved.length === 1 ? saved[0] : undefined;
+}
+
+/** What the card says when no single rule is named. */
+function ruleReviewReason(
+  ctx: RunContext,
+  { saved, only }: CallOwnerRules,
+  judge: { decision: string; reason?: string },
+  checkerAsked: boolean,
+): string | undefined {
+  if (only) {
+    if (judge.decision === "pass") return undefined;
+    return checkerAsked ? RULE_MAY_BREAK_REASON : RULES_UNCHECKED_REASON;
+  }
+  // The reviewer read every rule, so its own words could repeat one this chat must not show.
+  return saved.every((rule) => showsOwnerRule(ctx, rule)) || !checkerAsked
+    ? judge.reason
+    : undefined;
 }
 
 function auditAutoReview(

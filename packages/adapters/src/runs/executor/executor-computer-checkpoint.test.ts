@@ -308,6 +308,7 @@ function fixture(runId = "run-1") {
       findUniqueOrThrow: vi.fn(async () => ({ id: run.threadId, groupId: null })),
       update: vi.fn(async () => ({ nextMessageSeq: 2, nextEventSeq: 2 })),
     },
+    ownerRule: { findMany: vi.fn(async () => []) },
     steeringMessage: {
       findMany: vi.fn(async () => []),
     },

@@ -79,6 +79,7 @@ export * from "./integrations/mcp-app.js";
 export * from "./integrations/mcp-oauth-return.js";
 export * from "./integrations/messaging.js";
 export * from "./integrations/outgoing-draft.js";
+export * from "./integrations/owner-rules.js";
 export * from "./integrations/plugins.js";
 export * from "./integrations/search-providers.js";
 export * from "./integrations/tool-question.js";

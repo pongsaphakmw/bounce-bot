@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   alert: vi.fn(),
   settings: {} as Settings,
   rules: [] as unknown[],
+  learned: [] as unknown[],
   refocus: () => undefined as unknown,
 }));
 const { element } = vi.hoisted(() => ({
@@ -176,6 +177,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   state.settings = { mode: "ask", enabled: false, skipApprovals: false, checkerAvailable: false };
   state.rules = [];
+  state.learned = [];
   state.alert.mockReset();
   state.rpc
     .mockReset()
@@ -186,6 +188,7 @@ beforeEach(() => {
         return state.settings;
       }
       if (proc === "approvalRules/list") return state.rules;
+      if (proc === "ownerRules/list") return state.learned;
       throw new Error(`Unexpected RPC: ${proc}`);
     });
   container = document.createElement("div");
@@ -480,4 +483,10 @@ it("reads and saves a Space's own copy, and nothing while the Space follows the 
   expect(state.rpc).toHaveBeenCalledWith("approvalRules/list", { scope: "space" }, spaceContext);
   await act(async () => choice("Never ask").click());
   expect(sets()).toEqual([["autoReview/set", { scope: "space", mode: "never" }, spaceContext]]);
+});
+
+it("counts what the bots learned too, or their list could not be opened", async () => {
+  state.learned = [{ id: "learned-1" }];
+  await render();
+  expect(container.querySelector("output")?.textContent).toBe("1");
 });

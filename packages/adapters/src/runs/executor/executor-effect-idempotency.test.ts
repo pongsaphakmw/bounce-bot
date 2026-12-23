@@ -190,6 +190,7 @@ function fixture(runId = "run-1") {
       updateMany: vi.fn(async () => ({ count: 1 })),
       count: vi.fn(async () => 1),
     },
+    ownerRule: { findMany: vi.fn(async () => []) },
     steeringMessage: {
       findFirst: vi.fn(async () => null),
       findMany: vi.fn(async () => []),

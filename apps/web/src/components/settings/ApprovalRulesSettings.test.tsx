@@ -11,11 +11,13 @@ import { beforeEach, expect, it, vi } from "vitest";
 const rpcMock = vi.hoisted(() => ({
   approvalRules: { list: vi.fn(), set: vi.fn(), remove: vi.fn() },
   autoReview: { get: vi.fn(), set: vi.fn() },
+  ownerRules: { list: vi.fn(), remove: vi.fn() },
   spendingLimit: { get: vi.fn(), set: vi.fn(), payments: vi.fn() },
 }));
 const toastError = vi.hoisted(() => vi.fn());
-/** The space each mode change named. */
+/** The space each mode change and each learned rule's removal named. */
 const wrote = vi.hoisted(() => [] as (string | null)[]);
+const openSpace = vi.hoisted(() => ({ id: null as string | null }));
 vi.mock("../../lib/query/rpc", () => {
   const clientFor = (spaceId: string | null) => ({
     ...rpcMock,
@@ -26,12 +28,19 @@ vi.mock("../../lib/query/rpc", () => {
         return rpcMock.autoReview.set(input);
       },
     },
+    ownerRules: {
+      ...rpcMock.ownerRules,
+      remove: (input: unknown) => {
+        wrote.push(spaceId);
+        return rpcMock.ownerRules.remove(input);
+      },
+    },
   });
   return {
     rpc: clientFor(null),
     rpcForSpace: clientFor,
     createSpaceRpc: clientFor,
-    selectedSpaceId: () => null,
+    selectedSpaceId: () => openSpace.id,
   };
 });
 // Menus and popovers render open and inline, so a test clicks straight through them.
@@ -120,6 +129,8 @@ const settings = { mode: "ask", enabled: false, skipApprovals: false, checkerAva
 beforeEach(() => {
   vi.resetAllMocks();
   wrote.length = 0;
+  openSpace.id = null;
+  rpcMock.ownerRules.list.mockResolvedValue([]);
   // Nothing to pay with yet, so the spending limit stays out of the way.
   rpcMock.spendingLimit.get.mockResolvedValue({ limit: null, spent: 0, shown: false });
 });
@@ -558,6 +569,52 @@ it("keeps a change that lands after the page closed, for when it reopens", async
     expect(button(container, "Never ask")?.getAttribute("aria-pressed")).toBe("true");
   } finally {
     await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("lists what a bot learned with the words it came from, and removes it in the open Space", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  openSpace.id = "space-open";
+  rpcMock.approvalRules.list.mockResolvedValue([]);
+  rpcMock.autoReview.get.mockResolvedValue(settings);
+  rpcMock.ownerRules.list.mockResolvedValue([
+    {
+      id: "learned-1",
+      botId: "bot-1",
+      botName: "Scout",
+      rule: "No meetings before 10:00.",
+      words: "Never book me before ten again.",
+      createdAt: "2026-10-25T00:00:00.000Z",
+    },
+  ]);
+  rpcMock.ownerRules.remove.mockResolvedValue({ ok: true });
+  // Account settings name no Space, but these rules belong to one.
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={client}>
+        <SpaceRpcProvider spaceId={null}>
+          <ApprovalRulesSettings scope="account" />
+        </SpaceRpcProvider>
+      </QueryClientProvider>,
+    );
+  });
+  const learned = () => container.querySelector('[data-testid="owner-rules"]');
+  try {
+    await vi.waitFor(() => expect(learned()).not.toBeNull());
+    expect(learned()!.textContent).toContain("Scout");
+    expect(learned()!.querySelector("q")?.textContent).toBe("Never book me before ten again.");
+    await act(async () => button(container, "Remove No meetings before 10:00.")?.click());
+    expect(rpcMock.ownerRules.remove).toHaveBeenCalledExactlyOnceWith({ id: "learned-1" });
+    expect(wrote).toEqual(["space-open"]);
+    await vi.waitFor(() => expect(learned()).toBeNull());
+    await act(async () => root.unmount());
+  } finally {
     container.remove();
     vi.unstubAllGlobals();
   }

@@ -178,6 +178,7 @@ async function failRun(scenario: Scenario) {
         nextMessageSeq: 1,
       })),
     },
+    ownerRule: { findMany: vi.fn(async () => []) },
     steeringMessage: {
       findMany: vi.fn(async () => []),
     },

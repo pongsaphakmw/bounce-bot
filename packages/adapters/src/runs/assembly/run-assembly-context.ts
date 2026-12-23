@@ -13,6 +13,7 @@ import {
 import { readHistoryLimits, readRoutineItems } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { skippedStepPrompt } from "../../approvals/approval-redo.prompt.js";
+import { ownerRulesNote } from "../../approvals/owner-rules.prompt.js";
 import { loadBotGroupDirectory } from "../../bots/group-handoff.js";
 import { parsePlaybook } from "../../bots/teaching-session.js";
 import type { RunMediaSources } from "../../media/media-sources.js";
@@ -42,6 +43,7 @@ import { builtinAgentSkillRecords } from "../../tools/skill-tools.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import { buildApprovalContinuation } from "../lifecycle/run-effects.js";
 import { createReplyState } from "../lifecycle/run-progress.js";
+import { showsOwnerRule } from "../tools/approval/run-tool-owner-rules.js";
 import { approvalRuleCallArgs, SUGGEST_APPROVAL_RULE } from "../tools/run-tools-approval-rules.js";
 import { offlineUserComputerCalls } from "../tools/run-tools-user-computer.js";
 import { withLatestStepScreenshot, withRecentTurnImages } from "../turn/run-turn-images.js";
@@ -469,52 +471,57 @@ export async function buildTurnPrompt(
           }),
         )
       : undefined;
-  const [replyContextRow, userTimeZone, routine, sharedSpaceNote, subagents] = await Promise.all([
-    loadReplyContext(deps.prisma, thread.id, run.sourceMessageId),
-    deps.prisma.user
-      .findUnique({
-        where: { id: run.userId },
-        select: { timezone: true },
-      })
-      .then(
-        (row) => row?.timezone,
-        () => undefined,
-      ),
-    // Daily check-ins share the routine trigger but belong to no routine.
-    run.trigger === "routine" && run.routineId
-      ? bestEffort(
-          "load the routine for its run's prompt",
-          deps.prisma.routine.findUnique({
-            where: { id: run.routineId },
-            select: {
-              name: true,
-              timezone: true,
-              crons: true,
-              watch: true,
-              endsAt: true,
-              active: true,
-              nextRunAt: true,
-            },
-          }),
-        )
-      : Promise.resolve(undefined),
-    // Other members' account names are text the owner of a routine with their computer never approved.
-    (people || parts.records.privateMemberUserId) && !ownerComputerRoutine
-      ? loadSharedSpaceNote(
-          deps.prisma,
-          run.spaceId,
-          parts.records.privateMemberUserId ?? run.userId,
-          Boolean(parts.records.privateMemberUserId),
-          !parts.records.computerOff,
-        )
-      : Promise.resolve(undefined),
-    tools.some((tool) => tool.name === "stop_subagent")
-      ? bestEffort(
-          "load running subagents",
-          runningHelpers(deps.prisma, { threadId: thread.id, botId: run.botId }),
-        )
-      : Promise.resolve(undefined),
-  ]);
+  const [replyContextRow, userTimeZone, routine, sharedSpaceNote, subagents, ownerRules] =
+    await Promise.all([
+      loadReplyContext(deps.prisma, thread.id, run.sourceMessageId),
+      deps.prisma.user
+        .findUnique({
+          where: { id: run.userId },
+          select: { timezone: true },
+        })
+        .then(
+          (row) => row?.timezone,
+          () => undefined,
+        ),
+      // Daily check-ins share the routine trigger but belong to no routine.
+      run.trigger === "routine" && run.routineId
+        ? bestEffort(
+            "load the routine for its run's prompt",
+            deps.prisma.routine.findUnique({
+              where: { id: run.routineId },
+              select: {
+                name: true,
+                timezone: true,
+                crons: true,
+                watch: true,
+                endsAt: true,
+                active: true,
+                nextRunAt: true,
+              },
+            }),
+          )
+        : Promise.resolve(undefined),
+      // Other members' account names are text the owner of a routine with their computer never approved.
+      (people || parts.records.privateMemberUserId) && !ownerComputerRoutine
+        ? loadSharedSpaceNote(
+            deps.prisma,
+            run.spaceId,
+            parts.records.privateMemberUserId ?? run.userId,
+            Boolean(parts.records.privateMemberUserId),
+            !parts.records.computerOff,
+          )
+        : Promise.resolve(undefined),
+      tools.some((tool) => tool.name === "stop_subagent")
+        ? bestEffort(
+            "load running subagents",
+            runningHelpers(deps.prisma, { threadId: thread.id, botId: run.botId }),
+          )
+        : Promise.resolve(undefined),
+      // Only the person's own runs read them; the gate checks the same rules whatever is read here.
+      nonOwnerChatRun || ownerComputerRoutine
+        ? Promise.resolve(undefined)
+        : bestEffort("load the person's rules", parts.ctx.trust.loadOwnerRules()),
+    ]);
   const runningSubagents = runningHelpersPrompt(subagents ?? []);
   const replyContext = replyContextRow?.note;
   let routineNote: string | undefined;
@@ -577,6 +584,11 @@ export async function buildTurnPrompt(
     userComputerConnected === undefined
       ? undefined
       : `<user_computer>\n${userComputerTurnInstruction(userComputerConnected)}\n</user_computer>`,
+    ownerRulesNote(
+      (ownerRules ?? [])
+        .filter((rule) => showsOwnerRule(parts.ctx, rule))
+        .map(({ rule }) => redactSecrets(rule, runSecrets)),
+    ),
     lateRoutineNote,
     sharedSpaceNote,
     (await routineOffer) ? FIRST_ROUTINE_OFFER_NOTE : undefined,

@@ -132,6 +132,7 @@ function builtinToolActivity(toolName: string, record: Record<string, unknown>):
   if (toolName === "recall_memory" && record.past === true)
     return record.query ? "Searching memory archive" : "Reading memory archive";
   if (toolName === "suggest_team_learning") return "Suggesting a team learning";
+  if (toolName === "save_rule") return "Saving a rule";
   if (toolName === "delete_shared_memory") return `Deleting shared memory: ${detail(record.path)}`;
   if (toolName === "web_search") return "Searching the web";
   if (toolName === "web_fetch") return pageActivity("Reading", record.url);

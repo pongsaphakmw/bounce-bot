@@ -868,6 +868,7 @@ export const MessageView = memo(function MessageView({
                     }
                     onDismiss={() => onAnswer(message, "", undefined, true)}
                     rpc={rpc}
+                    meId={meId}
                     onOpenAgentImport={onOpenAgentImport}
                     onOpenApprovalSettings={onOpenApprovalSettings}
                   />

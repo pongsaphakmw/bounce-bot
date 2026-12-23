@@ -7,10 +7,16 @@ import {
   FEEDBACK_DESCRIPTION_MAX_LENGTH,
   FEEDBACK_KINDS,
   MemoryScopeSchema,
+  OWNER_RULE_MAX_LENGTH,
   ReplyModeSchema,
   TEAM_CHAT_RULES_MAX_LENGTH,
   ThinkingLevelSchema,
 } from "@rakazo/contracts";
+import {
+  SAVE_RULE_DESCRIPTION,
+  SAVE_RULE_QUOTE_DESCRIPTION,
+  SAVE_RULE_RULE_DESCRIPTION,
+} from "../approvals/owner-rules.prompt.js";
 import { scheduleTimingBranches } from "./builtin-work.tool-definition.js";
 
 const childRoutineTargetProperties = {
@@ -533,6 +539,23 @@ export const fleetTools: ConnectorTool[] = [
         reason: { type: "string", maxLength: 200, description: "Shown on the card." },
       },
       required: ["change"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "save_rule",
+    description: SAVE_RULE_DESCRIPTION,
+    inputSchema: {
+      type: "object",
+      properties: {
+        rule: {
+          type: "string",
+          maxLength: OWNER_RULE_MAX_LENGTH,
+          description: SAVE_RULE_RULE_DESCRIPTION,
+        },
+        quote: { type: "string", description: SAVE_RULE_QUOTE_DESCRIPTION },
+      },
+      required: ["rule", "quote"],
       additionalProperties: false,
     },
   },

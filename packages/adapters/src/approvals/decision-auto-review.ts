@@ -5,7 +5,9 @@ import type {
   AutoReviewProvider,
   AutoReviewRequest,
   AutoReviewResult,
+  DecisionAnswer,
   DecisionProvider,
+  DecisionQuestion,
 } from "@rakazo/adapter-kit";
 import { DecisionProviderError } from "@rakazo/adapter-kit";
 import {
@@ -17,13 +19,18 @@ import {
 } from "./auto-review.js";
 import {
   autoReviewDecisionQuestion,
+  NO_RULE_BROKEN,
+  ownerRulesDecisionQuestion,
   reviewTaskMaxChars,
+  ruleChoice,
   truncateReviewText,
 } from "./auto-review.prompt.js";
 import { clearsConfidenceFloor } from "./decision-models.js";
 import type { DecisionCalibration } from "./model-descriptor.js";
 
 const MAX_BOT_CHARS = 240;
+/** The answer that names the owner's rule a call breaks. */
+const RULES_ANSWER = "brokenRule";
 export const APPROVAL_DECISION_RUBRIC_VERSION = "approval-v11";
 export class DecisionAutoReviewProvider implements AutoReviewProvider {
   constructor(
@@ -51,7 +58,9 @@ export class DecisionAutoReviewProvider implements AutoReviewProvider {
       return { decision: "ask", model: modelLabel, reason: TOO_LONG_TO_REVIEW };
     }
     try {
+      const { ownerRules } = request;
       const question = autoReviewDecisionQuestion(request);
+      const rulesQuestion = ownerRules && ownerRulesDecisionQuestion(ownerRules);
       const result = await this.options.provider.decide(
         {
           model: this.options.model,
@@ -77,7 +86,10 @@ export class DecisionAutoReviewProvider implements AutoReviewProvider {
               ? { outsideOnlyTargets: request.outsideOnlyTargets }
               : {}),
           },
-          questions: { decision: question },
+          questions: {
+            ...(ownerRules?.only ? {} : { decision: question }),
+            ...(rulesQuestion ? { [RULES_ANSWER]: rulesQuestion } : {}),
+          },
         },
         {
           ...context,
@@ -87,19 +99,35 @@ export class DecisionAutoReviewProvider implements AutoReviewProvider {
           ]),
         },
       );
-      const answer = result.answers.decision;
       const model = `${this.options.providerId}/${result.model}`;
+      const sure = (answer: DecisionAnswer, asked: DecisionQuestion) =>
+        clearsConfidenceFloor(
+          this.options.calibration,
+          answer,
+          Object.keys(asked.criteria).length,
+          this.options.minConfidence ?? autoReviewMinConfidence(),
+        );
+      const undecided = {
+        decision: "error",
+        model,
+        reason: "Checker returned no decision.",
+      } as const;
+      let unsureOfRules = false;
+      if (ownerRules && rulesQuestion) {
+        const answer = result.answers[RULES_ANSWER];
+        const broken = ownerRules.rules.findIndex(
+          (_, index) => answer?.choice === ruleChoice(index),
+        );
+        if (broken !== -1) return { decision: "ask", model, brokenRule: broken + 1 };
+        if (answer?.choice !== NO_RULE_BROKEN) return undecided;
+        unsureOfRules = !sure(answer, rulesQuestion);
+        if (ownerRules.only) return { decision: unsureOfRules ? "ask" : "pass", model };
+      }
+      const answer = result.answers.decision;
       if (answer?.choice === "ask") return { decision: "ask", model };
-      if (answer?.choice !== "pass")
-        return { decision: "error", model, reason: "Checker returned no decision." };
-      const sure = clearsConfidenceFloor(
-        this.options.calibration,
-        answer,
-        Object.keys(question.criteria).length,
-        this.options.minConfidence ?? autoReviewMinConfidence(),
-      );
+      if (answer?.choice !== "pass") return undecided;
       // An unsure checker asks like any other ask: a reason saying so tells the person nothing.
-      if (!sure) return { decision: "ask", model };
+      if (unsureOfRules || !sure(answer, question)) return { decision: "ask", model };
       return { decision: "pass", model };
     } catch (error) {
       const reason =

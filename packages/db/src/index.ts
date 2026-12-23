@@ -37,6 +37,7 @@ export * from "./bots/bot-update.js";
 export * from "./bots/member-threads.js";
 export * from "./bots/memory-config.js";
 export * from "./bots/memory-suggestions.js";
+export * from "./bots/owner-rules.js";
 export * from "./bots/roster-changes.js";
 export * from "./bots/task-approvals.js";
 export * from "./bots/teaching-recordings.js";

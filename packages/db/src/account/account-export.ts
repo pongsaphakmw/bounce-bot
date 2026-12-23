@@ -497,6 +497,23 @@ async function* spaceRecords(
     cursor = documents.at(-1)!.id;
   }
 
+  // At most OWNER_RULES_MAX for each bot, so one read holds them all.
+  const rules = await prisma.ownerRule.findMany({
+    where: { spaceId, userId },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    include: { bot: { select: { name: true } } },
+  });
+  for (const rule of rules)
+    yield {
+      type: "owner_rule",
+      id: rule.id,
+      botId: rule.botId,
+      botName: rule.bot.name,
+      rule: rule.rule,
+      words: rule.words,
+      createdAt: iso(rule.createdAt),
+    };
+
   const routines = await prisma.routine.findMany({
     where: { ...tenant, botId: { in: [...botIds] }, memberUserId: null },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],

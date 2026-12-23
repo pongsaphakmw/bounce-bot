@@ -320,6 +320,7 @@ export function narrateTool(toolName: string): string | null {
     [/^read_memory_archive$/, "checking the memory archive"],
     [/^delete_shared_memory$/, "deleting shared memory"],
     [/^suggest_team_learning$/, "suggesting a team learning"],
+    [/^save_rule$/, "saving a rule"],
     [/^attach_file$/, "attaching a file"],
     [/^request_takeover$/, "asking you to take over"],
   ];

@@ -277,6 +277,7 @@ async function runTurn(
         return { ...data, seq: savedEvents.length };
       }),
     },
+    ownerRule: { findMany: vi.fn(async () => []) },
     steeringMessage: {
       findMany: vi.fn(async () => []),
     },

@@ -104,6 +104,7 @@ function gate(options: {
           ? [{ effect: options.rule, matchKind: "tool", matchValue: "browser_act" }]
           : [],
       loadTaskRules: async () => [],
+      loadOwnerRules: async () => [],
       loadAutoReviewPreference: async () => ({
         enabled: false,
         skipApprovals: Boolean(options.neverAsk),
@@ -192,6 +193,7 @@ describe("gateToolCall: typing into a page after outside content, in Auto", () =
         loadTrustedSites: async () => new Set(["example.com"]),
         loadApprovalRules: async () => [],
         loadTaskRules: async () => [],
+        loadOwnerRules: async () => [],
         loadAutoReviewPreference: async () => ({ enabled: true, skipApprovals: false }),
       },
     };
@@ -261,6 +263,7 @@ describe("gateToolCall: Auto Review when only backup approval models are set", (
         loadTrustedSites: async () => new Set<string>(),
         loadApprovalRules: async () => [],
         loadTaskRules: async () => [],
+        loadOwnerRules: async () => [],
         loadAutoReviewPreference: async () => ({ enabled: true, skipApprovals: false }),
         // The deployment names no reviewer, so nothing stands in for the member's empty first row.
         loadApprovalModel: async () => ({ primary: null, backups: [backup], primarySource: null }),
@@ -273,8 +276,10 @@ describe("gateToolCall: Auto Review when only backup approval models are set", (
     expect(reviewToolCall).toHaveBeenCalledWith(
       ctx,
       expect.objectContaining({
-        checker: null,
-        reviewSettings: expect.objectContaining({ backups: [backup] }),
+        checking: expect.objectContaining({
+          checker: null,
+          reviewSettings: expect.objectContaining({ backups: [backup] }),
+        }),
       }),
     );
   });
@@ -351,6 +356,7 @@ describe("gateToolCall: Auto Review refuses before it asks the owner", () => {
         loadTrustedSites: async () => new Set<string>(),
         loadApprovalRules: async () => [],
         loadTaskRules: async () => options.taskRules ?? [],
+        loadOwnerRules: async () => [],
         loadAutoReviewPreference: async () => ({ enabled: true, skipApprovals: false }),
       },
     };

@@ -1,5 +1,6 @@
 import { escapePromptData, FLEET_WRITE_TOOL_NAMES } from "@rakazo/contracts";
 import { runReadsThreadHistory, toolRequiresExplicitApproval } from "@rakazo/core";
+import { SAVE_RULE_INSTRUCTION } from "../../approvals/owner-rules.prompt.js";
 import { MODEL_CANNOT_SEE_MESSAGE } from "../../models/model-vision.prompt.js";
 import { SCHEDULE_TOOL_NAMES } from "../../tools/schedule-tools.js";
 import type { UserComputerState } from "../tools/run-tools-user-computer.js";
@@ -572,6 +573,7 @@ export function userTurnInstructions(parts: {
       "suggest_approval_rule",
       "When the user asks you to stop or start asking before an action, or never to use a tool or site again for any purpose, offer that rule with suggest_approval_rule, not an instruction or memory; nothing changes until they approve its card. Avoiding a research source is a work preference, not an access ban. Save standing source preferences in your instructions without extending them to other uses.",
     ),
+    offeredBuiltinClause(parts.disabledBuiltinTools, "save_rule", SAVE_RULE_INSTRUCTION),
     offeredBuiltinClause(
       parts.disabledBuiltinTools,
       "update_bot",

@@ -179,6 +179,8 @@ export type AskCardProps = {
   onDismiss: () => Promise<void>;
   /** The chat's space; Undo goes there even if another tab selects a different space. */
   rpc?: RpcClient;
+  /** Who is looking: only the person a saved rule belongs to can undo it. */
+  meId?: string;
   /** Opens the agent import, for the option a first bot's opening question offers. */
   onOpenAgentImport?: () => void;
   /** Opens the approval settings, offered in an approval card's menu. */
@@ -201,6 +203,7 @@ function PromptAskCard({
   answerIsSeparate,
   onAnswer,
   rpc = selectedSpaceRpc,
+  meId,
   onOpenAgentImport,
   onOpenApprovalSettings,
 }: AskCardProps) {
@@ -270,7 +273,7 @@ function PromptAskCard({
     }
   }
 
-  const { instructionUpdate, settingsUpdate, routineUpdate } = block;
+  const { instructionUpdate, settingsUpdate, routineUpdate, savedRule } = block;
   const menuAnswers = approvalMenuAnswers(block);
   const standing = menuAnswers.map((id) => ({
     id,
@@ -304,36 +307,58 @@ function PromptAskCard({
               expectedSettings: settingsUpdate.after,
             }),
         }
-      : undefined;
+      : savedRule
+        ? {
+            label: t`Rule saved`,
+            run:
+              savedRule.userId === meId
+                ? () => rpc.ownerRules.remove({ id: savedRule.id })
+                : undefined,
+          }
+        : undefined;
+  const runUndo = undo?.run;
   if (undo)
     return (
       <BuiCard className="px-5 py-4">
         <div className="flex items-center gap-2 text-body">
           {undo.label}
-          <Button
-            variant="link"
-            disabled={undone || submitting}
-            onClick={async () => {
-              setPendingAction("undo");
-              setError(null);
-              try {
-                await undo.run();
-                setUndone(true);
-              } catch (err) {
-                setError(errorText(err));
-              } finally {
-                setPendingAction(null);
-              }
-            }}
-          >
-            {undone ? <Trans>Restored</Trans> : <Trans>Undo</Trans>}
-          </Button>
+          {runUndo ? (
+            <Button
+              variant="link"
+              disabled={undone || submitting}
+              onClick={async () => {
+                setPendingAction("undo");
+                setError(null);
+                try {
+                  await runUndo();
+                  setUndone(true);
+                } catch (err) {
+                  setError(errorText(err));
+                } finally {
+                  setPendingAction(null);
+                }
+              }}
+            >
+              {!undone ? (
+                <Trans>Undo</Trans>
+              ) : savedRule ? (
+                <Trans>Removed</Trans>
+              ) : (
+                <Trans>Restored</Trans>
+              )}
+            </Button>
+          ) : null}
           {error ? (
             <span role="alert" className="text-destructive">
               {error}
             </span>
           ) : null}
         </div>
+        {savedRule ? (
+          <p dir="auto" className="mt-1 break-words text-body-sm text-muted-foreground">
+            {block.detail}
+          </p>
+        ) : null}
       </BuiCard>
     );
 

@@ -152,6 +152,7 @@ async function runInSpace(space: Space, options: RunOptions = {}) {
           : { space: { memberships: Array.from({ length: space.members }, (_, id) => ({ id })) } }),
       })),
     },
+    ownerRule: { findMany: vi.fn(async () => []) },
     steeringMessage: {
       findMany: vi.fn(async () => []),
     },

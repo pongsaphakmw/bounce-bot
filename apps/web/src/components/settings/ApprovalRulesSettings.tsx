@@ -37,9 +37,11 @@ import { Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
+import { selectedSpaceId } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 import { SpendingLimitSettings } from "../billing/SpendingLimitSettings";
 import { Notice } from "../Notice";
+import { OwnerRulesSettings } from "./OwnerRulesSettings";
 import { SettingsGroup, SettingsRow } from "./SettingsRows";
 
 type Change =
@@ -217,6 +219,11 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
               </div>
             );
           })}
+          {/* These belong to a bot, and so to a Space: account settings show the open one's. */}
+          <OwnerRulesSettings
+            spaceId={scope === "account" ? selectedSpaceId() : undefined}
+            unused={autoReview?.mode === "never"}
+          />
         </div>
       </section>
       {loadFailed ? (

@@ -85,7 +85,7 @@ describe("built-in tool bridge", () => {
       ownerChat,
       hostFor(async () => ({ ok: true })),
     ).map(({ name, description, parameters }) => ({ name, description, parameters }));
-    expect(Buffer.byteLength(JSON.stringify(definitions))).toBeLessThanOrEqual(28_600);
+    expect(Buffer.byteLength(JSON.stringify(definitions))).toBeLessThanOrEqual(28_610);
     expect(deferred.map((tool) => tool.name)).toEqual(
       expect.arrayContaining([
         "render_plot",

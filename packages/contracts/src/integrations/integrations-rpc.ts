@@ -43,6 +43,7 @@ import {
   PersonalLinqConnectionSchema,
   PersonalLinqProviderSchema,
 } from "./messaging.js";
+import { OwnerRuleSchema } from "./owner-rules.js";
 import {
   CapabilityInstallSchema,
   PluginMarketplaceCatalogSchema,
@@ -504,6 +505,11 @@ export const integrationsRpc = {
     remove: oc
       .input(approvalWriteInput.extend({ id: Id }))
       .output(z.object({ ok: z.literal(true) })),
+  },
+  /** Limits bots saved from the signed-in user's own messages, in the current Space. */
+  ownerRules: {
+    list: oc.output(z.array(OwnerRuleSchema)),
+    remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
   },
   /**
    * Sites the signed-in user opens from chat links without the external-link prompt, in every

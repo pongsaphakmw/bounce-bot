@@ -418,6 +418,8 @@ export function sanitizeAutoReviewReason(reason: string | undefined): string | u
 const AutoReviewVerdict = z.object({
   decision: z.enum(["pass", "ask"]),
   reason: z.string().optional().catch(undefined),
+  /** Read only when the request carried the owner's rules. */
+  rule: z.unknown().optional(),
 });
 
 /**
@@ -425,21 +427,39 @@ const AutoReviewVerdict = z.object({
  * with no repeated keys. Anything else that still reads as a verdict becomes "ask", so prose, a
  * second object, or repaired syntax can never pass an action; an unreadable reply is "error".
  */
-export function parseAutoReviewJudgeText(text: string): {
+export function parseAutoReviewJudgeText(
+  text: string,
+  ownerRules = 0,
+): {
   decision: AutoReviewJudgeDecision;
   reason?: string;
+  brokenRule?: number;
 } {
   const verdict = readStrictVerdict(text);
   if (verdict) {
     return {
       decision: verdict.decision,
       reason: verdict.reason === undefined ? undefined : sanitizeAutoReviewReason(verdict.reason),
+      ...brokenRuleIn(verdict.rule, ownerRules),
     };
   }
   const loose = parseModelJson(text, AutoReviewVerdict);
   if (!loose) return { decision: "error" };
-  if (loose.decision !== "ask" || loose.reason === undefined) return { decision: "ask" };
-  return { decision: "ask", reason: sanitizeAutoReviewReason(loose.reason) };
+  const broken = brokenRuleIn(loose.rule, ownerRules);
+  if (loose.decision !== "ask" || loose.reason === undefined) return { decision: "ask", ...broken };
+  return { decision: "ask", reason: sanitizeAutoReviewReason(loose.reason), ...broken };
+}
+
+/** A rule named beside a pass still asks, and one the request never listed asks without a name. */
+function brokenRuleIn(
+  rule: unknown,
+  ownerRules: number,
+): { decision?: "ask"; brokenRule?: number } {
+  if (!ownerRules || rule === undefined || rule === null || rule === 0) return {};
+  const number = Number(rule);
+  return Number.isInteger(number) && number >= 1 && number <= ownerRules
+    ? { decision: "ask", brokenRule: number }
+    : { decision: "ask" };
 }
 
 function readStrictVerdict(text: string): z.infer<typeof AutoReviewVerdict> | undefined {
@@ -573,6 +593,8 @@ export async function runCheckerTurn(
 export async function runAutoReviewJudge(
   input: LlmAutoReviewOptions & {
     prompt: string;
+    /** How many of the owner's rules the prompt lists. */
+    ownerRules?: number;
     signal?: AbortSignal;
   },
 ): Promise<AutoReviewJudgeResult> {
@@ -628,13 +650,14 @@ export async function runAutoReviewJudge(
     if (failure || !text) {
       return { decision: "error", model: modelLabel, reason: "Checker returned no decision." };
     }
-    const parsed = parseAutoReviewJudgeText(text);
+    const parsed = parseAutoReviewJudgeText(text, input.ownerRules);
     // An unreadable verdict gets one more try before the owner is asked.
     if (parsed.decision === "error" && attempt === 0) continue;
     return {
       decision: parsed.decision,
       reason: parsed.reason,
       model: modelLabel,
+      ...(parsed.brokenRule ? { brokenRule: parsed.brokenRule } : {}),
     };
   }
 }
@@ -691,6 +714,7 @@ export class LlmAutoReviewProvider implements AutoReviewProvider {
     return runAutoReviewJudge({
       ...this.options,
       prompt: buildAutoReviewPrompt(request),
+      ownerRules: request.ownerRules?.rules.length,
       signal: context.signal,
     });
   }

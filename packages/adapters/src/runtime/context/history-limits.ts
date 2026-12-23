@@ -36,6 +36,17 @@ export function ownPassages(message: LimitSourceMessage): string[] {
   });
 }
 
+/** The whole paragraph of a message that holds these words, if its author wrote them. */
+export function ownParagraphHolding(
+  message: LimitSourceMessage,
+  words: string,
+): string | undefined {
+  return ownPassages(message)
+    .flatMap((passage) => passage.split(/\n\s*\n/))
+    .find((paragraph) => paragraph.includes(words))
+    ?.trim();
+}
+
 /**
  * The authors who may instruct this chat's bot now, by the rule a send is held to: in a member's
  * own chat that member, otherwise a member of the Space who can see the bot.
@@ -106,10 +117,7 @@ export function nextHistoryLimits(options: {
     const message = bySeq.get(seq);
     if (!message || !words || !options.authors.has(message.authorUserId ?? ""))
       return reject("not_a_permitted_message", seq);
-    const paragraph = ownPassages(message)
-      .flatMap((passage) => passage.split(/\n\s*\n/))
-      .find((candidate) => candidate.includes(words))
-      ?.trim();
+    const paragraph = ownParagraphHolding(message, words);
     if (!paragraph) return reject("words_not_in_message", seq);
     // Never clipped: what stands above a line can turn its meaning.
     if (limitWords(paragraph).length > MAX_HISTORY_LIMIT_CHARS) return reject("too_long", seq);

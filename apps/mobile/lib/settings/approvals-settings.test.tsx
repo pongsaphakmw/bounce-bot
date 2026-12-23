@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { OwnerRule } from "@rakazo/contracts";
 import type { Deferred } from "@rakazo/core/test-async";
 import { deferred, flush } from "@rakazo/core/test-async";
 import type { ReactNode } from "react";
@@ -24,6 +25,7 @@ const state = vi.hoisted(() => ({
   selectedSpace: "space-selected",
   settings: { mode: "ask", enabled: false, skipApprovals: false, checkerAvailable: false },
   rules: [] as Rule[],
+  learned: [] as OwnerRule[],
   headerItems: [] as { label: string; onPress: () => void }[],
   search: null as null | { onChangeText: (event: { nativeEvent: { text: string } }) => void },
   router: { push: vi.fn(), back: vi.fn(), replace: vi.fn(), canGoBack: vi.fn(() => true) },
@@ -151,11 +153,13 @@ vi.mock("../../components/settings/settings-group", () => ({
     createElement("section", { "data-label": label }, children),
   SettingsRow: ({
     title,
+    detail,
     onPress,
     dimmed,
     disabled,
   }: {
     title: string;
+    detail?: string;
     onPress?: () => void;
     dimmed?: boolean;
     disabled?: boolean;
@@ -164,6 +168,7 @@ vi.mock("../../components/settings/settings-group", () => ({
       "span",
       {
         onClick: disabled ? undefined : onPress,
+        "data-detail": detail,
         "data-dimmed": dimmed || undefined,
         "data-disabled": disabled || undefined,
       },
@@ -219,6 +224,7 @@ beforeEach(() => {
   state.selectedSpace = "space-selected";
   state.settings = { mode: "ask", enabled: false, skipApprovals: false, checkerAvailable: false };
   state.rules = [];
+  state.learned = [];
   state.headerItems = [];
   state.search = null;
   state.router.push.mockReset();
@@ -234,6 +240,8 @@ beforeEach(() => {
         return state.settings;
       }
       if (proc === "approvalRules/list") return state.rules;
+      if (proc === "ownerRules/list") return state.learned;
+      if (proc === "ownerRules/remove") return { ok: true };
       if (proc === "approvalRules/set")
         return rule({
           id: "saved",
@@ -258,8 +266,54 @@ it("lists only the rules, grouped by what they do; the mode is a row in settings
   expect(state.rpc.mock.calls.map(([proc]) => proc)).toEqual([
     "approvalRules/list",
     "autoReview/get",
+    "ownerRules/list",
   ]);
 });
+
+const learned: OwnerRule = {
+  id: "learned-1",
+  botId: "bot-1",
+  botName: "Scout",
+  rule: "No meetings before 10:00.",
+  words: "Never book me before ten again.",
+  createdAt: "2026-01-01T00:00:00.000Z",
+};
+
+it("lists what a bot learned with the words it came from, and removes it", async () => {
+  state.learned = [learned];
+  await render();
+  expect(rows()).toEqual([`Learned from your messages: ${learned.rule}`]);
+  expect(container.querySelector("[data-detail]")?.getAttribute("data-detail")).toBe(
+    "“Never book me before ten again.”",
+  );
+  await press(menuButton(learned.rule, "Remove"));
+  expect(state.rpc).toHaveBeenCalledWith(
+    "ownerRules/remove",
+    { id: "learned-1" },
+    pinnedTo("space-selected"),
+  );
+  expect(rows()).toEqual([]);
+});
+
+it.each([
+  { status: 404, shown: undefined },
+  { status: 500, shown: "Something went wrong. Try again." },
+])(
+  "reports learned rules it could not load only when a server has them ($status)",
+  async ({ status, shown }) => {
+    state.rules = [rule({ id: "tool", matchValue: "send_email" })];
+    const base = state.rpc.getMockImplementation()!;
+    state.rpc.mockImplementation(async (proc: string, input?: Record<string, unknown>) => {
+      if (proc === "ownerRules/list") throw Object.assign(new Error("Failed"), { status });
+      return base(proc, input);
+    });
+    await render();
+    // The list starts loading once the rules above it are shown.
+    await act(flush);
+    expect(rows()).toEqual(["Always allow: Send email"]);
+    expect(container.querySelector("p")?.textContent).toBe(shown);
+  },
+);
 
 it("moves and removes rules, keeping legacy category rules removable only", async () => {
   state.rules = [
@@ -328,6 +382,7 @@ it("edits a Space's own copy when opened with one", async () => {
   expect(state.rpc.mock.calls).toEqual([
     ["approvalRules/list", { scope: "space" }, spaceContext],
     ["autoReview/get", { scope: "space" }, spaceContext],
+    ["ownerRules/list", {}, spaceContext],
   ]);
   await act(async () => state.headerItems.find((item) => item.label === "Add rule")!.onPress());
   expect(state.router.push).toHaveBeenCalledWith({
@@ -608,11 +663,12 @@ describe.each(owners)("%s rules", (_owner, spaceId) => {
   it("are read once, whichever space is selected", async () => {
     state.rules = [rule({ id: "tool", matchValue: "send_email" })];
     await render();
-    const reads = state.rpc.mock.calls.length;
+    const reads = () => state.rpc.mock.calls.filter(([proc]) => proc === "approvalRules/list");
+    const before = reads().length;
     state.selectedSpace = "space-elsewhere";
     await render();
     expect(rows()).toEqual(["Always allow: Send email"]);
-    expect(state.rpc.mock.calls).toHaveLength(reads);
+    expect(reads()).toHaveLength(before);
   });
 
   it.each(outcomes)(

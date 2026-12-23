@@ -359,6 +359,7 @@ const OWN_STATE_RESULT_TOOLS = new Set([
   "recall_memory",
   "reflect_memory",
   "remember",
+  "save_rule",
   "render_plot",
   "show_products",
   "request_secret",

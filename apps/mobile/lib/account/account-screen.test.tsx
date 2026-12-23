@@ -320,15 +320,17 @@ vi.mock("../api/api", async (importOriginal) => ({
           ? account.approvals
           : method === "approvalRules/list"
             ? account.rules
-            : method === "messaging/status"
-              ? account.messaging
-              : method === "usage/limits"
-                ? account.plans
-                : method === "billing/status"
-                  ? account.billing
-                  : method === "usage/summary"
-                    ? account.usage
-                    : {},
+            : method === "ownerRules/list"
+              ? []
+              : method === "messaging/status"
+                ? account.messaging
+                : method === "usage/limits"
+                  ? account.plans
+                  : method === "billing/status"
+                    ? account.billing
+                    : method === "usage/summary"
+                      ? account.usage
+                      : {},
   ),
   captureApiRequestContext: async (spaceId: string | null = "space-1") => ({
     apiBase: "http://127.0.0.1:3100",

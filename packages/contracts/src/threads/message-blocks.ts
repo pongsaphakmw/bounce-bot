@@ -190,6 +190,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     settingsUpdate: z
       .object({ botId: Id, before: BotSettingsValuesSchema, after: BotSettingsValuesSchema })
       .optional(),
+    /** A rule the bot saved from this person's words, named in `detail`; only they can undo it. */
+    savedRule: z.object({ id: Id, userId: Id }).optional(),
     detail: z.string().optional(),
     detailFormat: z.enum(["text", "code"]).optional(),
     /** Older clients keep showing the text literally. */

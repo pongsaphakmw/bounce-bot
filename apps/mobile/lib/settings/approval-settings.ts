@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ActionAutoReviewSettings, ApprovalMode } from "@rakazo/contracts";
+import { bestEffort } from "@rakazo/logging/best-effort";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
@@ -54,11 +55,16 @@ export function useApprovalSettings(target: SettingsTarget, enabled = true): App
       }
       let current = true;
       const savesAtRead = saves.current;
-      void Promise.all([rpc("autoReview/get", { scope }), rpc("approvalRules/list", { scope })])
-        .then(([nextSettings, rules]) => {
+      void Promise.all([
+        rpc("autoReview/get", { scope }),
+        rpc("approvalRules/list", { scope }),
+        // Only the count needs these, and a server from before them has none.
+        bestEffort("approval_settings.owner_rules", rpc("ownerRules/list")),
+      ])
+        .then(([nextSettings, rules, learned]) => {
           if (!current) return;
           // A save doesn't change the rules, so a read it overtook still brings a fresh count.
-          setRuleCount(rules.length);
+          setRuleCount(rules.length + (learned?.length ?? 0));
           if (saves.current !== savesAtRead) return;
           setSettings(nextSettings);
           setLoadError(null);

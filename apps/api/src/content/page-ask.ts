@@ -2,7 +2,7 @@ import type { CodexLiveCatalog } from "@rakazo/adapters";
 import { readPublicTask } from "@rakazo/adapters";
 import type { Actor, PageAskEvent, PageAskInput, PublicTask } from "@rakazo/contracts";
 import { AI_CONSENT_REQUIRED, PAGE_ANSWER_MAX_LENGTH, taskSettled } from "@rakazo/contracts";
-import { ClientError, deadlineSignal, pageReply } from "@rakazo/core";
+import { ClientError, deadlineSignal, PAGE_ASK_CLIENT_NONCE_PREFIX, pageReply } from "@rakazo/core";
 import { ChatMovedError, IsolationError } from "@rakazo/db";
 import { aiConsentStatus } from "../account/ai-consent.js";
 import { taskAnswer } from "../bot-access/openai-compat.js";
@@ -66,7 +66,7 @@ export async function* askFromPage(
   }
   // Read before sending, so the follow sees every event the turn writes.
   const { cursor } = await threadHead(deps.prisma, target);
-  const clientNonce = `page-ask:${input.clientNonce}`;
+  const clientNonce = `${PAGE_ASK_CLIENT_NONCE_PREFIX}${input.clientNonce}`;
   const sent = await sendAsUser(deps, actor, {
     ...chat,
     text: pageReply(input.text, [], page).text,
