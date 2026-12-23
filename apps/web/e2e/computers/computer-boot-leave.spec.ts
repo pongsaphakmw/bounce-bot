@@ -98,6 +98,7 @@ test("a retrying computer can be closed and keeps booting without a stale error 
   await held[0]!.fulfill({ response });
   await expect(preview.locator("iframe")).toHaveAttribute("src", screenUrl);
   await expect(close).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("the preview shows progress while a running computer's screen connects", async ({
