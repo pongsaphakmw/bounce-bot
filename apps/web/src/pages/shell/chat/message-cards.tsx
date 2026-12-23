@@ -159,6 +159,8 @@ function OnboardingFocusOptionLabel({
   }
 }
 
+export const connectionCardMaxWidth = "max-w-[440px]";
+
 function ConnectionCard({
   name,
   title,
@@ -184,7 +186,7 @@ function ConnectionCard({
       role="group"
       data-testid={testId}
       aria-label={t`${name} connection`}
-      className="w-full min-w-0 max-w-[440px] px-4 py-3.5"
+      className={`w-full min-w-0 ${connectionCardMaxWidth} px-4 py-3.5`}
     >
       <div className="flex items-center gap-3.5">
         <AppLogo name={name} logo={logo} site={site} />

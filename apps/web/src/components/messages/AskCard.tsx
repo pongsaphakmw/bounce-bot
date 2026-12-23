@@ -51,7 +51,7 @@ import type { RpcClient } from "../../lib/query/rpc";
 import { rpc as selectedSpaceRpc } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 import { BuiCard } from "../ai/primitives";
-import { ChatCard } from "./ChatCard";
+import { askCardSize, ChatCard } from "./ChatCard";
 import { ChatCardStatus } from "./ChatCardStatus";
 import { OptionRow } from "./OptionRow";
 import { RedoSkippedButton } from "./RedoSkippedButton";
@@ -443,7 +443,7 @@ function PromptAskCard({
               ? "question-card"
               : undefined
       }
-      size={routineUpdate ? "md" : approvalActions && !block.instructionUpdate ? "lg" : "xl"}
+      size={askCardSize(block)}
       className="@container"
     >
       <div className="flex items-start gap-2">
