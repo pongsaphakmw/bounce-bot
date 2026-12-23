@@ -32,15 +32,19 @@ function pageBoundary(text: string, limit: number): number {
   return end;
 }
 
+function pageJson(part: string, offset: number, hasMore: boolean): string {
+  return JSON.stringify({
+    untrusted: true,
+    text: part,
+    offset,
+    ...(hasMore ? { nextOffset: offset + part.length } : {}),
+  });
+}
+
 function encodePage(text: string, offset: number, size: number, hasMore = false): string {
   const encode = (length: number) => {
     const part = sliceWellFormed(text, length);
-    return JSON.stringify({
-      untrusted: true,
-      text: part,
-      offset,
-      ...(hasMore || part.length < text.length ? { nextOffset: offset + part.length } : {}),
-    });
+    return pageJson(part, offset, hasMore || part.length < text.length);
   };
   let low = 0;
   let high = Math.min(size, text.length);
@@ -72,6 +76,42 @@ export interface KeptToolResult {
   callId: string;
   id: string;
   text: string;
+}
+
+/** Where a page the bot read stands in a kept result, so a checkpoint need not hold its text. */
+export interface ToolResultPage {
+  id: string;
+  offset: number;
+  length: number;
+}
+
+/** The page as `read` sends it, or nothing when its result was not kept. */
+export function rebuildToolResultPage(
+  { id, offset, length }: ToolResultPage,
+  kept: readonly KeptToolResult[] = [],
+): string | undefined {
+  const text = kept.find((result) => result.id === id)?.text;
+  if (text === undefined || offset + length > text.length) return;
+  return pageJson(text.slice(offset, offset + length), offset, offset + length < text.length);
+}
+
+/** Locate a page the model was sent. Only a byte-for-byte match counts. */
+export function findToolResultPage(
+  source: string,
+  kept: readonly KeptToolResult[] = [],
+): ToolResultPage | undefined {
+  let page: { text?: unknown; offset?: unknown };
+  try {
+    page = JSON.parse(source);
+  } catch {
+    return;
+  }
+  const { text, offset } = page ?? {};
+  if (typeof text !== "string" || typeof offset !== "number") return;
+  for (const { id } of kept) {
+    const found = { id, offset, length: text.length };
+    if (rebuildToolResultPage(found, kept) === source) return found;
+  }
 }
 
 /**

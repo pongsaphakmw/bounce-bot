@@ -3,6 +3,10 @@ import type { AgentRunRequest } from "@rakazo/adapter-kit";
 import { locationSecrets } from "@rakazo/core";
 import { describe, expect, it } from "vitest";
 import { createRuntimeContextPolicy } from "../../runtime/context/runtime-context.js";
+import {
+  shortenToolResultPage,
+  ToolResultRecovery,
+} from "../../runtime/context/tool-result-recovery.js";
 import { toolResultRecoveryNotice } from "../../runtime/context/tool-result-recovery.prompt.js";
 import { resumeActions } from "./run-turn-pause.js";
 import {
@@ -307,5 +311,80 @@ describe("turn checkpoint", () => {
     );
     expect(screenshots).toHaveLength(1);
     expect(screenshots[0]).toMatchObject({ toolCallId: "shot-2" });
+  });
+});
+
+describe("pages of a kept result in a saved turn", () => {
+  const coordinates = ["13.7563", "100.5018"];
+  const model = { provider: "fixture", id: "first" };
+
+  /** A run that shortened one long result and read two pages of it, one of them cut further. */
+  function turn(filler: string) {
+    const secret = "fixture-run-secret-value";
+    const recovery = new ToolResultRecovery([secret]);
+    const full = `${secret} ${filler} ${"Opening line. ".repeat(600)}`;
+    recovery.offer("list", full);
+    const id = /id "([^"]+)"/.exec(recovery.notice("list", full)!)![1]!;
+    const first = recovery.read({ id });
+    const second = shortenToolResultPage(
+      recovery.read({ id, offset: JSON.parse(first).nextOffset }),
+      512,
+    )!;
+    const pages = [first, second];
+    const messages: Message[] = [
+      checkpoint.messages[0]!,
+      ...pages.map(
+        (text, index): Message => ({
+          role: "toolResult",
+          toolCallId: `read-${index}`,
+          toolName: "read_tool_result",
+          content: [{ type: "text", text }],
+          timestamp: 0,
+          isError: false,
+        }),
+      ),
+      assistant,
+    ];
+    return { saved: { ...checkpoint, messages, toolResults: recovery.kept }, pages, secret };
+  }
+  const texts = (blob: string) =>
+    restoreTurnCheckpoint(blob, model).messages.flatMap((message) =>
+      message.role === "toolResult" && message.content[0]?.type === "text"
+        ? [message.content[0].text]
+        : [],
+    );
+  const unavailable = "That tool result is unavailable in this attempt.";
+
+  it("restores both pages byte for byte, over two restarts, and saves their text once", () => {
+    const { saved, pages, secret } = turn("");
+    const blob = serializeTurnCheckpoint(saved);
+    expect(pages[0]).toContain("[redacted]");
+    expect(blob).not.toContain(secret);
+    expect(blob.match(/\[redacted\]/g)).toHaveLength(1);
+    expect(texts(blob)).toEqual(pages);
+    const again = serializeTurnCheckpoint(restoreTurnCheckpoint(blob, model));
+    expect(again).toBe(blob);
+    expect(texts(again)).toEqual(pages);
+    expect(restoreTurnCheckpoint(blob, model).messages[1]).not.toHaveProperty("keptPage");
+  });
+
+  it("stays unavailable when the full text is gone", () => {
+    const { saved } = turn("");
+    const blob = JSON.parse(serializeTurnCheckpoint(saved));
+    delete blob.toolResults;
+    expect(texts(JSON.stringify(blob))).toEqual([unavailable, unavailable]);
+  });
+
+  // The executor saves what the runtime serialized once more, with the values it must redact.
+  it("keeps a page dropped when the save redacts part of its result", () => {
+    const { saved } = turn(`at ${coordinates.join(", ")}`);
+    const first = serializeTurnCheckpoint(saved);
+    for (const blob of [
+      serializeTurnCheckpoint(saved, coordinates),
+      serializeTurnCheckpoint(JSON.parse(first), coordinates),
+    ]) {
+      expect(blob).not.toContain(coordinates[0]);
+      expect(texts(blob)).toEqual([unavailable, unavailable]);
+    }
   });
 });
