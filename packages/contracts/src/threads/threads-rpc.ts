@@ -2,6 +2,7 @@ import { eventIterator, oc } from "@orpc/contract";
 import * as z from "zod";
 import { IncomingBotCallSchema } from "../bots/bot.js";
 import { LOGIN_FIELD_LIMIT, LoginFieldInput } from "../bots/bot-secrets.js";
+import { WebPushSubscriptionSchema } from "../clients/web-push.js";
 import { Id } from "../ids.js";
 import {
   TOOL_QUESTION_FIELDS_MAX,
@@ -420,6 +421,15 @@ export const threadsRpc = {
      * cannot send them. */
     registerDesktopPush: oc
       .input(z.object({ token: z.string().regex(/^[a-fA-F0-9]{64,200}$/) }))
+      .output(z.object({ ok: z.literal(true) })),
+    /** The key a browser subscribes with to get notifications while the page is closed. */
+    webPushKey: oc.output(z.object({ publicKey: z.string() })),
+    /**
+     * This browser's subscription, made with `publicKey`. CONFLICT when the server has another key
+     * by now, so the browser subscribes again. `unregisterPush` ends it, as signing out does.
+     */
+    registerWebPush: oc
+      .input(WebPushSubscriptionSchema.extend({ publicKey: z.string().regex(/^[\w-]{87}$/) }))
       .output(z.object({ ok: z.literal(true) })),
     /**
      * Lets the server start this phone's live status card when the user's bots get to work from

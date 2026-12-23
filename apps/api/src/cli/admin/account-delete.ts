@@ -115,6 +115,7 @@ async function deleteAccount(
       encryptionKey: env.encryptionKey,
       expoAccessToken: env.expoAccessToken,
       apnsVoip: env.apnsVoip,
+      webOrigin: env.webOrigin,
     });
     const hooks = accountDeletionHooks({
       events,

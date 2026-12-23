@@ -60,6 +60,7 @@ import {
   startServerFoundation,
   UserDevices,
   userDeviceForwardSecret,
+  webOriginFromEnv,
   withHostComputerScreen,
   withRunWorker,
 } from "@rakazo/adapters";
@@ -191,6 +192,7 @@ async function main() {
     encryptionKey: env.encryptionKey,
     expoAccessToken: process.env.EXPO_ACCESS_TOKEN,
     apnsVoip: apnsVoipConfig(process.env),
+    webOrigin: webOriginFromEnv(process.env),
   });
   foundation.useWorkActivities(workActivities);
   const email = configuredBotEmailProvider({

@@ -415,14 +415,16 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       : new PiAgentRuntime({
           sessionRoot: env.piSessionRecording ? piSessionsRoot(env.dataDir) : undefined,
         }));
-  const { pushTokens, notifications, workActivities } = await createPushDelivery({
+  const pushDelivery = await createPushDelivery({
     prisma,
     jobs,
     encryptionKey: env.encryptionKey,
     expoAccessToken: env.expoAccessToken,
     apnsVoip: env.apnsVoip,
+    webOrigin: env.webOrigin,
     notifications: notificationsOverride,
   });
+  const { pushTokens, notifications, workActivities } = pushDelivery;
   foundation.useWorkActivities(workActivities);
   const {
     provider: meetingProvider,
@@ -707,9 +709,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     paymentWallet,
     codexCatalog,
     prisma,
-    notifications,
-    pushTokens,
-    workActivities,
+    ...pushDelivery,
     events,
     ticketChanges,
     boardEvents,

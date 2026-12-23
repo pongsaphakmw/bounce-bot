@@ -234,6 +234,8 @@ export * from "./notifications/expo-push.js";
 export { notificationIdentity } from "./notifications/notification-identity.js";
 export * from "./notifications/push-token-store.js";
 export * from "./notifications/realtime.js";
+export { assertWebPushSubscription } from "./notifications/web-push/web-push.js";
+export type { WebPushKeys } from "./notifications/web-push/web-push-keys.js";
 export * from "./pages/page-app-icon.js";
 export * from "./pages/page-revision.js";
 export * from "./payments/paid-services-factory.js";

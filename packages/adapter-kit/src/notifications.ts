@@ -9,7 +9,7 @@ export interface NotificationMessage {
   sender?: { botId: string; name: string; avatar?: string; avatarLarge?: string };
   /** Resolves to the start of a successful live broadcast, or null if push must cover it. */
   alertPublishedAt?: Promise<Date | null>;
-  /** Checked only for registered phones, before validating their sessions. */
+  /** Whether the person has read it already. Asked only for registered phones and browsers. */
   skipPhonePush?: () => Promise<boolean>;
   kind: ChatAlert["kind"];
   title: string;

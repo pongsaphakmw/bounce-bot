@@ -65,6 +65,7 @@ import { getLogger } from "@rakazo/logging";
 import { aiConsentStatus, allowAiConsent, declineAiConsent } from "../account/ai-consent.js";
 import { desktopPresence, registerDesktopPush } from "../account/desktop-push.js";
 import { submitFeedback } from "../account/feedback.js";
+import { registerWebPush, webPushKey } from "../account/web-push.js";
 import { analyticsRoutes } from "../analytics/analytics-routes.js";
 import {
   createAccessGrant,
@@ -121,6 +122,18 @@ function catalogKey(
   if (row.linked) return null;
   const { cred } = row;
   return [kind, cred.provider, "secretId" in cred ? cred.secretId : undefined, ...options];
+}
+
+/** A registration that lost a race with sign-out answers as signed out. */
+async function pushRegistered(saved: Promise<void> | undefined) {
+  try {
+    await saved;
+  } catch (error) {
+    if (error instanceof PushSessionEndedError)
+      throw new ClientError("UNAUTHORIZED", "Unauthorized");
+    throw error;
+  }
+  return { ok: true as const };
 }
 
 export function accountRoutes(ctx: RouterContext) {
@@ -672,35 +685,24 @@ export function accountRoutes(ctx: RouterContext) {
       registerCallPush: authed.notifications.registerCallPush.handler(
         async ({ context, input }) => {
           if (!context.sessionId) throw new ORPCError("UNAUTHORIZED");
-          try {
-            await deps.pushTokens.saveDevice?.(context.actor.userId, input, context.sessionId);
-          } catch (error) {
-            if (error instanceof PushSessionEndedError)
-              throw new ClientError("UNAUTHORIZED", "Unauthorized");
-            throw error;
-          }
-          return { ok: true as const };
+          return pushRegistered(
+            deps.pushTokens.saveDevice?.(context.actor.userId, input, context.sessionId),
+          );
         },
       ),
       registerPush: authed.notifications.registerPush.handler(async ({ context, input }) => {
         const sessionId = context.sessionId;
         if (!sessionId) throw new ORPCError("UNAUTHORIZED");
-        try {
-          await deps.pushTokens.save(
-            context.actor.userId,
-            input.token,
-            sessionId,
-            input.presentation,
-          );
-        } catch (error) {
-          if (error instanceof PushSessionEndedError)
-            throw new ClientError("UNAUTHORIZED", "Unauthorized");
-          throw error;
-        }
-        return { ok: true as const };
+        return pushRegistered(
+          deps.pushTokens.save(context.actor.userId, input.token, sessionId, input.presentation),
+        );
       }),
       registerDesktopPush: authed.notifications.registerDesktopPush.handler(({ context, input }) =>
         registerDesktopPush(deps, context, input.token),
+      ),
+      webPushKey: authed.notifications.webPushKey.handler(() => webPushKey(deps)),
+      registerWebPush: authed.notifications.registerWebPush.handler(({ context, input }) =>
+        registerWebPush(deps, context, input),
       ),
       unregisterPush: authed.notifications.unregisterPush.handler(async ({ context }) => {
         if (context.sessionId) {

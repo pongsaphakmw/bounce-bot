@@ -4,6 +4,7 @@ import { chatSnoozed, inboxView } from "@rakazo/core";
 import type { RefObject } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useDesktopBadge } from "../../../lib/platform/use-desktop-badge";
+import { useWebAppBadge } from "../../../lib/platform/use-web-app-badge";
 import {
   readBotsSidebarCollapsed,
   writeBotsSidebarCollapsed,
@@ -112,6 +113,7 @@ export function useSidebarView({
     [sidebarSpaces, now],
   );
   useDesktopBadge(userId ? unreadChatCount : 0);
+  useWebAppBadge(userId, unreadChatCount);
   useDesktopRecentBots(sidebarSpaces, userId, now, openSpaceChat);
   const snoozed: SnoozedChat[] = inbox.spaces.flatMap((space) => [
     ...space.bots

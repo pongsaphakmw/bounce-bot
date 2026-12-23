@@ -56,6 +56,7 @@ export * from "./clients/network-host.js";
 export * from "./clients/phone-pairing.js";
 export * from "./clients/server-headers.js";
 export * from "./clients/server-updates.js";
+export * from "./clients/web-push.js";
 export * from "./computers/browser-egress.js";
 export * from "./computers/computer.js";
 export * from "./computers/computer-command.js";

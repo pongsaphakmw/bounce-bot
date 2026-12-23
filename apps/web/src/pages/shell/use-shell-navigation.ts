@@ -80,14 +80,18 @@ export function useShellNavigation() {
   };
 }
 
-/** Where an alert opens: a team-chat conversation's own page, a group, or the bot's chat. */
+/**
+ * Where an alert opens: a team-chat conversation's own page, a group, or the bot's chat, at the
+ * message it names.
+ */
 export function chatAlertRoute(
   alert: Pick<ChatAlert, "botId" | "groupId"> &
-    Partial<Pick<ChatAlert, "spaceId" | "externalConversationId">>,
+    Partial<Pick<ChatAlert, "spaceId" | "externalConversationId">> & { messageId?: string },
 ): string {
   if (alert.externalConversationId && alert.spaceId)
     return externalConversationAsksPath(alert.externalConversationId, alert.spaceId);
-  return alert.groupId ? `/app/g/${alert.groupId}` : `/app/${alert.botId}`;
+  const path = alert.groupId ? `/app/g/${alert.groupId}` : `/app/${alert.botId}`;
+  return alert.messageId ? `${path}?m=${encodeURIComponent(alert.messageId)}` : path;
 }
 
 /** The chat to land on: the first one in the list, so not a snoozed one while any other is listed. */

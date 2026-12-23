@@ -9,6 +9,7 @@ import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { webPushOwner } from "../../lib/platform/web-push";
 import { queryClient, spaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { useBrowserNotifications } from "./use-browser-notifications";
@@ -96,14 +97,19 @@ const bots = [scout];
 const groups: Array<{ id: string; snoozedUntil?: string | null }> = [{ id: "group-g" }];
 const roster = { changed: vi.fn() };
 
-type HarnessProps = { botId?: string; groupId?: string; notificationSounds?: boolean };
+type HarnessProps = {
+  botId?: string;
+  groupId?: string;
+  notificationSounds?: boolean;
+  client?: typeof rpc;
+};
 
-function Harness({ botId, groupId, notificationSounds }: HarnessProps) {
+function Harness({ botId, groupId, notificationSounds, client = rpc }: HarnessProps) {
   hook = useBrowserNotifications(
     noBots,
     { current: bots },
     {
-      rpc,
+      rpc: client,
       activeBotId: { current: botId },
       activeGroupId: { current: groupId },
       openChat,
@@ -528,6 +534,91 @@ describe("useBrowserNotifications chat alerts", () => {
     act(() => root.unmount());
     expect(signals[0]!.aborted).toBe(true);
     root = createRoot(document.createElement("div"));
+  });
+});
+
+describe("useBrowserNotifications with pushes on in this browser", () => {
+  const registerWebPush = vi.fn(async () => ({ ok: true as const }));
+  const pushRpc = {
+    notifications: {
+      ...rpc.notifications,
+      webPushKey: async () => ({ publicKey: "" }),
+      registerWebPush,
+    },
+  } as unknown as typeof rpc;
+  const worker = new EventTarget();
+  const subscription = {
+    options: { applicationServerKey: null },
+    toJSON: () => ({ endpoint: "https://push.example.net/browser", keys: {} }),
+  };
+  /** Asks the page as the service worker does, and resolves to its answer. */
+  const ask = async (data: object) => {
+    const port = { postMessage: vi.fn() };
+    act(() => {
+      worker.dispatchEvent(Object.assign(new Event("message"), { data, ports: [port] }));
+    });
+    return port.postMessage.mock.calls[0]?.[0];
+  };
+  const chat = { botId: "bot-b", threadId: "thread-b", spaceId: "space-1", messageId: "m-1" };
+
+  beforeEach(() => {
+    vi.stubEnv("PROD", true);
+    vi.stubGlobal("PushManager", class {});
+    const registration = { pushManager: { getSubscription: async () => subscription } };
+    Object.assign(worker, {
+      getRegistration: async () => registration,
+      ready: Promise.resolve(registration),
+    });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: worker });
+    webPushOwner.set("user-1");
+    registerWebPush.mockReset().mockResolvedValue({ ok: true });
+  });
+  afterEach(() => {
+    act(() => root.render(null));
+    webPushOwner.set(null);
+    Reflect.deleteProperty(navigator, "serviceWorker");
+    vi.unstubAllEnvs();
+  });
+
+  const openWithPush = async (chat: HarnessProps) => {
+    act(() => root.render(<Harness {...chat} client={pushRpc} />));
+    await flush();
+    await flush();
+  };
+  const stopped = { ...reply("stopped", []), type: "run.cancelled" as const };
+  const notifyOpenChat = (event: ReturnType<typeof reply> | typeof stopped) =>
+    act(() => hook.notifyBrowserForEvent(event, "thread-b", 4, true, "Scout", true, undefined));
+
+  it("leaves the server's alerts to the push, so each shows once", async () => {
+    await openWithPush({ botId: "bot-b" });
+    expect(registerWebPush).toHaveBeenCalledOnce();
+    await send({ botId: "bot-c", kind: "help" });
+    visible = false;
+    notifyOpenChat(reply("reply", [{ kind: "text", text: "Done." }]));
+    expect(shown()).toEqual([]);
+    // Nothing is pushed for a run someone stopped.
+    notifyOpenChat(stopped);
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("shows the alerts itself once the server will not take this browser", async () => {
+    registerWebPush.mockRejectedValue(Object.assign(new Error("refused"), { status: 400 }));
+    await openWithPush({ botId: "bot-a" });
+    await send({ kind: "help" });
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("tells the worker which chat is being looked at, and opens the one tapped", async () => {
+    await openWithPush({ botId: "bot-b" });
+    expect(await ask({ type: "rakazo:shows-chat", chat })).toBe(true);
+    expect(await ask({ type: "rakazo:shows-chat", chat: { ...chat, groupId: "group-g" } })).toBe(
+      false,
+    );
+    focused = false;
+    expect(await ask({ type: "rakazo:shows-chat", chat })).toBe(false);
+    expect(await ask({ type: "rakazo:opens-chats" })).toBe(true);
+    await ask({ type: "rakazo:open-chat", chat });
+    expect(openChat).toHaveBeenCalledExactlyOnceWith(chat);
   });
 });
 

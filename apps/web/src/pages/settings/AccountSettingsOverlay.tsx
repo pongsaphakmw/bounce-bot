@@ -46,6 +46,7 @@ import {
   SettingsSwitchRow,
 } from "../../components/settings/SettingsRows";
 import { TrustedLinkSitesSettings } from "../../components/settings/TrustedLinkSitesSettings";
+import { WebPushSettings } from "../../components/settings/WebPushSettings";
 import { authClient } from "../../lib/auth/auth";
 import { fetchAuthCapabilities } from "../../lib/auth/auth-capabilities";
 import { usePasskeysSupported } from "../../lib/auth/passkeys";
@@ -475,6 +476,7 @@ export function GeneralSettingsPanels({
           />
         </SettingsGroup>
       ) : null}
+      <WebPushSettings />
 
       <TrustedLinkSitesSettings />
 

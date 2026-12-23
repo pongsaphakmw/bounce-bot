@@ -9,13 +9,18 @@ import {
 } from "@rakazo/core";
 import type { Dispatcher } from "undici";
 import type { ResolvedAddress, ResolveHostname } from "../network/network-address.js";
-import { egressRefused, privateAddressReason } from "../network/network-address.js";
+import {
+  egressRefused,
+  isEgressRefused,
+  privateAddressReason,
+} from "../network/network-address.js";
 import { createCheckedProxyDispatcher } from "../network/proxy-dispatcher.js";
 import { dispatcherFetch, fetchPairedWithDispatcher } from "../network/undici-fetch.js";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
+const HTTPS_PORT = 443;
 const DEFAULT_USER_AGENT = "Rakazo/0.1 (+https://github.com/elie222/rakazo)";
 
 export class WebHttpError extends Error {
@@ -85,6 +90,32 @@ export async function assertSafeWebUrl(
   }
   await resolvePublicHost(url.hostname, resolve, signal);
   return url;
+}
+
+/**
+ * Refuses, with the error `refused` makes, an address someone gave the server to post to later: not
+ * HTTPS on the default port, or a private or local host. A lookup that fails for another reason,
+ * such as a resolver outage, propagates as a server error.
+ */
+export async function assertPublicHttpsUrl(
+  value: string,
+  refused: () => Error,
+  resolve?: ResolveHostname,
+): Promise<void> {
+  const url = URL.parse(value);
+  if (
+    url?.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    Number(url.port || 443) !== HTTPS_PORT
+  )
+    throw refused();
+  try {
+    await assertSafeWebUrl(value, resolve, undefined, [HTTPS_PORT]);
+  } catch (error) {
+    if (isEgressRefused(error)) throw refused();
+    throw error;
+  }
 }
 
 async function resolvePublicHost(
@@ -197,7 +228,7 @@ export interface SafeHttpResponse {
  */
 export async function fetchSafeHttpRequest(
   url: string,
-  request: { method: string; headers?: Record<string, string>; body?: string },
+  request: { method: string; headers?: Record<string, string>; body?: string | Uint8Array },
   options: Omit<SafeWebFetchOptions, "headers" | "maxRedirects" | "truncate"> = {},
 ): Promise<SafeHttpResponse> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
