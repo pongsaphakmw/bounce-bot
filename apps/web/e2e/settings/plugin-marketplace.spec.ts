@@ -312,7 +312,10 @@ test("shows directly registered MCP servers in Integrations without catalog conn
     } else {
       await expect(server.getByText(name.charAt(0), { exact: true })).toBeVisible();
     }
-    await expect(server.getByRole("button")).toHaveCount(0);
+    // A server of your own shows which bots use it; an organization's row has nothing to press.
+    const own = name !== "GitHub";
+    await expect(server.getByTestId("agent-access").getByRole("button")).toHaveCount(own ? 1 : 0);
+    await expect(server.getByRole("button")).toHaveCount(own ? 1 : 0);
     const tone =
       label === "Connected"
         ? "text-success"
@@ -324,7 +327,8 @@ test("shows directly registered MCP servers in Integrations without catalog conn
     await expect(server.getByText(label, { exact: true }).locator("..")).toHaveClass(
       new RegExp(tone),
     );
-    await expect(server.locator("svg[aria-hidden='true']")).toHaveCount(
+    const status = server.getByText(label, { exact: true }).locator("..");
+    await expect(status.locator("svg[aria-hidden='true']")).toHaveCount(
       label === "Not connected" || label === "Disabled" ? 0 : 1,
     );
   }
@@ -344,7 +348,11 @@ test("shows directly registered MCP servers in Integrations without catalog conn
   const sharedServer = mcpDialog.getByTestId("mcp-server").filter({
     has: page.getByText("GitHub", { exact: true }),
   });
-  await expect(sharedServer.getByText("Organization", { exact: true })).toBeVisible();
+  const organizationServers = mcpDialog.locator("section").filter({
+    has: page.getByRole("heading", { name: "Organization", exact: true }),
+  });
+  await expect(organizationServers.getByText("GitHub", { exact: true })).toBeVisible();
+  await expect(organizationServers.getByText("Dropbox", { exact: true })).toHaveCount(0);
   await expect(sharedServer.getByRole("button", { name: "Actions for GitHub" })).toHaveCount(0);
   await expect(sharedServer.getByRole("button", { name: "Reconnect OAuth" })).toHaveCount(0);
   await expect(mcpDialog.getByRole("button", { name: "Actions for Dropbox" })).toBeVisible();
