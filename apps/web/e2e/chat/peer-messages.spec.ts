@@ -312,7 +312,10 @@ test(
     await expect(page.getByTestId("composer-bar")).toBeVisible({ timeout: 60_000 });
     await page.goto("/app");
     await chiefComposer.fill("message the bot named Researcher saying which city peer-fold-beta");
+    // Leaving the page before the server answers cancels the send.
+    const sent = page.waitForResponse("**/rpc/threads/send");
     await chiefComposer.press("Enter");
+    await sent;
     await expect(page.getByTestId("composer-bar")).toBeVisible({ timeout: 60_000 });
     await page.goto(`/app/${researcher.id}`);
     const researcherTranscript = page.getByTestId("transcript");
