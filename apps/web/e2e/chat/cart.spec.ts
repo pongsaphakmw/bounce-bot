@@ -111,7 +111,10 @@ for (const theme of ["light", "dark"] as const) {
     await sheet.getByRole("button", { name: "Remove Trail tumbler from cart" }).click();
     await removed;
     expect(cart).toContainEqual(replacement);
-    await expect(cartButton).toHaveAccessibleName("Cart (2)");
+    // The open sheet hides the header from assistive technology, so look among hidden buttons.
+    await expect(
+      page.getByRole("button", { name: "Cart (2)", exact: true, includeHidden: true }),
+    ).toBeVisible();
     await expect(sheet.getByRole("button", { name: "Clear", exact: true })).toBeEnabled();
     await sheet.getByRole("button", { name: "Clear", exact: true }).click();
     await expect(cartButton).toBeHidden();
