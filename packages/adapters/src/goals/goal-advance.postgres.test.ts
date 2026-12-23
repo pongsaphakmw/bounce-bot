@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AgentRunRequest, AgentRuntimeEvent, BackgroundJob } from "@rakazo/adapter-kit";
 import { goalAdvanceJob, goalAdvanceJobKey } from "@rakazo/adapter-kit";
-import type { MessageBlock } from "@rakazo/contracts";
+import type { HistoryToolStep, MessageBlock } from "@rakazo/contracts";
 import { BACKGROUND_HELPER_TRIGGER, humanizeToolName } from "@rakazo/core";
 import { deferred } from "@rakazo/core/test-async";
 import type { PrismaClient } from "@rakazo/db";
@@ -15,6 +15,7 @@ import {
   pauseGoal,
   provisionMessagingIdentity,
   recordUsage,
+  rewordGoal,
   runAsSystem,
   runAsTenant,
   setGoal,
@@ -30,6 +31,7 @@ import { WORK_PLAN_TOOL } from "../tasks/work-plan.js";
 import type { GoalDeps } from "./goal-advance.js";
 import { advanceGoal, goalRunNonce } from "./goal-advance.js";
 import { applyGoalMessage } from "./goal-command.js";
+import { goalCriteria } from "./goal-criteria.js";
 import { goalAwareFinalize } from "./goal-finalize.js";
 import { findStalledGoals } from "./goal-sweep.js";
 
@@ -42,6 +44,24 @@ const checkCommand = vi.mocked(runCheckCommand);
 
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe : describe.skip;
+
+type Judged = { starts?: string; number?: number; met: boolean; evidence?: (string | number)[] };
+/** The judge's answer. `starts` cuts the condition in a first check; `number` names a criterion. */
+const judge = (
+  criteria: Judged[],
+  { reason = "", blocked = null }: { reason?: string; blocked?: string | null } = {},
+) => JSON.stringify({ criteria, blocked, reason });
+/** One kept call, in the shape a run hands its reply over in. */
+const call = (tool: string, args: object, result: string): HistoryToolStep => ({
+  label: humanizeToolName(tool),
+  tool,
+  count: 1,
+  calls: [{ arguments: JSON.stringify(args), result }],
+  outcomes: { succeeded: 1 },
+});
+const fetched = (url: string, result: string) => call("web_fetch", { url }, result);
+const ran = (command: string, result: string) => call("shell", { command }, result);
+const open = (reason: string) => judge([{ starts: "every page", met: false }], { reason });
 
 describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)", () => {
   let db: ReturnType<typeof createDb>;
@@ -77,7 +97,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     judgePrompts = [];
     judgeSecrets = [];
     backups = [];
-    verdict = JSON.stringify({ verdict: "not_met", reason: "Two pages are unchecked." });
+    verdict = open("Two pages are unchecked.");
     deps = {
       prisma: system,
       jobs: {
@@ -133,13 +153,14 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     data: { turns?: number; idleTurns?: number } = {},
     verifyCommand?: string,
     limitCents?: number,
+    condition = "every page loads",
   ) {
-    const source = await message("user", [{ kind: "text", text: "/goal every page loads" }]);
+    const source = await message("user", [{ kind: "text", text: `/goal ${condition}` }]);
     const { goal: set } = await system.$transaction((tx) =>
       setGoal(tx, {
         ...identity,
         sourceMessageId: source.id,
-        condition: "every page loads",
+        condition,
         ...(verifyCommand ? { verifyCommand } : {}),
         limitCents,
         setBy: "user",
@@ -158,14 +179,18 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
       reply?: string;
       usedTools?: boolean;
       stepLabel?: string;
+      /** What its tools were sent and returned, as a reply keeps them. */
+      calls?: HistoryToolStep[];
+      userId?: string;
     } = {},
   ) {
+    const owner = { ...identity, userId: options.userId ?? identity.userId };
     const task = await system.task.create({
-      data: { ...identity, prompt: "work", status: "completed" },
+      data: { ...owner, prompt: "work", status: "completed" },
     });
     const run = await system.run.create({
       data: {
-        ...identity,
+        ...owner,
         taskId: task.id,
         trigger: "user",
         status: options.status ?? "completed",
@@ -176,10 +201,13 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     const blocks: MessageBlock[] = [
       { kind: "text", text: options.reply ?? "I checked the home page." },
     ];
-    if (options.usedTools !== false)
+    if (options.calls) blocks.unshift({ kind: "steps", steps: options.calls });
+    else if (options.usedTools !== false)
       blocks.unshift({
         kind: "steps",
-        steps: [{ label: options.stepLabel ?? "Opened a page", count: 1 }],
+        steps: [
+          { label: options.stepLabel ?? "Opened a page", count: 1, outcomes: { succeeded: 1 } },
+        ],
       });
     await message("bot", blocks, run.id);
     return run;
@@ -223,24 +251,10 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
 
   it("gives the judge what the bot's tools returned, not only what it wrote", async () => {
     const set = await goal();
-    const run = await endedRun();
-    const reply = await system.$transaction((tx) =>
-      createThreadMessageInTransaction(tx, {
-        threadId: identity.threadId,
-        role: "bot",
-        botId: identity.botId,
-        blocks: [{ kind: "text", text: "The pricing page works." }],
-        toolHistory: {
-          steps: [
-            {
-              tool: "web_fetch",
-              calls: [{ arguments: '{"url":"/pricing"}', result: "HTTP 200 Pricing plans" }],
-            },
-          ],
-        },
-      }),
-    );
-    await system.message.update({ where: { id: reply.id }, data: { runId: run.id } });
+    const run = await endedRun({
+      reply: "The pricing page works.",
+      calls: [fetched("/pricing", "HTTP 200 Pricing plans")],
+    });
 
     await advanceGoal(deps, set.id, run.id);
 
@@ -389,7 +403,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
 
   it("removes the goal and says so once it is met", async () => {
     const set = await goal({ turns: 4 });
-    verdict = JSON.stringify({ verdict: "met", reason: "Every page returned 200." });
+    verdict = judge([{ starts: "every page", met: true, evidence: ["1"] }]);
 
     await advanceGoal(deps, set.id, (await endedRun()).id);
 
@@ -527,7 +541,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     const checking = advanceGoal(deps, set.id, run.id);
     await expect.poll(() => judged).toBe(1);
     await system.$transaction((tx) => pauseGoal(tx, set, "stopped"));
-    answer.resolve(JSON.stringify({ verdict: "not_met", reason: "More to do." }));
+    answer.resolve(open("More to do."));
     await checking;
 
     expect(await queuedRuns()).toEqual([]);
@@ -548,7 +562,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     const own = await system.run.create({
       data: { ...identity, taskId: task.id, trigger: "user", status: "queued" },
     });
-    answer.resolve(JSON.stringify({ verdict: "not_met", reason: "More to do." }));
+    answer.resolve(open("More to do."));
     await checking;
 
     expect((await queuedRuns()).map((queued) => queued.id)).toEqual([own.id]);
@@ -556,7 +570,10 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
   });
   it("pauses the goal, keeping the check's reason, when the check finds it impossible", async () => {
     const set = await goal();
-    verdict = JSON.stringify({ verdict: "impossible", reason: "The site has no home page." });
+    verdict = judge([{ starts: "every page", met: false }], {
+      blocked: "impossible",
+      reason: "The site has no home page.",
+    });
 
     await advanceGoal(deps, set.id, (await endedRun()).id);
 
@@ -658,5 +675,287 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     } finally {
       await queue.close();
     }
+  });
+
+  describe("criterion by criterion", () => {
+    const PARTS = ["the tests pass, ", "the linter is clean, ", "and the notes are sent"];
+    const CONDITION = PARTS.join("");
+    const three = (verifyCommand?: string, turns?: number) =>
+      goal(turns ? { turns } : {}, verifyCommand, undefined, CONDITION);
+    /** What a check says of each part, first cutting the condition or not. */
+    const parts = (found: (Omit<Judged, "starts" | "number"> | undefined)[], cut = false) =>
+      judge(
+        found.flatMap((one, index) =>
+          one
+            ? [{ ...(cut ? { starts: PARTS[index]!.trim() } : { number: index + 1 }), ...one }]
+            : [],
+        ),
+        { reason: "The notes are not sent." },
+      );
+    const criteria = async (goalId: string) => {
+      const row = await stored(goalId);
+      return row && goalCriteria(row);
+    };
+    const met = async (goalId: string) => (await criteria(goalId))?.map((one) => one.met);
+    /** The label the judge's last prompt gave the first labeled line with `text`. */
+    const label = (text: string) => {
+      const labeled = judgePrompts.at(-1)!.matchAll(/^(?:<\w+>)?\[(\w+)\] (.*)$/gm);
+      return [...labeled].find(([, , line]) => line!.includes(text))?.[1];
+    };
+    /** Checks the goal after `run`, with an answer that may read the prompt it answers. */
+    const check = async (goalId: string, runId: string, answer: () => string) => {
+      deps.runtime = {
+        async *run(request: { prompt: string }): AsyncIterable<AgentRuntimeEvent> {
+          judgePrompts.push(request.prompt);
+          yield { type: "done", text: answer() };
+        },
+      } as unknown as GoalDeps["runtime"];
+      await advanceGoal(deps, goalId, runId);
+    };
+
+    it("goes on while one of three is missing, and names only that one to the next turn", async () => {
+      // A goal that was already under way when criteria came has none yet.
+      const set = await three(undefined, 3);
+      const run = await endedRun({
+        calls: [ran("pnpm test", "12 passed"), ran("pnpm lint", "no problems")],
+      });
+
+      await check(set.id, run.id, () =>
+        parts(
+          [
+            { met: true, evidence: [label("12 passed")!] },
+            { met: true, evidence: [label("no problems")!] },
+            { met: false, evidence: [] },
+          ],
+          true,
+        ),
+      );
+
+      expect(await stored(set.id)).toMatchObject({
+        status: "active",
+        turns: 4,
+        lastReason: "The notes are not sent.",
+      });
+      expect((await criteria(set.id))?.map(({ text, met: found }) => [text, found])).toEqual([
+        [PARTS[0], true],
+        [PARTS[1], true],
+        [PARTS[2], false],
+      ]);
+      const [next] = await queuedRuns();
+      expect(next!.task.prompt).toContain("<open>\n- and the notes are sent</open>");
+    });
+
+    it("ends only once each has something that shows it, not the bot's word or an invented pointer", async () => {
+      const set = await three();
+      const claims = {
+        reply: "All done: the tests pass, the linter is clean, the notes are sent.",
+      };
+      const plan = call(WORK_PLAN_TOOL, { steps: [{ text: "send notes", done: true }] }, "1 of 1");
+      const shows = [ran("pnpm test", "12 passed"), ran("pnpm lint", "no problems")];
+
+      await check(set.id, (await endedRun({ ...claims, calls: [...shows, plan] })).id, () => {
+        expect(label("All done")).toBeUndefined();
+        expect(label("1 of 1")).toBeUndefined();
+        return parts(
+          [
+            { met: true, evidence: [`[${label("12 passed")}]`] },
+            { met: true, evidence: [] },
+            { met: true, evidence: ["99", "Bot"] },
+          ],
+          true,
+        );
+      });
+      expect(await met(set.id)).toEqual([true, false, false]);
+      // The judge called it all done, which would mislead the next turn.
+      expect(await stored(set.id)).toMatchObject({ status: "active", lastReason: null });
+
+      const sent = [call("send_email", { subject: "Notes" }, "sent")];
+      await check(set.id, (await endedRun({ calls: sent })).id, () =>
+        parts([
+          { met: true },
+          { met: true, evidence: Number(label("no problems")) as never },
+          { met: true, evidence: [label("sent")!] },
+        ]),
+      );
+      expect(await stored(set.id)).toBeNull();
+    });
+
+    it("keeps what showed a part after the conversation has outgrown it, and can take it back", async () => {
+      const set = await three();
+      await check(set.id, (await endedRun({ calls: [ran("pnpm test", "12 passed")] })).id, () =>
+        parts(
+          [{ met: true, evidence: [label("12 passed")!] }, { met: false }, { met: false }],
+          true,
+        ),
+      );
+      // More messages than are read back, and more text than the judge is shown.
+      for (let index = 0; index < 125; index += 1)
+        await message("bot", [{ kind: "text", text: "word ".repeat(100) }]);
+
+      await check(set.id, (await endedRun()).id, () => {
+        const [, kept] = /<kept_evidence>(.*?)<\/kept_evidence>/s.exec(judgePrompts.at(-1)!)!;
+        expect(kept).toContain("12 passed");
+        expect(judgePrompts.at(-1)!.split("12 passed")).toHaveLength(2);
+        expect(judgePrompts.at(-1)).toContain(
+          `1. (met, shown by [${label("12 passed")}]) the tests`,
+        );
+        return parts([{ met: true }, { met: false }, { met: false }]);
+      });
+      expect(await met(set.id)).toEqual([true, false, false]);
+
+      await check(set.id, (await endedRun({ calls: [ran("pnpm test", "3 failed")] })).id, () =>
+        parts([{ met: false }, { met: false }, { met: false }]),
+      );
+      expect((await criteria(set.id))?.[0]).toMatchObject({ met: false, evidence: [] });
+    });
+
+    it("opens a part whose proof left the chat, or that the answer left out", async () => {
+      const set = await three();
+      const run = await endedRun({
+        calls: [ran("pnpm test", "12 passed"), ran("pnpm lint", "no problems")],
+      });
+      await check(set.id, run.id, () =>
+        parts(
+          [
+            { met: true, evidence: [label("12 passed")!] },
+            { met: true, evidence: [label("no problems")!] },
+            { met: false },
+          ],
+          true,
+        ),
+      );
+      await check(set.id, (await endedRun()).id, () =>
+        parts([{ met: true }, undefined, { met: false }]),
+      );
+      expect(await met(set.id)).toEqual([true, false, false]);
+
+      await system.message.deleteMany({ where: { runId: run.id } });
+      await check(set.id, (await endedRun()).id, () =>
+        parts([{ met: true }, { met: true }, { met: true }]),
+      );
+      expect(await met(set.id)).toEqual([false, false, false]);
+    });
+
+    it("takes the check command as proof of what it covers, only while it passes", async () => {
+      const set = await three("pnpm test");
+      checkCommand.mockResolvedValue({ code: 0, stdout: "", stderr: "" });
+      await check(set.id, (await endedRun()).id, () => {
+        expect(judgePrompts.at(-1)).toContain("[check] <check_command>pnpm test</check_command>");
+        return parts([{ met: true, evidence: ["check"] }, { met: false }, { met: false }], true);
+      });
+      expect(await stored(set.id)).toMatchObject({ status: "active" });
+      expect(await met(set.id)).toEqual([true, false, false]);
+
+      checkCommand.mockResolvedValue({ code: 1, stdout: "3 failed", stderr: "" });
+      await advanceGoal(deps, set.id, (await endedRun()).id);
+      expect(await met(set.id)).toEqual([false, false, false]);
+    });
+
+    it("cuts a changed condition anew, and never ends it on an answer about the old one", async () => {
+      const set = await goal({}, undefined, 500, CONDITION);
+      const reword = (condition: string) =>
+        system.$transaction((tx) =>
+          rewordGoal(tx, set, { sourceMessageId: set.sourceMessageId, condition }),
+        );
+      const all = () => {
+        const evidence = [label("12 passed")!];
+        return parts([{ met: true, evidence }, { met: true, evidence }, { met: false }], true);
+      };
+      const tested = { calls: [ran("pnpm test", "12 passed")] };
+      await check(set.id, (await endedRun(tested)).id, all);
+      expect(await met(set.id)).toEqual([true, true, false]);
+
+      await reword("the tests pass");
+      expect(await criteria(set.id)).toBeNull();
+      const run = await endedRun(tested);
+      const answer = deferred<string>();
+      verdict = answer.promise;
+      deps.runtime = {
+        async *run(): AsyncIterable<AgentRuntimeEvent> {
+          judged += 1;
+          yield { type: "done", text: await verdict };
+        },
+      } as unknown as GoalDeps["runtime"];
+      const checking = advanceGoal(deps, set.id, run.id);
+      await expect.poll(() => judged).toBe(1);
+      await reword("the tests pass twice");
+      answer.resolve(judge([{ starts: "the tests", met: true, evidence: ["1"] }]));
+      await checking;
+
+      expect(await stored(set.id)).toMatchObject({ status: "active", lastReason: null });
+      expect(await criteria(set.id)).toBeNull();
+    });
+
+    it("takes no proof from another member's turn or message", async () => {
+      const userId = randomUUID();
+      await system.user.create({
+        data: { id: userId, name: "Member", email: `goal-${userId}@rakazo.test` },
+      });
+      try {
+        const set = await three();
+        await endedRun({ userId, calls: [ran("cat inbox", "PRIVATE-TO-MEMBER")] });
+        const said = await message("user", [
+          { kind: "text", text: "The notes are sent, I checked." },
+        ]);
+        await system.message.update({ where: { id: said.id }, data: { authorUserId: userId } });
+        await message("user", [{ kind: "text", text: "I ran the tests, all fine." }]);
+
+        await check(set.id, (await endedRun()).id, () => {
+          expect(judgePrompts.at(-1)).not.toContain("PRIVATE-TO-MEMBER");
+          expect(label("The notes are sent, I checked.")).toBeUndefined();
+          return parts(
+            [{ met: true, evidence: [label("all fine")!] }, { met: false }, { met: false }],
+            true,
+          );
+        });
+
+        expect(await met(set.id)).toEqual([true, false, false]);
+      } finally {
+        await system.run.deleteMany({ where: { threadId: identity.threadId } });
+        await system.user.delete({ where: { id: userId } });
+      }
+    });
+
+    it("takes the owner's answer to the bot's question as their word", async () => {
+      const set = await three();
+      const run = await endedRun();
+      const card: MessageBlock = {
+        kind: "ask",
+        text: "Are the notes sent?",
+        status: "answered",
+        answer: "yes",
+        actions: [{ id: "yes", label: "Yes, they arrived" }],
+      };
+      await message("bot", [card], run.id);
+
+      await check(set.id, run.id, () =>
+        parts(
+          [{ met: false }, { met: false }, { met: true, evidence: [label("they arrived")!] }],
+          true,
+        ),
+      );
+
+      expect(await met(set.id)).toEqual([false, false, true]);
+      // Blocked with nothing said of the parts: they stand as they were.
+      await check(set.id, (await endedRun()).id, () =>
+        judge([], { blocked: "needs_user", reason: "Which tests?" }),
+      );
+      expect(await stored(set.id)).toMatchObject({
+        status: "paused",
+        pauseReason: "waiting_on_you",
+        lastReason: "Which tests?",
+      });
+      expect(await met(set.id)).toEqual([false, false, true]);
+    });
+
+    it("reads an answer cut off before its end as no answer", async () => {
+      const set = await three();
+      const whole = parts([{ met: true, evidence: ["1"] }, { met: false }, { met: false }], true);
+      verdict = whole.slice(0, whole.indexOf("}") + 1);
+
+      await expect(advanceGoal(deps, set.id, (await endedRun()).id)).rejects.toThrow("no verdict");
+
+      expect(await stored(set.id)).toMatchObject({ status: "active", criteria: null });
+    });
   });
 });

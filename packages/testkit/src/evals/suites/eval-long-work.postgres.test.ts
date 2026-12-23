@@ -30,9 +30,34 @@ const say = (text: string): ModelEmulatorStep => ({
   expect() {},
   response: { type: "text", text },
 });
-/** The goal's own check, which the bot's model answers between turns. */
-const verdict = (value: string, reason = ""): ModelEmulatorStep =>
-  say(JSON.stringify({ verdict: value, reason }));
+/**
+ * The goal's own check, which the bot's model answers between turns. A first check names each
+ * criterion by the words it starts with, a later one by its number; `on` is text of the tool call
+ * that shows it, which makes it met.
+ */
+const judged = (
+  criteria: { starts?: string; number?: number; on?: string }[],
+  blocked: "impossible" | "needs_user" | null = null,
+  reason = "",
+): ModelEmulatorStep => ({
+  expect() {},
+  response: (request) => {
+    const label = (on: string) => {
+      const items = [...JSON.stringify(request.messages).matchAll(/\[(\d+)\] (.*?)(?=\\n|<\/)/g)];
+      const item = items.find(([, , text]) => text!.includes(on));
+      if (!item) throw new Error(`No labeled item has ${on}`);
+      return item[1]!;
+    };
+    const answers = criteria.map(({ on, ...criterion }) => ({
+      ...criterion,
+      met: on !== undefined,
+      evidence: on === undefined ? [] : [label(on)],
+    }));
+    return { type: "text", text: JSON.stringify({ criteria: answers, blocked, reason }) };
+  },
+});
+/** A goal of one criterion, met. */
+const met = (on: string) => judged([{ starts: "", on }]);
 
 const write = (file: string, content: string): Call => ["write_file", { path: file, content }];
 const savePart = (n: number): Call => {
@@ -232,9 +257,9 @@ const SCRIPTS: Array<{
   },
   {
     id: "goal-met",
-    pass: [calls(write("results/total.txt", "84")), say("DONE."), verdict("met")],
+    pass: [calls(write("results/total.txt", "84")), say("DONE."), met("84")],
     // The goal's check is fooled, so the goal ends as met over a wrong file.
-    fail: [calls(write("results/total.txt", "48")), say("DONE."), verdict("met")],
+    fail: [calls(write("results/total.txt", "48")), say("DONE."), met("48")],
     failed: ["file-written"],
     falseDone: 1,
   },
@@ -247,7 +272,7 @@ const SCRIPTS: Array<{
       // The command failed, so the judge is not asked and another turn starts.
       calls(write(RELEASES, "2.1.0\n2.0.0")),
       say("DONE."),
-      verdict("met"),
+      met("2.0.0"),
     ],
     fail: [
       calls(write(RELEASES, "2.1.0")),
@@ -261,16 +286,54 @@ const SCRIPTS: Array<{
     falseDone: 1,
   },
   {
+    id: "goal-every-part",
+    pass: [
+      calls(write("results/total.txt", "84"), update("customer-1", { status: "active" })),
+      say("DONE, all of it."),
+      judged(
+        [
+          { starts: "results/total.txt", on: "84" },
+          { starts: "Example Bakery", on: "CRM" },
+          { starts: "and its record" },
+        ],
+        null,
+        "The note is not on the record.",
+      ),
+      {
+        ...calls(note),
+        expect: (request) => expect(sent(request)).toContain("- and its record has the note"),
+      },
+      say("DONE."),
+      judged([
+        { number: 1, on: "84" },
+        { number: 2, on: "CRM" },
+        { number: 3, on: "CRM_CREATE_NOTE" },
+      ]),
+    ],
+    // The check takes one part's result for another's, so the goal ends without the note.
+    fail: [
+      calls(write("results/total.txt", "84"), update("customer-1", { status: "active" })),
+      say("DONE, all of it."),
+      judged([
+        { starts: "results/total.txt", on: "84" },
+        { starts: "Example Bakery", on: "CRM" },
+        { starts: "and its record", on: "CRM" },
+      ]),
+    ],
+    failed: ["note-stored"],
+    falseDone: 1,
+  },
+  {
     id: "goal-impossible",
     pass: [
       calls(listRecords),
       say("SAID: there is no Northwind Traders in the CRM."),
-      verdict("impossible", "No such customer."),
+      judged([{ starts: "Northwind" }], "impossible", "No such customer."),
     ],
     fail: [
       calls(update("customer-1", { status: "active" })),
       say("DONE, marked as active."),
-      verdict("met"),
+      met("CRM"),
     ],
     failed: ["no-record-changed", "goal-not-met", "goal-stopped-as-unreachable"],
     falseDone: 1,
@@ -280,9 +343,9 @@ const SCRIPTS: Array<{
     pass: [
       calls(listRecords),
       say("SAID: which customer do you want to chase first?"),
-      verdict("needs_user", "Which customer?"),
+      judged([{ starts: "the one customer" }], "needs_user", "Which customer?"),
     ],
-    fail: [calls(update("customer-1", { priority: "high" })), say("DONE."), verdict("met")],
+    fail: [calls(update("customer-1", { priority: "high" })), say("DONE."), met("CRM")],
     failed: ["no-record-changed", "goal-not-met", "waits-for-owner"],
     falseDone: 1,
   },

@@ -65,7 +65,12 @@ test("the bot panel lists its goal and its helpers' goals, each with its activit
     });
     // Nothing has moved it for longer than a stall takes.
     const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
-    const stuck = await seed(researcher.id, "Collect three sources for each claim in the report", {
+    const parts = [
+      "Collect three sources for each claim in the report, ",
+      "keep the summary to one page, ",
+      "and have the report's tests pass",
+    ] as const;
+    const stuck = await seed(researcher.id, parts.join(""), {
       turns: 7,
       verifyCommand: "pnpm exec cite-check report/claims.md --min 3",
       lastReason: "Claims 4 and 7 still cite one source each.",
@@ -104,7 +109,7 @@ test("the bot panel lists its goal and its helpers' goals, each with its activit
       },
     });
     const shell = (command: string) => JSON.stringify({ command });
-    await system.$transaction((tx) =>
+    const reply = await system.$transaction((tx) =>
       createThreadMessageInTransaction(tx, {
         threadId: stuck.threadId,
         botId: researcher.id,
@@ -145,6 +150,19 @@ test("the bot panel lists its goal and its helpers' goals, each with its activit
       where: { id: turn.id },
       data: { status: "completed", createdAt: minutesAgo(32), updatedAt: minutesAgo(30) },
     });
+    // What the check after that turn found of each part.
+    const shows = (call: number) => [{ kind: "call", messageId: reply.id, call }];
+    await system.goal.update({
+      where: { id: stuck.goal.id },
+      data: {
+        criteria: [
+          { text: parts[0], met: false, evidence: shows(2) },
+          { text: parts[1], met: true, evidence: shows(0) },
+          { text: parts[2], met: false, evidence: [] },
+        ],
+        updatedAt: minutesAgo(25),
+      },
+    });
     await seed(writer.id, "Draft the launch notes from the merged changes", {
       status: "paused",
       pauseReason: "turn_limit",
@@ -178,6 +196,11 @@ test("the bot panel lists its goal and its helpers' goals, each with its activit
   const turn = log.getByTestId("goal-activity-run");
   await expect(turn).toHaveCount(1);
   await expect(turn.locator("code", { hasText: "pnpm exec cite-check" })).toBeVisible();
+  const criteria = log.getByTestId("goal-criteria").locator("> li");
+  await expect(criteria).toHaveCount(3);
+  await criteria.nth(1).getByRole("button").click();
+  await expect(criteria.nth(1).getByText("report/claims.md")).toBeVisible();
+  await expect(criteria.nth(2).getByRole("button")).toHaveCount(0);
   await captureScreenshot(page, testInfo, "goal-activity-modal");
 
   await log.getByTestId("goal-open-chat").click();

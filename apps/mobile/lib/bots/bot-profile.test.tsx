@@ -627,11 +627,19 @@ describe("bot profile goals", () => {
           turns: 50,
           plan: null,
         },
+        {
+          ...goal,
+          id: "goal-3",
+          condition: "Lint is clean and the notes are sent",
+          plan: null,
+          criteria: { met: 1, total: 2 },
+        },
       ],
     });
     await render(createElement(BotProfile));
 
     expect(container.textContent).toContain("Goals");
+    expect(button("Lint is clean").textContent).toContain("1 of 2 met");
     expect(button("Every page loads").textContent).toBe(
       "Every page loadsStep 3 of 5: Check the pricing pageStuck",
     );
@@ -731,6 +739,40 @@ describe("goal activity", () => {
       "Goal set",
     ])
       expect(text).toContain(shown);
+  });
+
+  it("lists the goal's criteria, each opening to what met it", async () => {
+    const call = {
+      name: "Shell",
+      activity: "Running: pnpm test",
+      command: "pnpm test",
+      outcome: "succeeded",
+      count: 1,
+    };
+    answer(async () => ({
+      ...page([]),
+      goal: {
+        ...goal,
+        criteria: [
+          {
+            text: "the tests pass,",
+            met: true,
+            evidence: [
+              { kind: "call", call },
+              { kind: "message", text: "They pass here too." },
+            ],
+          },
+          { text: "and lint is clean", met: false, evidence: [] },
+        ],
+      },
+    }));
+    await render(createElement(GoalActivityScreen));
+
+    expect(container.textContent).toContain("and lint is clean");
+    expect(container.textContent).not.toContain("Running: pnpm test");
+    await act(async () => button("the tests pass,").click());
+    expect(container.textContent).toContain("Running: pnpm test");
+    expect(container.textContent).toContain("“They pass here too.”");
   });
 
   it("opens the goal's chat from its header", async () => {

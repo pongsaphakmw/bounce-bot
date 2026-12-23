@@ -47,6 +47,12 @@ vi.mock("@rakazo/ui-web", () => {
     DialogContent: Container,
     DialogHeader: Container,
     DialogTitle: Container,
+    Disclosure: ({ summary, children }: { summary: ReactNode; children: ReactNode }) => (
+      <details>
+        <summary>{summary}</summary>
+        {children}
+      </details>
+    ),
   };
 });
 
@@ -142,6 +148,45 @@ it("lists each run's calls as the chat showed them, with the command set as code
   expect(host.querySelector('[data-testid="goal-activity-run"]')?.textContent).toContain("Turn 2");
   expect(host.textContent).toContain("Goal set");
   expect(host.textContent).toContain("pnpm test checkout");
+});
+
+it("lists the goal's criteria, each opening to what met it", async () => {
+  const call = {
+    name: "Shell",
+    activity: "Running: pnpm test",
+    command: "pnpm test",
+    outcome: "succeeded" as const,
+    count: 1,
+  };
+  const { goal: detail, ...rest } = page([]);
+  read.mockResolvedValue({
+    ...rest,
+    goal: {
+      ...detail,
+      criteria: [
+        { text: "the tests pass,", met: true, evidence: [{ kind: "call", call }] },
+        {
+          text: "you like the copy",
+          met: true,
+          evidence: [{ kind: "message", text: "Reads well." }],
+        },
+        { text: "and lint is clean", met: false, evidence: [] },
+      ],
+    },
+  } satisfies GoalActivity);
+  await render();
+
+  const rows = [...host.querySelectorAll('[data-testid="goal-criteria"] > li')];
+  expect(rows.map((row) => row.querySelector('[role="img"]')?.getAttribute("aria-label"))).toEqual([
+    "Met",
+    "Met",
+    "Not met",
+  ]);
+  expect(rows[0]?.querySelector("summary")?.textContent).toContain("the tests pass,");
+  expect(rows[0]?.querySelector("details li code")?.textContent).toBe("pnpm test");
+  expect(rows[1]?.querySelector("details q")?.textContent).toBe("Reads well.");
+  // Nothing to open.
+  expect(rows[2]?.querySelector("details")).toBeNull();
 });
 
 it("reads older runs from where the last page ended", async () => {

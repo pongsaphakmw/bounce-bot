@@ -58,10 +58,12 @@ function GoalRow({
 }) {
   const { t } = useLingui();
   const state = goalStateLabel(goal);
-  const plan = goal.plan;
+  const { plan, criteria } = goal;
   const progress = plan?.step
     ? t`Step ${plan.done + 1} of ${plan.total}: ${plan.step}`
-    : t`Turn ${goal.turns} of ${goal.maxTurns}`;
+    : criteria
+      ? t`${criteria.met} of ${criteria.total} met`
+      : t`Turn ${goal.turns} of ${goal.maxTurns}`;
   return (
     <button
       type="button"

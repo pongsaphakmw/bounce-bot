@@ -2414,6 +2414,10 @@ model Goal {
   checkFailureRepeats     Int      @default(0)
   /// What the last check said is missing.
   lastReason      String?  @db.Text
+  /// The condition cut into its criteria, each with whether the last check found it met and what
+  /// showed it (StoredCriteriaSchema). Empty before the first check; void once the condition
+  /// changes, because the pieces no longer join up to it.
+  criteria        Json?
   /// The run the last check judged, so one run is never judged twice.
   evaluatedRunId  String?
   /// The latest work plan in the chat while the goal is active: steps done, steps in all, and

@@ -3,11 +3,19 @@ import type {
   GoalActivityCall,
   GoalActivityCursor,
   GoalActivityEntry,
+  GoalCriterionProgress,
   GoalProgress,
   ToolCallOutcome,
 } from "@rakazo/contracts";
 import { runStatusLabel } from "@rakazo/i18n/activity";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@rakazo/ui-web";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Disclosure,
+} from "@rakazo/ui-web";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { SquareTerminal } from "lucide-react";
 import { formatRelativeTime } from "../../../lib/locale/relative-time";
@@ -63,7 +71,11 @@ function GoalActivity({ goal, onOpenChat }: { goal: GoalProgress; onOpenChat: ()
   return (
     <DialogContent size="md" data-testid="goal-activity">
       <DialogHeader className="gap-1.5 border-b px-6 pt-5 pe-14 pb-4">
-        <DialogTitle dir="auto" className="line-clamp-3 break-words">
+        {/* Its criteria repeat it in full below. */}
+        <DialogTitle
+          dir="auto"
+          className={`break-words ${goal.criteria ? "line-clamp-1" : "line-clamp-3"}`}
+        >
           {goal.condition}
         </DialogTitle>
         <p className="flex flex-wrap gap-x-2 text-body-sm text-muted-foreground">
@@ -91,6 +103,13 @@ function GoalActivity({ goal, onOpenChat }: { goal: GoalProgress; onOpenChat: ()
           <p role="alert" className="text-body-sm text-destructive">
             {errorText(activity.error)}
           </p>
+        ) : null}
+        {current?.criteria ? (
+          <ul data-testid="goal-criteria" className="mb-1 flex flex-col gap-1.5 border-b pb-3">
+            {current.criteria.map((criterion, index) => (
+              <CriterionRow key={index} criterion={criterion} />
+            ))}
+          </ul>
         ) : null}
         {entries ? (
           <ol className="flex flex-col">
@@ -156,6 +175,49 @@ function EntryRow({ entry }: { entry: GoalActivityEntry }) {
           ))}
         </ul>
       ) : null}
+    </li>
+  );
+}
+
+function CriterionRow({ criterion }: { criterion: GoalCriterionProgress }) {
+  const { t } = useLingui();
+  const { text, met, evidence } = criterion;
+  const line = (
+    <>
+      <span
+        role="img"
+        aria-label={met ? t`Met` : t`Not met`}
+        className="w-3 shrink-0 text-label text-muted-foreground"
+      >
+        {met ? "✓" : "○"}
+      </span>
+      <span dir="auto" className="min-w-0 flex-1 break-words whitespace-pre-line">
+        {text}
+      </span>
+    </>
+  );
+  if (evidence.length === 0) return <li className="flex items-baseline gap-2 text-body">{line}</li>;
+  return (
+    <li className="text-body">
+      <Disclosure
+        summary={line}
+        summaryClassName="w-full items-baseline gap-2 [&>svg]:self-center"
+        contentClassName="ps-5"
+      >
+        <ul className="flex flex-col gap-0.5 pt-1">
+          {evidence.map((item, index) =>
+            item.kind === "call" ? (
+              <CallRow key={index} call={item.call} />
+            ) : (
+              <li key={index} className="text-body-sm text-foreground/85">
+                <q dir="auto" className="line-clamp-3 break-words">
+                  {item.text}
+                </q>
+              </li>
+            ),
+          )}
+        </ul>
+      </Disclosure>
     </li>
   );
 }

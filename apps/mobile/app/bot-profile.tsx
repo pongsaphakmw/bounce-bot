@@ -241,12 +241,14 @@ function BotGoalsGroup({ botId }: { botId: string }) {
   );
 }
 
-/** The step a goal is on, under the bot's name when it is another bot's goal. */
+/** How far a goal is, under the bot's name when it is another bot's goal. */
 function goalDetail(goal: GoalProgress, botId: string): string {
-  const plan = goal.plan;
+  const { plan, criteria } = goal;
   const progress = plan?.step
     ? t`Step ${ph({ step: plan.done + 1 })} of ${ph({ total: plan.total })}: ${ph({ name: plan.step })}`
-    : t`Turn ${ph({ turns: goal.turns })} of ${ph({ maxTurns: goal.maxTurns })}`;
+    : criteria
+      ? t`${ph({ met: criteria.met })} of ${ph({ total: criteria.total })} met`
+      : t`Turn ${ph({ turns: goal.turns })} of ${ph({ maxTurns: goal.maxTurns })}`;
   return goal.botId === botId ? progress : `${displayName(goal.botName, t`Bot`)}\n${progress}`;
 }
 

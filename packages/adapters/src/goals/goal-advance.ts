@@ -45,6 +45,7 @@ import { wakeRun } from "../runs/wakeups/wake-run.js";
 import { WORK_PLAN_TOOL } from "../tasks/work-plan.js";
 import type { GoalCheckFailure } from "./goal.prompt.js";
 import { goalContinuationPrompt } from "./goal.prompt.js";
+import { goalCriteria, severalCriteria, withStandingEvidence } from "./goal-criteria.js";
 import type { GoalVerdict } from "./goal-judge.js";
 import { GOAL_JUDGE_TIMEOUT_MS, judgeGoal } from "./goal-judge.js";
 
@@ -209,9 +210,14 @@ async function checkGoal(
       throw error;
     }
   }
-  // A failed check command is the answer; the judge is not asked to disagree with it.
-  if (check)
-    return { kind: "verdict", verdict: { verdict: "not_met", reason: "" }, check, usedTools };
+  // A failed check command is the answer; the judge is not asked to disagree with it. A criterion
+  // that the command alone had shown is open again.
+  if (check) {
+    const criteria = goalCriteria(goal);
+    const standing = criteria && withStandingEvidence(criteria, (ref) => ref.kind !== "check");
+    const verdict = { verdict: "not_met" as const, reason: "", criteria: standing };
+    return { kind: "verdict", verdict, check, usedTools };
+  }
   try {
     const verdict = await judgeGoal(deps, goal, runId, {
       checkPassed: Boolean(goal.verifyCommand),
@@ -224,6 +230,8 @@ async function checkGoal(
     return { kind: "pause", reason: "check_unavailable" };
   }
 }
+
+const NO_ANSWER: GoalVerdict = { verdict: "not_met", reason: "", criteria: null };
 
 interface GoalSettlement {
   seqs: number[];
@@ -252,9 +260,21 @@ async function settleGoal(
     const takesWork = await spaceTakesWork(tx, checked.spaceId);
     if (!takesWork && (await spacePaused(tx, checked.spaceId))) throw new SpacePausedError();
     await tx.$queryRaw`SELECT id FROM threads WHERE id = ${checked.threadId} FOR UPDATE`;
-    const goal = await tx.goal.findUnique({ where: { id: checked.id }, select: goalSelect });
-    if (goal?.status !== "active" || goal.evaluatedRunId === runId) return { seqs: [] };
-    await tx.goal.update({ where: { id: goal.id }, data: { evaluatedRunId: runId } });
+    const current = await tx.goal.findUnique({ where: { id: checked.id }, select: goalSelect });
+    if (current?.status !== "active" || current.evaluatedRunId === runId) return { seqs: [] };
+    // New words for the goal meanwhile: the answer was about the old ones, so it settles nothing.
+    const reworded =
+      current.condition !== checked.condition || current.verifyCommand !== checked.verifyCommand;
+    const { verdict, check } =
+      outcome.kind === "verdict" && !reworded ? outcome : { verdict: NO_ANSWER, check: undefined };
+    const goal = await tx.goal.update({
+      where: { id: current.id },
+      data: {
+        evaluatedRunId: runId,
+        ...(verdict.criteria ? { criteria: verdict.criteria } : {}),
+      },
+      select: goalSelect,
+    });
     const paused = async (reason: GoalPauseReason, note?: string): Promise<GoalSettlement> => {
       const seq = await pauseGoal(tx, goal, reason, note);
       return {
@@ -264,7 +284,6 @@ async function settleGoal(
       };
     };
     if (outcome.kind === "pause") return paused(outcome.reason, outcome.note);
-    const { verdict, check } = outcome;
     if (verdict.verdict === "met") {
       const seq = await endGoal(tx, goal, "met");
       return { seqs: seq === null ? [] : [seq], changed: true, notice: "met" };
@@ -360,6 +379,7 @@ export async function startGoalTurn(
         condition: goal.condition,
         turn,
         maxTurns: goal.maxTurns,
+        open: severalCriteria(goal)?.flatMap(({ met, text }) => (met ? [] : [text])),
         ...hint,
       }),
       status: "queued",
