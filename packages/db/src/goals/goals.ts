@@ -25,6 +25,7 @@ export const goalSelect = {
   checkFailureFingerprint: true,
   checkFailureRepeats: true,
   lastReason: true,
+  criteria: true,
   evaluatedRunId: true,
   createdAt: true,
 } as const;

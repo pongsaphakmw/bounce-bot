@@ -73,12 +73,16 @@ describePostgres("a goal's activity log (PostgreSQL)", () => {
     threadId,
   });
 
-  async function goal(chat: Chat, setBy: { sourceMessageId: string; by: "bot" } | null = null) {
+  async function goal(
+    chat: Chat,
+    setBy: { sourceMessageId: string; by: "bot" } | null = null,
+    condition = "the test suite passes",
+  ) {
     const { goal: set } = await system.$transaction((tx) =>
       setGoal(tx, {
         ...chatOf(chat),
         sourceMessageId: setBy?.sourceMessageId ?? null,
-        condition: "the test suite passes",
+        condition,
         setBy: setBy?.by ?? "user",
         maxTurns: 50,
       }),
@@ -297,6 +301,123 @@ describePostgres("a goal's activity log (PostgreSQL)", () => {
       ],
     });
     expect(JSON.stringify(latest)).not.toContain("pnpm");
+  });
+
+  it("shows each criterion with what met it, worded as the log words it", async () => {
+    const parts = [
+      "the tests pass, ",
+      "the site is up, ",
+      "I like the copy, ",
+      "you have summed it up, ",
+      "and lint is clean",
+    ];
+    const set = await goal(owner, null, parts.join(""));
+    const reply = (end: Partial<Parameters<typeof run>[2]>, command: string) =>
+      run(owner, later(set.createdAt, 1), {
+        status: "completed",
+        blocks: [
+          stepsBlock({
+            label: "Shell",
+            tool: "shell",
+            count: 1,
+            calls: [shell(command, { result: PRIVATE })],
+            outcomes: { succeeded: 1 },
+          }),
+        ],
+        ...end,
+      });
+    const messageOf = async (of: { id: string }) =>
+      (await system.message.findFirstOrThrow({ where: { runId: of.id } })).id;
+    const shown = await messageOf(await reply({}, "pnpm test"));
+    const hidden = await messageOf(await reply({ trigger: "routine" }, "curl site.test"));
+    const card: MessageBlock = {
+      kind: "ask",
+      text: "Good copy?",
+      status: "answered",
+      answer: "Yes",
+    };
+    const answered = await messageOf(await reply({ blocks: [card] }, ""));
+    const summary = `In short: ${"it works. ".repeat(40)}`;
+    const summed = await messageOf(
+      await reply(
+        { blocks: [stepsBlock({ label: "Shell", count: 1 }), { kind: "text", text: summary }] },
+        "",
+      ),
+    );
+    const said = await system.$transaction((tx) =>
+      createThreadMessageInTransaction(tx, {
+        threadId: owner.threadId,
+        role: "user",
+        authorUserId: owner.userId,
+        blocks: [{ kind: "text", text: "The copy reads well." }],
+      }),
+    );
+    const evidence = [
+      [
+        { kind: "call", messageId: shown, call: 0 },
+        { kind: "call", messageId: "gone", call: 0 },
+      ],
+      [{ kind: "call", messageId: hidden, call: 0 }],
+      [
+        { kind: "message", messageId: said.id },
+        { kind: "message", messageId: answered },
+      ],
+      [{ kind: "reply", messageId: summed }],
+      [],
+    ];
+    await system.goal.update({
+      where: { id: set.id },
+      data: {
+        criteria: parts.map((text, index) => ({
+          text,
+          met: index < 4,
+          evidence: evidence[index]!,
+        })),
+      },
+    });
+
+    const { goal: detail } = await read(set.id);
+
+    const call = { name: "Shell", outcome: "succeeded", count: 1 };
+    expect(detail.criteria).toEqual([
+      {
+        text: "the tests pass,",
+        met: true,
+        evidence: [
+          {
+            kind: "call",
+            call: { ...call, activity: "Running: pnpm test", command: "pnpm test" },
+          },
+        ],
+      },
+      {
+        text: "the site is up,",
+        met: true,
+        evidence: [{ kind: "call", call: { ...call, activity: null, command: null } }],
+      },
+      {
+        text: "I like the copy,",
+        met: true,
+        evidence: [
+          { kind: "message", text: "The copy reads well." },
+          { kind: "message", text: "Good copy?\nYes" },
+        ],
+      },
+      {
+        text: "you have summed it up,",
+        met: true,
+        evidence: [{ kind: "message", text: summary.slice(0, 200) }],
+      },
+      { text: "and lint is clean", met: false, evidence: [] },
+    ]);
+    expect(JSON.stringify(detail)).not.toContain(PRIVATE);
+
+    // One criterion is the goal itself, which is shown already.
+    await system.goal.update({
+      where: { id: set.id },
+      data: { criteria: [{ text: parts.join(""), met: false, evidence: [] }] },
+    });
+    expect((await read(set.id)).goal.criteria).toBeNull();
   });
 
   it("includes the turn that set a goal the bot set, though it started first", async () => {

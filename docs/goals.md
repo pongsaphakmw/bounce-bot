@@ -16,8 +16,17 @@ your change. If you no longer want the goal, say so and the bot clears it. Witho
 the bot then sets the goal to the version you agreed, so the check judges that version.
 
 After each of its turns a separate check reads the chat since the goal was set, with the results of
-the bot's tools, and decides whether the condition holds. If it does not, the bot gets what is still
-missing and takes another turn.
+the bot's tools. The first check cuts the goal into its criteria, the parts that can each hold or
+fail, in your own words. Every check then says for each one whether it is met and what shows it: a
+tool result or something you wrote in the chat. The bot saying so is not enough, except where you
+asked for text in the chat, such as a summary: there its reply is the result. The goal ends once every
+criterion is met. Until then the bot is told which are open and takes another turn.
+
+What met a criterion is kept for the checks after it, however long the chat grows, and a later result
+can open the criterion again. New wording for the goal is cut anew.
+
+If only you can know whether something holds, such as whether you like the result, the goal pauses and
+waits for your word.
 
 You can also ask in your own words, such as "keep going until all the tests pass", and the bot sets
 the goal itself.
@@ -35,10 +44,11 @@ computer before the goal counts as met:
 verify: pnpm test checkout
 ```
 
-The command runs after every turn, in the bot's folder, for up to 10 minutes. A goal with a check
-command needs a bot that has a [computer](./computer.md) and its shell turned on; with the shell
-turned off the goal pauses instead of running the command. Only people who can edit the bot can set
-one ([who can use a bot](./spaces.md)).
+The command runs after every turn, in the bot's folder, for up to 10 minutes. When it passes, it
+shows only what it tests: the goal's other criteria still need something that shows them. A goal
+with a check command needs a bot that has a [computer](./computer.md) and its shell turned on; with
+the shell turned off the goal pauses instead of running the command. Only people who can edit the bot
+can set one ([who can use a bot](./spaces.md)).
 
 ### A spending limit
 
@@ -83,11 +93,13 @@ You can keep chatting while a goal is set. Your message is answered first, and t
 again when that turn ends. Setting a new goal replaces the one already set.
 
 The bot's panel, its profile on mobile, lists its goal and the goals of the bots it created: the
-plan step each is on, and whether it is working, waiting for its check, stuck or paused. Stuck means
-nothing has moved the goal for ten minutes and nothing will. Stop and resume it, or clear it.
+plan step each is on or how many of its criteria are met, and whether it is working, waiting for its
+check, stuck or paused. Stuck means nothing has moved the goal for ten minutes and nothing will. Stop
+and resume it, or clear it.
 
-Select a goal to see its log: each turn since it was set, with the commands and tools it used as the
-chat showed them while it worked, but never what they returned. **Open chat** there goes to its chat.
+Select a goal to see its criteria, when it has more than one, and its log: each turn since it was
+set, with the commands and tools it used as the chat showed them while it worked, but never what they
+returned. Select a criterion to see what met it. **Open chat** goes to the goal's chat.
 
 ## When it pauses
 
@@ -98,6 +110,8 @@ A goal pauses, and the chat says why, when:
 - three turns in a row use no tools besides updating the bot's plan, or a turn stops because the
   bot was stuck.
 - the check command fails the same way three turns in a row.
+- the check calls everything done three turns in a row but finds nothing that shows it. If it is done,
+  say so in the chat and resume the goal.
 - the bot needs an answer, a decision or access only you can give.
 - a turn fails, for example because the model's account has no credit left.
 - the check cannot run: the bot's computer will not start, its shell is turned off, or the check

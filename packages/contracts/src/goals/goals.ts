@@ -70,6 +70,12 @@ export const GoalProgressSchema = z.object({
       step: z.string().nullable(),
     })
     .nullable(),
+  /** Criteria the last check found met. Null for a goal with one, or not checked yet; absent on
+   * older servers. */
+  criteria: z
+    .object({ met: z.number().int().nonnegative(), total: z.number().int().positive() })
+    .nullable()
+    .optional(),
   /** The last change to the goal or run in its chat. */
   lastActivityAt: z.string(),
 });
@@ -99,6 +105,21 @@ const GoalActivityCallSchema = z.object({
   count: z.number().int().positive(),
 });
 export type GoalActivityCall = z.infer<typeof GoalActivityCallSchema>;
+
+/** One of the parts of a goal's condition that can each hold or fail, as the last check left it. */
+const GoalCriterionSchema = z.object({
+  /** The person's own words, cut from the condition. */
+  text: z.string(),
+  met: z.boolean(),
+  /** What showed it: a call as the log words it, never what it returned, or a message's start. */
+  evidence: z.array(
+    z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("call"), call: GoalActivityCallSchema }),
+      z.object({ kind: z.literal("message"), text: z.string() }),
+    ]),
+  ),
+});
+export type GoalCriterionProgress = z.infer<typeof GoalCriterionSchema>;
 
 const GoalActivityEntrySchema = z.discriminatedUnion("kind", [
   z.object({
@@ -136,6 +157,8 @@ export const GoalActivitySchema = z.object({
     verifyCommand: z.string().nullable(),
     /** What the last check said is missing. */
     lastReason: z.string().nullable(),
+    /** Null for a goal with one, or not checked yet. Absent on older servers. */
+    criteria: z.array(GoalCriterionSchema).nullable().optional(),
   }),
   entries: z.array(GoalActivityEntrySchema),
   nextCursor: GoalActivityCursorSchema.nullable(),

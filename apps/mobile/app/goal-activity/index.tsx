@@ -1,9 +1,23 @@
 import { ph, t } from "@lingui/core/macro";
-import type { GoalActivityCall, GoalActivityEntry, ToolCallOutcome } from "@rakazo/contracts";
+import type {
+  GoalActivityCall,
+  GoalActivityEntry,
+  GoalCriterionProgress,
+  ToolCallOutcome,
+} from "@rakazo/contracts";
 import { formatRelativeTime, runStatusLabel } from "@rakazo/i18n/activity";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
-import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Chevron } from "../../components/ui/row-accessories";
 import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import { useGoalActivity } from "../../lib/goals/goal-activity";
@@ -57,7 +71,12 @@ export default function GoalActivityScreen() {
         <View style={styles.header}>
           {goal ? (
             <>
-              <Text selectable style={styles.condition}>
+              {/* Its criteria repeat it in full below. */}
+              <Text
+                selectable
+                numberOfLines={goal.criteria ? 1 : undefined}
+                style={styles.condition}
+              >
                 {goal.condition}
               </Text>
               <View style={styles.byline}>
@@ -74,6 +93,9 @@ export default function GoalActivityScreen() {
                 </Text>
               ) : null}
               {goal.lastReason ? <Text style={styles.secondary}>{goal.lastReason}</Text> : null}
+              {goal.criteria?.map((criterion, index) => (
+                <CriterionRow key={index} criterion={criterion} />
+              ))}
             </>
           ) : log.error && !log.gone ? null : (
             <ActivityIndicator color={native.secondaryLabel} />
@@ -125,6 +147,43 @@ function EntryRow({ entry }: { entry: GoalActivityEntry }) {
       {entry.calls.map((call, index) => (
         <CallRow key={index} call={call} />
       ))}
+    </View>
+  );
+}
+
+function CriterionRow({ criterion }: { criterion: GoalCriterionProgress }) {
+  const styles = useThemedStyles(createStyles);
+  const [open, setOpen] = useState(false);
+  const { text, met, evidence } = criterion;
+  const state = met ? t`Met` : t`Not met`;
+  return (
+    <View style={styles.criterion}>
+      <Pressable
+        accessible
+        accessibilityRole={evidence.length ? "button" : undefined}
+        accessibilityLabel={`${state}: ${text}`}
+        accessibilityState={evidence.length ? { expanded: open } : undefined}
+        disabled={evidence.length === 0}
+        onPress={() => setOpen((shown) => !shown)}
+        style={styles.criterionLine}
+      >
+        <Text style={[styles.mark, styles.secondary]}>{met ? "✓" : "○"}</Text>
+        <Text style={[styles.criterionText, styles.grow]}>{text}</Text>
+        {evidence.length ? <Chevron expanded={open} /> : null}
+      </Pressable>
+      {open ? (
+        <View style={styles.evidence}>
+          {evidence.map((item, index) =>
+            item.kind === "call" ? (
+              <CallRow key={index} call={item.call} />
+            ) : (
+              <Text key={index} selectable numberOfLines={3} style={styles.callText}>
+                {`“${item.text}”`}
+              </Text>
+            ),
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -203,6 +262,10 @@ function createStyles() {
     status: { marginStart: "auto" },
     call: { flexDirection: "row", alignItems: "baseline", gap: 8 },
     mark: { width: 14, fontSize: 12 },
+    criterion: { gap: 4 },
+    criterionLine: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
+    criterionText: { color: native.label, fontSize: 16, lineHeight: 22 },
+    evidence: { gap: 3, paddingStart: 22, paddingBottom: 8 },
     callText: { color: native.label, fontSize: 15, lineHeight: 20 },
     grow: { flex: 1 },
   });

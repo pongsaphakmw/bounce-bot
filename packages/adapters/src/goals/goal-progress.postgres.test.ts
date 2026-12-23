@@ -347,6 +347,25 @@ describePostgres("the goals a bot's panel lists (PostgreSQL)", () => {
     expect(await row()).toMatchObject({ status: "paused", pauseReason: "spend_limit" });
   });
 
+  it("counts the criteria met, once a check has cut the goal into several", async () => {
+    const lead = await goal(owner);
+    expect((await list(owner.botId))[0]).toMatchObject({ criteria: null });
+    const cut = (...texts: string[]) =>
+      system.goal.update({
+        where: { id: lead.id },
+        data: {
+          criteria: texts.map((text, index) => ({ text, met: index === 0, evidence: [] })),
+        },
+      });
+
+    await cut("every page ", "loads");
+    expect((await list(owner.botId))[0]).toMatchObject({ criteria: { met: 1, total: 2 } });
+
+    // The pieces of another condition say nothing about this one.
+    await cut("every link ", "works");
+    expect((await list(owner.botId))[0]).toMatchObject({ criteria: null });
+  });
+
   it("starts a goal that replaces another with no plan", async () => {
     const first = await goal(owner);
     await system.goal.update({

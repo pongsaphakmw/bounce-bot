@@ -1,35 +1,28 @@
 import { randomUUID } from "node:crypto";
 import type { AgentRunRequest, AgentRuntimeEvent, BackgroundJob } from "@rakazo/adapter-kit";
 import { goalAdvanceJob, goalAdvanceJobKey } from "@rakazo/adapter-kit";
-import type { MessageBlock } from "@rakazo/contracts";
 import { BACKGROUND_HELPER_TRIGGER, humanizeToolName } from "@rakazo/core";
 import { deferred } from "@rakazo/core/test-async";
-import type { PrismaClient } from "@rakazo/db";
+import type { createDb, PrismaClient } from "@rakazo/db";
 import {
-  asSystem,
   cancelRunsInTransaction,
-  createDb,
-  createThreadMessageInTransaction,
   finalizeRun,
-  goalSelect,
   pauseGoal,
-  provisionMessagingIdentity,
   recordUsage,
-  runAsSystem,
   runAsTenant,
-  setGoal,
   storedMessageBlocks,
 } from "@rakazo/db";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as CheckCommand from "../computers/computer-check-command.js";
 import { runCheckCommand } from "../computers/computer-check-command.js";
 import { overLimitStopText } from "../runs/turn/tool-loop.js";
 import { GraphileJobPublisher } from "../runs/wakeups/wakeup.js";
-import { EncryptedSecretStore } from "../secrets/secrets.js";
 import { WORK_PLAN_TOOL } from "../tasks/work-plan.js";
 import type { GoalDeps } from "./goal-advance.js";
 import { advanceGoal, goalRunNonce } from "./goal-advance.js";
+import { call, goalChat, goalDeps, judge } from "./goal-chat.test-support.js";
 import { applyGoalMessage } from "./goal-command.js";
+import { goalCriteria } from "./goal-criteria.js";
 import { goalAwareFinalize } from "./goal-finalize.js";
 import { findStalledGoals } from "./goal-sweep.js";
 
@@ -43,6 +36,9 @@ const checkCommand = vi.mocked(runCheckCommand);
 const url = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE === "1" && url ? describe : describe.skip;
 
+const fetched = (url: string, result: string) => call("web_fetch", { url }, result);
+const open = (reason: string) => judge([{ starts: "every page", met: false }], { reason });
+
 describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)", () => {
   let db: ReturnType<typeof createDb>;
   let system: PrismaClient;
@@ -55,31 +51,26 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
   let judgePrompts: string[];
   let judgeSecrets: (string[] | undefined)[];
   let backups: BackgroundJob[];
-  const address = `goal-${randomUUID()}@rakazo.test`;
-  const secretStore = new EncryptedSecretStore("test-only-encryption-key");
+  const { chat, message, goal, endedRun, stored, queuedRuns } = goalChat(url!);
 
-  beforeAll(async () => {
-    db = createDb(url!);
-    system = asSystem(db.prisma);
-    const provisioned = await runAsSystem("goal fixture", () =>
-      provisionMessagingIdentity(db.prisma, { provider: "email", address }),
-    );
-    const { userId, spaceId, botId, threadId } = provisioned;
-    identity = { userId, spaceId, botId, threadId };
+  beforeAll(() => {
+    ({ db, system, identity } = chat);
   });
-  beforeEach(async () => {
-    await system.goal.deleteMany({ where: { threadId: identity.threadId } });
-    await system.run.deleteMany({ where: { threadId: identity.threadId } });
-    await system.message.deleteMany({ where: { threadId: identity.threadId } });
+  beforeEach(() => {
     checkCommand.mockReset();
     woken = [];
     judged = 0;
     judgePrompts = [];
     judgeSecrets = [];
     backups = [];
-    verdict = JSON.stringify({ verdict: "not_met", reason: "Two pages are unchecked." });
+    verdict = open("Two pages are unchecked.");
     deps = {
-      prisma: system,
+      ...goalDeps(system, (request) => {
+        judged += 1;
+        judgePrompts.push(request.prompt);
+        judgeSecrets.push(request.secrets);
+        return verdict;
+      }),
       jobs: {
         enqueue: async (job: BackgroundJob) => {
           const { runId } = job.payload as { runId?: string };
@@ -87,111 +78,10 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
         },
         cancel: async () => undefined,
         enqueueIn: async (_tx: unknown, job: BackgroundJob) => void backups.push(job),
-      },
-      events: { notify: async () => undefined },
-      runtime: {
-        async *run(request: {
-          prompt: string;
-          secrets?: string[];
-        }): AsyncIterable<AgentRuntimeEvent> {
-          judged += 1;
-          judgePrompts.push(request.prompt);
-          judgeSecrets.push(request.secrets);
-          yield { type: "done", text: await verdict };
-        },
-      },
-      resolveModel: async () => ({ provider: "scripted", id: "scripted" }),
-      secretStore,
-    } as unknown as GoalDeps;
-  });
-  afterAll(async () => {
-    if (identity) {
-      await system.messagingIdentity.deleteMany({ where: { address } });
-      await system.organization.deleteMany({ where: { id: identity.spaceId } });
-      await system.user.deleteMany({ where: { id: identity.userId } });
-    }
-    if (db) {
-      await db.prisma.$disconnect();
-      await db.pool.end();
-    }
+      } as unknown as GoalDeps["jobs"],
+    };
   });
 
-  async function message(role: "user" | "bot", blocks: MessageBlock[], runId?: string) {
-    const created = await system.$transaction((tx) =>
-      createThreadMessageInTransaction(tx, {
-        threadId: identity.threadId,
-        role,
-        blocks,
-        ...(role === "bot" ? { botId: identity.botId } : { authorUserId: identity.userId }),
-      }),
-    );
-    if (runId) await system.message.update({ where: { id: created.id }, data: { runId } });
-    return created;
-  }
-
-  async function goal(
-    data: { turns?: number; idleTurns?: number } = {},
-    verifyCommand?: string,
-    limitCents?: number,
-  ) {
-    const source = await message("user", [{ kind: "text", text: "/goal every page loads" }]);
-    const { goal: set } = await system.$transaction((tx) =>
-      setGoal(tx, {
-        ...identity,
-        sourceMessageId: source.id,
-        condition: "every page loads",
-        ...(verifyCommand ? { verifyCommand } : {}),
-        limitCents,
-        setBy: "user",
-        maxTurns: 50,
-      }),
-    );
-    if (data.turns || data.idleTurns) await system.goal.update({ where: { id: set.id }, data });
-    return { ...set, sourceMessageId: source.id };
-  }
-
-  /** A turn that has ended, with the reply it left. */
-  async function endedRun(
-    options: {
-      status?: string;
-      endReason?: string;
-      reply?: string;
-      usedTools?: boolean;
-      stepLabel?: string;
-    } = {},
-  ) {
-    const task = await system.task.create({
-      data: { ...identity, prompt: "work", status: "completed" },
-    });
-    const run = await system.run.create({
-      data: {
-        ...identity,
-        taskId: task.id,
-        trigger: "user",
-        status: options.status ?? "completed",
-        endReason: options.endReason,
-        completedAt: new Date(),
-      },
-    });
-    const blocks: MessageBlock[] = [
-      { kind: "text", text: options.reply ?? "I checked the home page." },
-    ];
-    if (options.usedTools !== false)
-      blocks.unshift({
-        kind: "steps",
-        steps: [{ label: options.stepLabel ?? "Opened a page", count: 1 }],
-      });
-    await message("bot", blocks, run.id);
-    return run;
-  }
-
-  const stored = (goalId: string) =>
-    system.goal.findUnique({ where: { id: goalId }, select: goalSelect });
-  const queuedRuns = () =>
-    system.run.findMany({
-      where: { threadId: identity.threadId, status: "queued" },
-      include: { task: { select: { prompt: true } } },
-    });
   const goalEvents = async () =>
     (
       await system.message.findMany({
@@ -223,24 +113,10 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
 
   it("gives the judge what the bot's tools returned, not only what it wrote", async () => {
     const set = await goal();
-    const run = await endedRun();
-    const reply = await system.$transaction((tx) =>
-      createThreadMessageInTransaction(tx, {
-        threadId: identity.threadId,
-        role: "bot",
-        botId: identity.botId,
-        blocks: [{ kind: "text", text: "The pricing page works." }],
-        toolHistory: {
-          steps: [
-            {
-              tool: "web_fetch",
-              calls: [{ arguments: '{"url":"/pricing"}', result: "HTTP 200 Pricing plans" }],
-            },
-          ],
-        },
-      }),
-    );
-    await system.message.update({ where: { id: reply.id }, data: { runId: run.id } });
+    const run = await endedRun({
+      reply: "The pricing page works.",
+      calls: [fetched("/pricing", "HTTP 200 Pricing plans")],
+    });
 
     await advanceGoal(deps, set.id, run.id);
 
@@ -253,7 +129,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     const set = await goal();
     const id = randomUUID();
     const key = "fake-api-key-0123456789";
-    const { ciphertext } = await secretStore.put(
+    const { ciphertext } = await deps.secretStore.put(
       key,
       { ...identity, operationId: id, traceId: id, signal: new AbortController().signal },
       { recordId: id },
@@ -389,7 +265,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
 
   it("removes the goal and says so once it is met", async () => {
     const set = await goal({ turns: 4 });
-    verdict = JSON.stringify({ verdict: "met", reason: "Every page returned 200." });
+    verdict = judge([{ starts: "every page", met: true, evidence: ["2"] }]);
 
     await advanceGoal(deps, set.id, (await endedRun()).id);
 
@@ -478,13 +354,14 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
   it("advances a goal in a member's private chat under row security", async () => {
     const shared = identity;
     const { spaceId, userId, botId } = shared;
-    const chat = await system.thread.create({
+    const own = await system.thread.create({
       data: { spaceId, memberBotId: botId, memberUserId: userId, userId },
     });
     const mode = (conversationMode: string) =>
       system.bot.update({ where: { id: botId }, data: { conversationMode } });
     await mode("private");
-    identity = { ...shared, threadId: chat.id };
+    identity = { ...shared, threadId: own.id };
+    chat.identity = identity;
     try {
       const set = await goal();
       const run = await endedRun();
@@ -503,8 +380,9 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
       expect(woken).toHaveLength(1);
     } finally {
       identity = shared;
+      chat.identity = shared;
       await mode("shared");
-      await system.thread.delete({ where: { id: chat.id } });
+      await system.thread.delete({ where: { id: own.id } });
     }
   });
 
@@ -527,7 +405,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     const checking = advanceGoal(deps, set.id, run.id);
     await expect.poll(() => judged).toBe(1);
     await system.$transaction((tx) => pauseGoal(tx, set, "stopped"));
-    answer.resolve(JSON.stringify({ verdict: "not_met", reason: "More to do." }));
+    answer.resolve(open("More to do."));
     await checking;
 
     expect(await queuedRuns()).toEqual([]);
@@ -548,7 +426,7 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     const own = await system.run.create({
       data: { ...identity, taskId: task.id, trigger: "user", status: "queued" },
     });
-    answer.resolve(JSON.stringify({ verdict: "not_met", reason: "More to do." }));
+    answer.resolve(open("More to do."));
     await checking;
 
     expect((await queuedRuns()).map((queued) => queued.id)).toEqual([own.id]);
@@ -556,7 +434,10 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
   });
   it("pauses the goal, keeping the check's reason, when the check finds it impossible", async () => {
     const set = await goal();
-    verdict = JSON.stringify({ verdict: "impossible", reason: "The site has no home page." });
+    verdict = judge([{ starts: "every page", met: false }], {
+      blocked: "impossible",
+      reason: "The site has no home page.",
+    });
 
     await advanceGoal(deps, set.id, (await endedRun()).id);
 
@@ -602,6 +483,28 @@ describePostgres("a chat's goal is checked after each of its turns (PostgreSQL)"
     }
 
     expect(await stored(set.id)).toMatchObject({ status: "active", turns: 3 });
+  });
+
+  it("takes the check command as proof of what it covers, only while it passes", async () => {
+    const set = await goal({}, "pnpm test", undefined, "the tests pass, and the notes are sent");
+    const met = async () => {
+      const row = await stored(set.id);
+      return row && goalCriteria(row)?.map((one) => one.met);
+    };
+    checkCommand.mockResolvedValueOnce({ code: 0, stdout: "", stderr: "" });
+    verdict = judge([
+      { starts: "the tests pass", met: true, evidence: ["check"] },
+      { starts: "and the notes", met: false },
+    ]);
+    await advanceGoal(deps, set.id, (await endedRun()).id);
+    expect(judgePrompts).toEqual([
+      expect.stringContaining("[check] <check_command>pnpm test</check_command>"),
+    ]);
+    expect(await met()).toEqual([true, false]);
+
+    checkCommand.mockResolvedValueOnce({ code: 1, stdout: "3 failed", stderr: "" });
+    await advanceGoal(deps, set.id, (await endedRun()).id);
+    expect(await met()).toEqual([false, false]);
   });
 
   it("pauses the goal when something other than Stop cancels its turn", async () => {

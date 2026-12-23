@@ -3,23 +3,26 @@ import type {
   GoalActivityCall,
   GoalActivityCursor,
   GoalActivityEntry,
+  GoalCriterionProgress,
   GoalPauseReason,
-  HistoryToolStep,
   RunStatus,
-  ToolCallOutcome,
-  ToolStepCall,
 } from "@rakazo/contracts";
 import { GOAL_ACTIVITY_PAGE_SIZE } from "@rakazo/contracts";
-import { ClientError, withToolHistory } from "@rakazo/core";
-import type { Prisma, PrismaClient } from "@rakazo/db";
+import { ClientError } from "@rakazo/core";
+import type { GoalRow, Prisma, PrismaClient } from "@rakazo/db";
 import { readableGoalWhere, storedMessageBlocks } from "@rakazo/db";
 import { parsedToolHistory } from "../runs/assembly/reply-context.js";
+import { messageBlocksText } from "../runs/assembly/run-replies.prompt.js";
 import { triggerHoldsTransientProgress } from "../runs/lifecycle/run-progress.js";
-import { goalToolActivity } from "../runtime/pi/tools/tool-activity.js";
 import { goalRunTurn } from "./goal-advance.js";
+import { replyCalls } from "./goal-calls.js";
+import type { GoalEvidenceRef } from "./goal-criteria.js";
+import { severalCriteria } from "./goal-criteria.js";
 import { goalStates, openBotsWhere } from "./goal-progress.js";
+import { answeredQuestions } from "./goal-transcript.js";
 
-const OUTCOMES = ["succeeded", "failed", "stopped"] as const;
+/** The start of a message shown as what met a criterion. */
+const QUOTE_MAX_LENGTH = 200;
 
 /**
  * A goal with what happened in its chat since it was set, newest first: its own changes, and each
@@ -52,6 +55,7 @@ export async function loadGoalActivity(
       turns: true,
       maxTurns: true,
       lastReason: true,
+      criteria: true,
       createdAt: true,
       bot: { select: { name: true } },
     },
@@ -83,8 +87,9 @@ export async function loadGoalActivity(
         : []),
     ],
   };
-  const [state, rows] = await Promise.all([
+  const [state, criteria, rows] = await Promise.all([
     goalStates(prisma, [goal], now),
+    shownCriteria(prisma, goal),
     prisma.run.findMany({
       where,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -124,9 +129,7 @@ export async function loadGoalActivity(
     // A run that showed no activity while it ran shows none here either.
     const history = shownLive.get(reply.runId) ? parsedToolHistory(reply.toolHistory) : undefined;
     const own = calls.get(reply.runId) ?? [];
-    for (const block of withToolHistory(storedMessageBlocks(reply), history))
-      if (block.kind === "steps")
-        for (const step of block.steps as HistoryToolStep[]) own.push(...stepCalls(step));
+    own.push(...replyCalls(storedMessageBlocks(reply), history).map((call) => call.line));
     calls.set(reply.runId, own);
   }
   const entries: GoalActivityEntry[] = [
@@ -171,6 +174,7 @@ export async function loadGoalActivity(
       turns: goal.turns,
       maxTurns: goal.maxTurns,
       lastReason: goal.lastReason,
+      criteria,
     },
     // Newest first. At the same moment, a run is newer than the goal change that started it.
     entries: entries.sort((a, b) => b.at.localeCompare(a.at)),
@@ -178,68 +182,65 @@ export async function loadGoalActivity(
   };
 }
 
-/** A step's calls as the log lists them: each kept call by its activity line, else by name. */
-function stepCalls(step: HistoryToolStep): GoalActivityCall[] {
-  const { tool, calls, outcomes } = step;
-  if (tool && calls?.length === step.count) {
-    const ended = keptCallOutcomes(calls, outcomes);
-    return calls.map((call, index) => {
-      const line = goalToolActivity(tool, callArguments(call));
-      return {
-        name: step.label,
-        activity: line.text,
-        command: line.command ?? null,
-        outcome: ended[index] ?? null,
-        count: 1,
-      };
-    });
-  }
-  const byName = (outcome: ToolCallOutcome | null, count: number): GoalActivityCall => ({
-    name: step.label,
-    activity: null,
-    command: null,
-    outcome,
-    count,
-  });
-  const ended = OUTCOMES.flatMap((outcome) => {
-    const count = outcomes?.[outcome];
-    return count ? [byName(outcome, count)] : [];
-  });
-  const rest = step.count - ended.reduce((sum, call) => sum + call.count, 0);
-  return rest > 0 ? [...ended, byName(null, rest)] : ended;
-}
-
 /**
- * How each kept call ended. A call keeps only that it failed, and its step counts the rest: the
- * calls a stop cut short are the step's last ones, and the others succeeded.
+ * The goal's criteria with what showed each, when it has several. A call reads as it does in the
+ * log, so nothing a tool returned reaches a reader here either. What is gone from the chat since
+ * the check is left out.
  */
-function keptCallOutcomes(
-  calls: readonly ToolStepCall[],
-  outcomes: HistoryToolStep["outcomes"],
-): (ToolCallOutcome | null)[] {
-  let stopped = outcomes?.stopped ?? 0;
-  let succeeded = outcomes?.succeeded ?? 0;
-  const ended: (ToolCallOutcome | null)[] = [];
-  for (let index = calls.length - 1; index >= 0; index -= 1) {
-    if (calls[index]?.failed) ended[index] = "failed";
-    else if (stopped > 0) {
-      ended[index] = "stopped";
-      stopped -= 1;
-    } else if (succeeded > 0) {
-      ended[index] = "succeeded";
-      succeeded -= 1;
-    } else ended[index] = null;
-  }
-  return ended;
-}
-
-/** A kept call's arguments, which the reply stored as JSON; only its activity line reads them. */
-function callArguments(call: ToolStepCall): unknown {
-  if (!call.arguments) return {};
-  try {
-    return JSON.parse(call.arguments);
-  } catch (error) {
-    if (error instanceof SyntaxError) return {};
-    throw error;
-  }
+async function shownCriteria(
+  prisma: PrismaClient,
+  goal: Pick<GoalRow, "id" | "threadId" | "condition" | "verifyCommand" | "criteria">,
+): Promise<GoalCriterionProgress[] | null> {
+  const criteria = severalCriteria(goal);
+  if (!criteria) return null;
+  const ids = criteria.flatMap(({ evidence }) =>
+    evidence.flatMap((ref) => (ref.kind === "check" ? [] : [ref.messageId])),
+  );
+  const messages = ids.length
+    ? await prisma.message.findMany({
+        where: { id: { in: ids }, threadId: goal.threadId },
+        select: { id: true, role: true, runId: true, blocks: true, toolHistory: true },
+      })
+    : [];
+  const runs = await prisma.run.findMany({
+    where: { id: { in: messages.flatMap((message) => message.runId ?? []) } },
+    select: { id: true, trigger: true },
+  });
+  const triggers = new Map(runs.map((run) => [run.id, run.trigger]));
+  const byId = new Map(messages.map((message) => [message.id, message]));
+  const shown = (ref: GoalEvidenceRef): GoalCriterionProgress["evidence"] => {
+    if (ref.kind === "check") {
+      const command = goal.verifyCommand;
+      if (!command) return [];
+      const outcome = "succeeded" as const;
+      return [
+        { kind: "call", call: { name: command, activity: command, command, outcome, count: 1 } },
+      ];
+    }
+    const message = byId.get(ref.messageId);
+    if (!message) return [];
+    const blocks = storedMessageBlocks(message);
+    if (ref.kind !== "call") {
+      // In a message of the bot's, its text or what its owner answered there.
+      const words =
+        message.role === "user" || ref.kind === "reply"
+          ? messageBlocksText(blocks)
+          : answeredQuestions(blocks)
+              .map((one) => `${one.question}\n${one.answer}`)
+              .join("\n");
+      const text = words.trim().slice(0, QUOTE_MAX_LENGTH);
+      return text ? [{ kind: "message", text }] : [];
+    }
+    const line = replyCalls(blocks, parsedToolHistory(message.toolHistory))[ref.call]?.line;
+    if (!line) return [];
+    // A run that showed no activity while it ran shows none here either.
+    const trigger = message.runId && triggers.get(message.runId);
+    const hidden = !trigger || triggerHoldsTransientProgress(trigger);
+    return [{ kind: "call", call: hidden ? { ...line, activity: null, command: null } : line }];
+  };
+  return criteria.map(({ text, met, evidence }) => ({
+    text: text.trim(),
+    met,
+    evidence: evidence.flatMap(shown),
+  }));
 }

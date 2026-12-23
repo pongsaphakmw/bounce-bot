@@ -9,6 +9,7 @@ import {
 } from "@rakazo/db";
 import { createdByWhere } from "../bots/child-bots.js";
 import type { WorkPlanResult } from "../tasks/work-plan.js";
+import { severalCriteria } from "./goal-criteria.js";
 import { findStalledGoals, GOAL_STALLED_AFTER_MS, goalChatRunsWhere } from "./goal-sweep.js";
 
 /** A stuck goal is what the list is looked at for, so it comes first. */
@@ -60,6 +61,7 @@ export async function listGoalProgress(
       planDone: true,
       planTotal: true,
       planStep: true,
+      criteria: true,
       updatedAt: true,
     },
   });
@@ -80,6 +82,7 @@ export async function listGoalProgress(
   const rows = goals.map((goal, index) => {
     const lastRun = latestRuns[index]?.updatedAt;
     const lastActivity = lastRun && lastRun > goal.updatedAt ? lastRun : goal.updatedAt;
+    const criteria = severalCriteria(goal);
     return {
       id: goal.id,
       botId: goal.botId,
@@ -93,6 +96,10 @@ export async function listGoalProgress(
       plan: goal.planTotal
         ? { done: goal.planDone ?? 0, total: goal.planTotal, step: goal.planStep }
         : null,
+      criteria: criteria && {
+        met: criteria.filter((criterion) => criterion.met).length,
+        total: criteria.length,
+      },
       lastActivityAt: lastActivity.toISOString(),
     } satisfies GoalProgress;
   });

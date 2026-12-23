@@ -1,28 +1,47 @@
 import type { AgentRunRequest } from "@rakazo/adapter-kit";
-import { blocksToAgentHistoryText } from "@rakazo/core";
-import type { GoalRow, PrismaClient } from "@rakazo/db";
-import { recordUsage, storedMessageBlocks } from "@rakazo/db";
+import type { GoalRow } from "@rakazo/db";
+import { recordUsage } from "@rakazo/db";
 import * as z from "zod";
 import { goalCheckSpendLimit } from "../billing/run-spend-limit.js";
 import { parseModelJson } from "../models/model-json.js";
-import { parsedToolHistory } from "../runs/assembly/reply-context.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { loadLoginPasswordRedactions } from "../secrets/bot-secrets.js";
-import { GOAL_JUDGE_INSTRUCTIONS, GOAL_NOTE_MAX_LENGTH, goalJudgePrompt } from "./goal.prompt.js";
+import { GOAL_NOTE_MAX_LENGTH, goalJudgeInstructions, goalJudgePrompt } from "./goal.prompt.js";
+import type { GoalCriterion } from "./goal-criteria.js";
+import { cutCriteria, settleCriteria } from "./goal-criteria.js";
+import type { GoalTranscript } from "./goal-transcript.js";
+import { goalTranscript } from "./goal-transcript.js";
 
 export const GOAL_JUDGE_TIMEOUT_MS = 60_000;
-/** The newest part of the conversation the judge reads. */
-const TRANSCRIPT_MAX_CHARS = 30_000;
-const TOOL_ARGUMENTS_MAX_CHARS = 200;
-const TOOL_RESULT_MAX_CHARS = 600;
-/** Messages read back from the chat; a goal's turns rarely fill the transcript budget sooner. */
-const TRANSCRIPT_MAX_MESSAGES = 120;
 
-const VerdictSchema = z.object({
-  verdict: z.enum(["met", "not_met", "impossible", "needs_user"]),
-  reason: z.string().default(""),
+const Label = z.union([z.string(), z.number()]);
+const AnswerSchema = z.object({
+  criteria: z
+    .array(
+      z.object({
+        starts: z.string().default(""),
+        number: z.coerce.number().default(0),
+        in_chat: z.boolean().nullish(),
+        met: z.boolean(),
+        evidence: z.union([Label, z.array(Label)]).nullish(),
+      }),
+    )
+    .default([]),
+  blocked: z.enum(["impossible", "needs_user"]).nullish(),
+  // Last in the answer and required, so one cut off before its end is no answer.
+  reason: z.string().nullable(),
 });
-export type GoalVerdict = z.infer<typeof VerdictSchema>;
+type Answer = z.infer<typeof AnswerSchema>;
+
+export interface GoalVerdict {
+  verdict: "met" | "not_met" | "impossible" | "needs_user";
+  /** What is missing or blocks the goal, in the judge's words. */
+  reason: string;
+  /** The judge called every criterion met, and one has nothing valid that shows it. */
+  unproven?: boolean;
+  /** The criteria as this check leaves them; null while the condition is not cut. */
+  criteria: GoalCriterion[] | null;
+}
 
 type GoalJudgeDeps = Pick<ExecutorDeps, "prisma" | "runtime" | "secretStore"> & {
   resolveModel: (scope: {
@@ -32,72 +51,19 @@ type GoalJudgeDeps = Pick<ExecutorDeps, "prisma" | "runtime" | "secretStore"> & 
   }) => Promise<AgentRunRequest["model"]>;
 };
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
-
 /**
- * What the judge reads: every message since the goal was set, with what each reply's tools were
- * sent and returned. The replies alone would be claims; the results are the evidence. Results
- * come only from the goal owner's own turns, as a run's own history does: in a shared Space
- * another member's turn may have read what is theirs alone.
- */
-async function goalTranscript(prisma: PrismaClient, goal: GoalRow): Promise<string> {
-  const messages = await prisma.message.findMany({
-    where: { threadId: goal.threadId, createdAt: { gte: goal.createdAt } },
-    orderBy: { seq: "desc" },
-    take: TRANSCRIPT_MAX_MESSAGES,
-    select: { id: true, role: true, botId: true, runId: true, blocks: true, toolHistory: true },
-  });
-  const runIds = [...new Set(messages.flatMap((m) => (m.toolHistory && m.runId ? [m.runId] : [])))];
-  const ownRuns = new Set(
-    runIds.length
-      ? (
-          await prisma.run.findMany({
-            where: { id: { in: runIds }, userId: goal.userId, botId: goal.botId },
-            select: { id: true },
-          })
-        ).map((run) => run.id)
-      : [],
-  );
-  const parts: string[] = [];
-  let length = 0;
-  // Newest first, so the budget keeps the latest turns.
-  for (const message of messages) {
-    const text = blocksToAgentHistoryText(storedMessageBlocks(message)).trim();
-    const history =
-      message.runId && ownRuns.has(message.runId)
-        ? parsedToolHistory(message.toolHistory)
-        : undefined;
-    const results = (history?.steps ?? []).flatMap((step) =>
-      (step?.calls ?? []).map(
-        (call) =>
-          `- ${step!.tool}(${clip(call.arguments ?? "", TOOL_ARGUMENTS_MAX_CHARS)}) ${call.failed ? "failed" : "returned"}: ${clip(call.result ?? "", TOOL_RESULT_MAX_CHARS)}`,
-      ),
-    );
-    if (!text && results.length === 0) continue;
-    const speaker = message.role === "user" ? "User" : message.role === "bot" ? "Bot" : "System";
-    const part = [
-      `${speaker}: ${text}`,
-      ...(results.length ? ["[tool results]", ...results] : []),
-    ].join("\n");
-    if (length + part.length > TRANSCRIPT_MAX_CHARS && parts.length > 0) break;
-    parts.push(clip(part, TRANSCRIPT_MAX_CHARS));
-    length += part.length;
-  }
-  return parts.reverse().join("\n\n");
-}
-
-/**
- * Asks the bot's own model, with no tools, whether the goal is met now that `runId` ended. Throws
- * when the model fails or answers with anything but a verdict: an unreadable answer is never taken
- * as "met". Undefined when the goal's spending limit leaves no room to ask.
+ * Asks the bot's own model, with no tools, which of the goal's criteria are met now that `runId`
+ * ended, and derives from that whether the goal is. Throws when the model fails or its answer
+ * cannot be read whole: such an answer is never taken as "met". Undefined when the goal's
+ * spending limit leaves no room to ask.
  */
 export async function judgeGoal(
   deps: GoalJudgeDeps,
   goal: GoalRow,
   runId: string,
-  options: { checkPassed?: boolean } = {},
+  options: { checkPassed: boolean },
 ): Promise<GoalVerdict | undefined> {
-  const transcript = await goalTranscript(deps.prisma, goal);
+  const transcript = await goalTranscript(deps.prisma, goal, options.checkPassed);
   const model = await deps.resolveModel({
     userId: goal.userId,
     spaceId: goal.spaceId,
@@ -124,8 +90,14 @@ export async function judgeGoal(
         onUsage: async (event) => {
           await recordUsage(deps.prisma, event, usage);
         },
-        prompt: goalJudgePrompt({ condition: goal.condition, transcript, ...options }),
-        instructions: GOAL_JUDGE_INSTRUCTIONS,
+        prompt: goalJudgePrompt({
+          ...transcript,
+          condition: goal.condition,
+          criteria:
+            transcript.criteria?.map(({ criterion, labels }) => ({ ...criterion, labels })) ?? null,
+          ...(options.checkPassed && goal.verifyCommand ? { passedCheck: goal.verifyCommand } : {}),
+        }),
+        instructions: goalJudgeInstructions(transcript.criteria !== null),
         history: [],
         tools: [],
         model: {
@@ -153,7 +125,41 @@ export async function judgeGoal(
     if (!spendLimit?.reached) throw error;
   }
   if (spendLimit?.reached) return undefined;
-  const verdict = parseModelJson(answer, VerdictSchema);
-  if (!verdict) throw new Error("The goal check returned no verdict");
-  return { verdict: verdict.verdict, reason: verdict.reason.trim().slice(0, GOAL_NOTE_MAX_LENGTH) };
+  const parsed = parseModelJson(answer, AnswerSchema);
+  if (!parsed || (parsed.criteria.length === 0 && !parsed.blocked))
+    throw new Error("The goal check returned no verdict");
+  return verdictOf(goal.condition, transcript, parsed);
 }
+
+/** The judge only says what it found; whether the goal is met follows from that here. */
+function verdictOf(condition: string, transcript: GoalTranscript, answer: Answer): GoalVerdict {
+  const answers = answer.criteria.map(({ starts, number, in_chat, met, evidence }) => ({
+    starts,
+    place: number - 1,
+    inChat: in_chat === true,
+    met,
+    evidence: [...new Set([evidence ?? []].flat().map(labelOf))].flatMap(
+      (label) => transcript.refs.get(label) ?? [],
+    ),
+  }));
+  const before = transcript.criteria?.map(({ criterion }) => criterion) ?? null;
+  // Blocked, with nothing said of the criteria: they stand as they were.
+  if (answers.length === 0)
+    return { verdict: answer.blocked ?? "not_met", reason: noteOf(answer), criteria: before };
+  const criteria = before ? settleCriteria(before, answers) : cutCriteria(condition, answers);
+  if (criteria.every((criterion) => criterion.met)) return { verdict: "met", reason: "", criteria };
+  const missing = answer.blocked || answers.some((item) => !item.met);
+  const answered = (place: number) => !before || answers.some((item) => item.place === place);
+  return {
+    verdict: answer.blocked ?? "not_met",
+    // With every criterion called met, the reason says so too and would mislead the next turn.
+    reason: missing ? noteOf(answer) : "",
+    unproven: !missing && criteria.every((_, place) => answered(place)),
+    criteria,
+  };
+}
+
+const noteOf = ({ reason }: Answer) => (reason ?? "").trim().slice(0, GOAL_NOTE_MAX_LENGTH);
+
+/** A label as the transcript wrote it, whichever way the judge copied it: 4, "4" or "[4]". */
+const labelOf = (written: string | number) => String(written).replace(/[[\]\s]/g, "");
