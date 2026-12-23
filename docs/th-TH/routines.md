@@ -66,7 +66,7 @@ bot ตรวจบางอย่างตามช่วงเวลาที�
 
 ### ข้อความ Slack
 
-รันเมื่อ bot ได้รับข้อความใน Slack ต้อง[เชื่อม Slack](../messaging-apps.md)ก่อน
+รันเมื่อ bot ได้รับข้อความใน Slack ต้อง[เชื่อม Slack](./messaging-apps.md)ก่อน
 
 > [!NOTE]
 > รอบของ routine ที่เริ่มจาก webhook อีเมล หรือข้อความ Slack ทำตามโหมด[การอนุมัติ](./approvals.md)

@@ -1,6 +1,6 @@
 # Chat apps
 
-Message your bots from Microsoft Teams, Slack, Telegram, WhatsApp, iMessage, SMS, or Feishu/Lark.
+Message your bots from Microsoft Teams, Slack, Telegram, WhatsApp, iMessage, SMS, LINE, or Feishu/Lark.
 Replies return to the same chat app.
 
 **Settings → Messaging** shows the chat apps configured on your server. Self-hosted operators
@@ -14,6 +14,7 @@ set them up using the [messaging setup guide](./self-host-integrations.md#messag
 | iMessage and SMS | Yes                    | iMessage only, when supported by the connection |
 | WhatsApp         | Yes                    | Not supported                                   |
 | Feishu/Lark      | Yes                    | Not supported                                   |
+| LINE             | Yes                    | Not supported                                   |
 
 ## Link a bot to a chat app
 
@@ -82,6 +83,23 @@ Send the link code to the number supplied by your server operator. When a server
 code on web and desktop to link iMessage, RCS, SMS or WhatsApp. SMS and WhatsApp are direct-message
 only. For iMessage, ask your operator whether the configured connection supports personal group
 linking. Some shared numbers require you to message first before the bot can reply.
+
+## LINE
+
+Add your server operator's LINE Official Account as a friend, then send the link code in its chat.
+Where Messaging settings shows the account's ID, a link or QR code opens the chat with the code
+typed in; send it.
+
+- You can send text, pictures, video, voice messages and files. Stickers and locations are ignored.
+- LINE shows no text formatting, so replies arrive as plain text. Files the bot makes stay in the
+  Rakazo app.
+- Approve requests in the app.
+- LINE limits how many messages an account may send each month. An answer sent within a minute of
+  your message is free; later ones count. When the month's allowance is used up, **Settings →
+  Messaging** says replies aren't arriving. They arrive again after you message the bot and it
+  answers within a minute, or when the allowance renews. The messages that did not arrive are in
+  the bot's chat in the app.
+- LINE group chats are not supported.
 
 ## Feishu/Lark
 

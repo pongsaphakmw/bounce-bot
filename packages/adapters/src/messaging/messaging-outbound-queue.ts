@@ -22,6 +22,7 @@ import { isLinkedChat } from "../threads/linked-chat-thread.js";
 import { MessagingSendError, providerOfThreadId } from "./chat-sdk-surface.js";
 import {
   applyMessagingOutboundStatus,
+  failureReason,
   lockDeliveryHandle,
   peekEarlyDeliveryReceipt,
   pruneStaleDeliveryReceipts,
@@ -139,7 +140,7 @@ type IdentityRow = {
 /** What became of one claimed row's send. */
 type SendOutcome =
   | { kind: "sent"; handle: string; provider: string | null; transport?: string }
-  | { kind: "failed" }
+  | { kind: "failed"; errorCode?: string | undefined }
   /** Not sent and not failed: the conversation waits (sendblue cap or paused connection). */
   | { kind: "held" }
   /** The provider call is still running past its time; the backup job takes the row over. */
@@ -408,7 +409,8 @@ export class MessagingOutboundQueue {
         getLogger().warn("messaging outbound failed", {
           reason: outcome.error instanceof Error ? outcome.error.message : String(outcome.error),
         });
-        await this.settle(row, claimedAt, { kind: "failed" }, outcome.attachmentName);
+        const gaveUp = { kind: "failed", errorCode: failure?.errorCode } as const;
+        await this.settle(row, claimedAt, gaveUp, outcome.attachmentName);
         continue;
       }
       await this.settle(row, claimedAt, outcome);
@@ -425,7 +427,7 @@ export class MessagingOutboundQueue {
     claimedAt: Date,
     outcome:
       | { kind: "sent"; handle: string; provider: string | null; transport?: string }
-      | { kind: "failed" },
+      | { kind: "failed"; errorCode?: string | undefined },
     attachmentName: string | null = null,
   ): Promise<boolean> {
     const giveUpAt = claimedAt.getTime() + MESSAGING_SEND_STALE_MS + 60_000;
@@ -525,7 +527,7 @@ export class MessagingOutboundQueue {
     claimedAt: Date,
     outcome:
       | { kind: "sent"; handle: string; provider: string | null; transport?: string }
-      | { kind: "failed" },
+      | { kind: "failed"; errorCode?: string | undefined },
     attachmentName: string | null = null,
   ): Promise<boolean> {
     return this.deps.prisma.$transaction(async (tx) => {
@@ -563,7 +565,7 @@ export class MessagingOutboundQueue {
           claimedAt: null,
         };
       } else {
-        data = { status: "failed", claimedAt: null };
+        data = { status: "failed", claimedAt: null, ...failureReason(outcome.errorCode) };
       }
       const settled = await tx.messagingOutbound.updateMany({
         where: { id: row.id, ...IN_FLIGHT, updatedAt: claimedAt },

@@ -5,6 +5,7 @@ const PROVIDER_NAMES: Record<string, string> = {
   slack: "Slack",
   whatsapp: "WhatsApp",
   telegram: "Telegram",
+  line: "LINE",
   lark: "Feishu",
   photon: "iMessage (Photon)",
   teams: "Microsoft Teams",
@@ -102,6 +103,12 @@ export function messagingLinkUrl(provider: string, address: string, code: string
     const username = /^@([a-zA-Z][a-zA-Z0-9_]{4,31})$/.exec(address)?.[1];
     return username
       ? `https://t.me/${username}?start=${trimmedCode.replace(/[^A-Za-z0-9]/g, "")}`
+      : null;
+  }
+  if (provider === "line") {
+    // https://developers.line.biz/en/docs/line-login/using-line-url-scheme/
+    return /^@[\w.-]+$/.test(address)
+      ? `https://line.me/R/oaMessage/${encodeURIComponent(address)}/?${encodeURIComponent(trimmedCode)}`
       : null;
   }
   if (provider === "whatsapp" || provider === "linq-whatsapp") {

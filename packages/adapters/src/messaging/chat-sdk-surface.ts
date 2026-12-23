@@ -106,6 +106,8 @@ export interface MessagingPlatform extends MessagingPlatformDescriptor {
   redeliveryKeys?: (payload: unknown) => string[];
   /** Send errors that retrying cannot fix (unknown channel, blocked bot, revoked token). */
   isPermanentSendError?: (error: unknown) => boolean;
+  /** A machine-readable reason the app can act on, such as "quota_exceeded". */
+  sendErrorCode?: (error: unknown) => string | undefined;
   /**
    * Posts with a key the vendor deduplicates on, for platforms whose API takes one, so a send
    * repeated after a lost answer arrives once. `threadId` is the adapter's own.
@@ -916,15 +918,22 @@ export class MessagingSendError extends Error {
   readonly retryAfterMs: number | null;
   /** True when the provider connection is paused: hold pending sends until re-enabled. */
   readonly paused: boolean;
+  readonly errorCode: string | undefined;
 
   constructor(
     cause: unknown,
-    options: { permanent: boolean; retryAfterMs: number | null; paused?: boolean },
+    options: {
+      permanent: boolean;
+      retryAfterMs: number | null;
+      paused?: boolean;
+      errorCode?: string | undefined;
+    },
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause });
     this.permanent = options.permanent;
     this.retryAfterMs = options.retryAfterMs;
     this.paused = options.paused ?? false;
+    this.errorCode = options.errorCode;
   }
 }
 
@@ -939,6 +948,7 @@ function sendError(platform: MessagingPlatform, error: unknown): MessagingSendEr
   const seconds = (error as { retryAfter?: unknown } | null)?.retryAfter;
   return new MessagingSendError(error, {
     permanent: platform.isPermanentSendError?.(error) ?? false,
+    errorCode: platform.sendErrorCode?.(error),
     retryAfterMs:
       typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0
         ? Math.min(seconds * 1000, MAX_RETRY_AFTER_MS)

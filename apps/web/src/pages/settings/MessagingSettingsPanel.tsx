@@ -50,6 +50,7 @@ import { useQueryUserId, useSpaceQueries } from "../../lib/query/query";
 import { SpaceRpcProvider, useSpaceRpc } from "../../lib/query/space-rpc";
 import { useEventListener } from "../../lib/use-event-listener";
 import { ExternalConversationSettings } from "./ExternalConversationSettings";
+import { AppLabel } from "./messaging/AppLabel";
 import { DeploymentMessagingSection } from "./messaging/DeploymentMessagingSection";
 import { PersonalLinqDialog } from "./messaging/PersonalLinqDialog";
 
@@ -137,15 +138,6 @@ function ConnectionRequestText({
     <Trans>
       {owner}'s {peer} wants to connect to your bot
     </Trans>
-  );
-}
-
-function AppLabel({ provider, detail }: { provider: string; detail?: string }) {
-  return (
-    <>
-      <p>{providerLabel(provider)}</p>
-      {detail ? <p className="mt-0.5 text-body-sm text-muted-foreground">{detail}</p> : null}
-    </>
   );
 }
 
@@ -646,6 +638,11 @@ export function MessagingSettingsPanel({
         <AppLabel
           provider={identity.provider}
           detail={`${identity.displayName ?? identity.address}, ${identity.botName}`}
+          problem={
+            identity.quotaExhausted
+              ? t`Monthly message limit reached. Replies aren't arriving.`
+              : undefined
+          }
         />
       }
       control={rowMenu(
