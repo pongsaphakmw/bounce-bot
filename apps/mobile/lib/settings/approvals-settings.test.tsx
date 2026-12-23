@@ -198,6 +198,8 @@ const rule = (overrides: Partial<Rule> & Pick<Rule, "id">): Rule => ({
 async function render() {
   await act(async () => root.render(createElement(Approvals)));
   await act(flush);
+  // What the bots learned starts loading once the rules above it are shown.
+  await act(flush);
 }
 async function press(node: HTMLElement | undefined) {
   await act(async () => node!.click());
@@ -308,8 +310,6 @@ it.each([
       return base(proc, input);
     });
     await render();
-    // The list starts loading once the rules above it are shown.
-    await act(flush);
     expect(rows()).toEqual(["Always allow: Send email"]);
     expect(container.querySelector("p")?.textContent).toBe(shown);
   },
