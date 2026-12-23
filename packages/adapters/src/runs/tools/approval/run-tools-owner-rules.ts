@@ -2,8 +2,9 @@ import {
   OWNER_RULE_MAX_LENGTH,
   OWNER_RULE_WORDS_MAX_LENGTH,
   OWNER_RULES_MAX,
+  sliceGraphemes,
 } from "@rakazo/contracts";
-import { redactSecrets, sliceWellFormed, typedByAuthor } from "@rakazo/core";
+import { redactSecrets, typedByAuthor } from "@rakazo/core";
 import { looksLikeCredential } from "@rakazo/core/credentials";
 import { accountPreferencesChangesScope, saveOwnerRule } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
@@ -59,7 +60,7 @@ async function saveRule(ctx: RunContext, call: ToolCall) {
       return paragraph ? [{ message, paragraph }] : [];
     })[0];
   if (!source) return call.finish({ error: RULE_NOT_IN_MESSAGE });
-  const words = sliceWellFormed(
+  const words = sliceGraphemes(
     source.paragraph.length > OWNER_RULE_WORDS_MAX_LENGTH ? quote : source.paragraph,
     OWNER_RULE_WORDS_MAX_LENGTH,
   );
