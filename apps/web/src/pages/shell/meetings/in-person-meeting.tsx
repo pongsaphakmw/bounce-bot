@@ -2,10 +2,13 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { MeetingBot, MeetingMessage } from "@rakazo/chat-ui/in-person-meeting";
 import { sendMeetingTranscript, useInPersonMeeting } from "@rakazo/chat-ui/in-person-meeting";
 import {
+  importedTranscript,
   meetingTime,
+  recordedTime,
   recordingConsent,
   recordingStatus,
   transcriptionPaused,
+  transcriptTime,
 } from "@rakazo/i18n/meeting";
 import { Button } from "@rakazo/ui-web";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,14 +19,17 @@ import { OverlayDialog } from "../../../components/OverlayDialog";
 import { useQueryUserId, useSave } from "../../../lib/query/query";
 import { errorDetails } from "../../../lib/query/user-error";
 import { useEventListener } from "../../../lib/use-event-listener";
+import { ImportPicker } from "./import-picker";
 import { browserMeetingDevice } from "./recording-device";
 
 export function InPersonMeeting({
   bot,
+  importing,
   onClose,
   onBack,
 }: {
   bot?: MeetingBot;
+  importing?: boolean;
   onClose: () => void;
   onBack?: () => void;
 }) {
@@ -39,7 +45,16 @@ export function InPersonMeeting({
     onSaved: onClose,
     closesScreen: true,
   });
-  const m = useInPersonMeeting(bot, device, send.run);
+  const m = useInPersonMeeting(bot, device, (message) =>
+    send.run(
+      m.imported
+        ? {
+            ...message,
+            meetingTranscript: importedTranscript(message.meetingTranscript, m.startedAt),
+          }
+        : message,
+    ),
+  );
   const [confirm, setConfirm] = useState(false);
   const transcript = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -51,12 +66,24 @@ export function InPersonMeeting({
     "beforeunload",
     (event) => event.preventDefault(),
   );
-  useEventListener(m.active ? window : null, "pagehide", m.interrupt);
+  // A file being read is dropped with the page; only a live recording needs saving.
+  useEventListener(m.active && !m.imported ? window : null, "pagehide", m.interrupt);
   const busy = send.pending || m.fileBusy;
   const status = recordingStatus(m);
+  const total = m.imported ? m.imported.seconds * 1000 : 0;
+  // Stated and decoded lengths differ by a little in compressed files.
+  const partial = total > 0 && m.savedMs < total - Math.max(2000, total / 100);
+  const percent = (done: number, whole: number) =>
+    Math.min(100, Math.floor((done * 100) / Math.max(1, whole)));
   return (
     <OverlayDialog
-      title={bot ? t`Record in-person meeting` : t`Meeting recordings`}
+      title={
+        !bot
+          ? t`Meeting recordings`
+          : importing
+            ? t`Import a recording`
+            : t`Record in-person meeting`
+      }
       onClose={onClose}
       closeDisabled={m.active || busy}
       size="md"
@@ -67,14 +94,18 @@ export function InPersonMeeting({
           {bot ? (
             <>
               <p className="text-muted-foreground">{recordingConsent(bot)}</p>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={onBack}>
-                  <Trans>Back to meetings</Trans>
-                </Button>
-                <Button onClick={() => void m.open()}>
-                  <Trans>Start recording</Trans>
-                </Button>
-              </div>
+              {importing ? (
+                <ImportPicker onBack={onBack} onStart={(file) => void m.importFile(file)} />
+              ) : (
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" onClick={onBack}>
+                    <Trans>Back to meetings</Trans>
+                  </Button>
+                  <Button onClick={() => void m.open()}>
+                    <Trans>Start recording</Trans>
+                  </Button>
+                </div>
+              )}
             </>
           ) : null}
           {m.records.length ? (
@@ -84,7 +115,17 @@ export function InPersonMeeting({
               </p>
               {m.records.map((r) => (
                 <Button key={r.id} variant="ghost" onClick={() => void m.open(r)}>
-                  {meetingTime(r.started)}
+                  {r.imported ? recordedTime(r.started) : meetingTime(r.started)}
+                  {r.imported ? (
+                    <>
+                      <span className="text-muted-foreground">
+                        <Trans>Imported</Trans>
+                      </span>
+                      <span className="max-w-48 truncate text-muted-foreground" dir="auto">
+                        {r.imported.name}
+                      </span>
+                    </>
+                  ) : null}
                   {!bot ? <span className="text-muted-foreground">{r.botName}</span> : null}
                 </Button>
               ))}
@@ -94,7 +135,35 @@ export function InPersonMeeting({
           ) : null}
         </>
       ) : null}
-      {m.problem || m.storageFailed ? (
+      {m.imported ? (
+        <div className="text-body-sm text-muted-foreground">
+          <p dir="auto" className="wrap-anywhere">
+            <Trans>Imported from {m.imported.name}</Trans>
+          </p>
+          <p>{recordedTime(m.startedAt)}</p>
+        </div>
+      ) : null}
+      {m.phase === "reading" ? (
+        <div className="flex items-center justify-between gap-2">
+          <p role="status">
+            <Trans>Reading file… {percent(m.savedMs, total)}%</Trans>
+          </p>
+          <Button variant="outline" onClick={m.cancelRead}>
+            <Trans>Cancel</Trans>
+          </Button>
+        </div>
+      ) : partial && m.phase === "stopped" ? (
+        <Notice tone="warning">
+          <Trans>
+            Only {transcriptTime(m.savedMs)} of {transcriptTime(total)} could be read.
+          </Trans>
+        </Notice>
+      ) : null}
+      {m.problem === "unreadable" ? (
+        <Notice tone="error">
+          <Trans>Could not read this file.</Trans>
+        </Notice>
+      ) : m.problem || m.storageFailed ? (
         <Notice tone="error">{status}</Notice>
       ) : status ? (
         <p className="font-medium">{status}</p>
@@ -110,7 +179,11 @@ export function InPersonMeeting({
         </div>
       ) : m.transcribing && !m.waitingToSend ? (
         <p role="status">
-          <Trans>Transcribing…</Trans>
+          {m.imported ? (
+            <Trans>Transcribing… {percent(m.transcribedMs, m.savedMs)}%</Trans>
+          ) : (
+            <Trans>Transcribing…</Trans>
+          )}
         </p>
       ) : null}
       {m.text ? (

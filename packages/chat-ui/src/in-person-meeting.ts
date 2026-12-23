@@ -1,8 +1,9 @@
 import { messageTextFits, THREAD_MESSAGE_TEXT_MAX_LENGTH } from "@rakazo/contracts";
-import type { meetingDestination, Recording, RecordingStore } from "@rakazo/core";
+import type { ImportSource, meetingDestination, Recording, RecordingStore } from "@rakazo/core";
 import {
   ClientError,
   emptyRecording,
+  importAudio,
   LocalRecording,
   meetingTranscriptMessage,
   newRecording,
@@ -66,10 +67,10 @@ export function useInPersonMeeting(
 ) {
   const [records, setRecords] = useState<Recording[]>([]);
   const [phase, setPhase] = useState<
-    "loading" | "ready" | "starting" | "recording" | "saving" | "stopped"
+    "loading" | "ready" | "starting" | "reading" | "recording" | "saving" | "stopped"
   >("loading");
   const [problem, setProblem] = useState<
-    "storage" | "busy" | "locked" | "microphone" | "interrupted" | "export"
+    "storage" | "busy" | "locked" | "microphone" | "interrupted" | "export" | "unreadable"
   >();
   const [state, setState] = useState(emptyRecording);
   const store = useRef<RecordingStore | undefined>(undefined);
@@ -137,10 +138,19 @@ export function useInPersonMeeting(
     stop();
   }
 
-  async function open(saved?: Recording) {
+  async function open(saved?: Recording, file?: ImportSource) {
     const storage = store.current;
     if (!storage || session.current) return;
-    const record = saved ?? (bot && newRecording(bot));
+    const record: Recording | undefined =
+      saved ??
+      (bot && {
+        ...newRecording(bot),
+        ...(file && {
+          started: file.date,
+          firstCaptionSeconds: undefined,
+          imported: { name: file.name, seconds: file.seconds },
+        }),
+      });
     if (!record) return;
     const current = new LocalRecording(record, storage, device.transcribe, (next) => {
       if (session.current !== current) return;
@@ -204,6 +214,7 @@ export function useInPersonMeeting(
     if (session.current !== current) return;
     setRecords((old) => [record, ...old]);
     if (controller.signal.aborted) return;
+    if (file) return read(file, current, controller);
     try {
       await device.capture(controller.signal, current, interrupt);
       if (!controller.signal.aborted) setPhase("recording");
@@ -231,6 +242,31 @@ export function useInPersonMeeting(
         error instanceof ClientError && error.code === "MICROPHONE_BUSY" ? "busy" : "microphone",
       );
     }
+  }
+
+  async function read(file: ImportSource, current: LocalRecording, controller: AbortController) {
+    setPhase("reading");
+    let failed = false;
+    try {
+      await importAudio(file.pieces(), current, controller.signal);
+    } catch {
+      // A damaged file keeps what was read before the damage.
+      failed = true;
+    }
+    if (session.current !== current || controller.signal.aborted) return;
+    if (failed && !(await store.current?.sizes(current.record.id))?.length) {
+      await fileAction("delete");
+      return setProblem("unreadable");
+    }
+    stop();
+  }
+
+  // Cancelling a read drops the file before anything was transcribed.
+  function cancelRead() {
+    if (!capture.current) return;
+    capture.current.abort();
+    capture.current = undefined;
+    void fileAction("delete");
   }
 
   // A permission grant or a running timer is not proof that the microphone is delivering audio.
@@ -337,7 +373,11 @@ export function useInPersonMeeting(
       : records,
     phase,
     problem,
-    open,
+    open: (saved?: Recording) => open(saved),
+    importFile: (file: ImportSource) => open(undefined, file),
+    cancelRead,
+    imported: record?.imported,
+    startedAt: record?.started ?? 0,
     stop,
     stopAndSend,
     canStopAndSend,
@@ -363,6 +403,6 @@ export function useInPersonMeeting(
     canSend,
     destinationChanged,
     audienceUnknown: Boolean(bot && !bot.conversationMode),
-    active: capturing || phase === "saving" || waitingToSend,
+    active: capturing || phase === "reading" || phase === "saving" || waitingToSend,
   };
 }

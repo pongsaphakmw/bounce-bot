@@ -62,6 +62,25 @@ export function meetingTime(utcMs: number, locale = i18n.locale || "en"): string
   });
 }
 
+/** When a file was recorded. It can be from any year, so the year always shows. */
+export function recordedTime(
+  utcMs: number,
+  dateStyle: "medium" | "full" = "medium",
+  locale = i18n.locale || "en",
+): string {
+  return new Date(utcMs).toLocaleString(locale, { dateStyle, timeStyle: "short" });
+}
+
+/** Opens an imported transcript with its date, so "by Friday" is not counted from today. */
+export function importedTranscript(speech: string, utcMs: number): string {
+  const line = i18n._({
+    id: "Recording from {date}",
+    message: "Recording from {date}",
+    values: { date: recordedTime(utcMs, "full") },
+  });
+  return `${line}\n\n${speech}`;
+}
+
 export function meetingCalendarStatusLabel(
   event: Parameters<typeof meetingCalendarStatusMessage>[0],
 ) {
@@ -156,8 +175,8 @@ export function transcriptionPaused({
 type RecordingStatus = {
   destinationChanged: boolean;
   audienceUnknown: boolean;
-  phase: "loading" | "ready" | "starting" | "recording" | "saving" | "stopped";
-  problem?: "storage" | "busy" | "locked" | "microphone" | "interrupted" | "export";
+  phase: "loading" | "ready" | "starting" | "reading" | "recording" | "saving" | "stopped";
+  problem?: "storage" | "busy" | "locked" | "microphone" | "interrupted" | "export" | "unreadable";
   storageFailed: boolean;
   quiet: boolean;
   savedMs: number;
@@ -210,6 +229,8 @@ function captureStatus(state: RecordingStatus) {
       message: "Recording interrupted. {duration} saved.",
       values,
     });
+  // The screen reports these itself.
+  if (state.problem === "unreadable" || state.phase === "reading") return "";
   if (state.phase === "ready") return "";
   if (state.phase === "loading")
     return i18n._({ id: "Loading recordings…", message: "Loading recordings…" });
