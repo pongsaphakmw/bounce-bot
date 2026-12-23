@@ -169,6 +169,7 @@ test("selecting a text span quotes it into a reply", async ({ page }, testInfo) 
   await page.getByTestId("quote-comment").fill("why growth?");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(replyChip.nth(1)).toContainText("why growth?");
+  await expect(page.getByTestId("quote-comment")).toHaveCount(0);
   await replyChip
     .first()
     .getByRole("button", { name: /Edit citation/ })
@@ -293,6 +294,8 @@ test("an armed reply survives the parent paging out of the transcript", async ({
   await composer.press("Enter");
   const replyRow = userRow(replyText);
   await expect(replyRow).toBeVisible({ timeout: 20_000 });
+  // Storing the send draws the row again, which closes a quote opened before that.
+  await expectStoredSend(replyRow);
   const parentPreview = replyRow.getByTestId("reply-quote");
   await expect(parentPreview).toBeVisible();
   await expect(parentPreview).toContainText(`evict-parent-${stamp}`);

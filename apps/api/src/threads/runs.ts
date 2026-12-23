@@ -1,3 +1,4 @@
+import { isGoalRun, isStopMessage } from "@rakazo/adapters";
 import type {
   Actor,
   RunActivityChatFilter,
@@ -11,9 +12,11 @@ import {
   BACKGROUND_HELPER_TRIGGER,
   BACKGROUND_RUN_TRIGGERS,
   botMessageContext,
+  copyableMessageText,
   displayName,
   HELPER_RESULT_TRIGGER,
   isRunWaitingOnUser,
+  parseGoalCommand,
   plainTextFromMarkdown,
   WAITING_ON_USER_RUN_STATUSES,
 } from "@rakazo/core";
@@ -49,14 +52,27 @@ function promptSnippet(prompt: string, max = 120): string {
   return `${sliceGraphemes(oneLine, max - 1)}…`;
 }
 
+/**
+ * The message behind a goal's turn, or a `/goal` command or "stop" that changed one. The product
+ * words the prompt of those runs, so the message is what a person recognizes. Undefined for others.
+ */
+function goalMessageText(input: { clientNonce?: string | null; sourceBlocks?: unknown }) {
+  const parsed = MessageBlock.array().safeParse(input.sourceBlocks);
+  const text = parsed.success ? copyableMessageText({ blocks: parsed.data }) : "";
+  return isGoalRun(input) || parseGoalCommand(text) || isStopMessage({ text }) ? text : undefined;
+}
+
 export function activityPreview(
-  input: { trigger: string; prompt: string; sourceBlocks?: unknown },
+  input: { trigger: string; prompt: string; clientNonce?: string | null; sourceBlocks?: unknown },
   max = 120,
 ): Pick<RunActivityRow, "promptSnippet" | "agentMessage"> {
   if (SYSTEM_PROMPT_TRIGGERS.includes(input.trigger))
     return { promptSnippet: "", agentMessage: null };
   if (input.trigger !== "bot_message")
-    return { promptSnippet: promptSnippet(input.prompt, max), agentMessage: null };
+    return {
+      promptSnippet: promptSnippet(goalMessageText(input) ?? input.prompt, max),
+      agentMessage: null,
+    };
   const parsed = MessageBlock.array().safeParse(input.sourceBlocks);
   const message = parsed.success ? botMessageContext(parsed.data) : undefined;
   if (!message) {
@@ -198,6 +214,7 @@ export async function listSpaceRuns(
     ...activityPreview({
       trigger: row.trigger,
       prompt: row.task.prompt,
+      clientNonce: row.clientNonce,
       sourceBlocks: row.sourceMessage?.blocks,
     }),
     updatedAt: (filter === "recent" && row.completedAt
