@@ -14,6 +14,7 @@ import {
   unresolvedTurnCheckpointCalls,
 } from "../../runs/turn/turn-checkpoint.js";
 import { USE_TOOL } from "../../tools/builtin.tool-definition.js";
+import type { KeptToolResult } from "../context/tool-result-recovery.js";
 import { interruptedScript } from "./tools/code-mode/code-mode.tool-definition.js";
 import { turnModelSelection } from "./tools/pi-runtime-computer-mode.js";
 
@@ -93,6 +94,8 @@ export function buildTurnCheckpoint(input: {
   representedHistoryIds: ReadonlySet<string>;
   turnMessageIds?: ReadonlySet<string>;
   foundConnectorTools?: ReadonlyMap<string, string>;
+  /** The store's live list. */
+  toolResults?: KeptToolResult[];
 }): TurnCheckpoint {
   const messages = input.sentContext
     ? [
@@ -169,6 +172,7 @@ export function buildTurnCheckpoint(input: {
     ...(input.foundConnectorTools?.size
       ? { foundConnectorTools: [...input.foundConnectorTools] }
       : {}),
+    ...(input.toolResults && { toolResults: input.toolResults }),
   };
 }
 

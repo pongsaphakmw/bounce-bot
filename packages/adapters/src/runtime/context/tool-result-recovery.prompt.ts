@@ -12,8 +12,10 @@ export function toolResultRecoveryNotice(id: string): string {
   return RECOVERY_NOTICE_LEAD + id + RECOVERY_NOTICE_END;
 }
 
-export function expireToolResultNotice(text: string): string {
+/** `kept` names the results whose text goes along with this one, so their notices stay. */
+export function expireToolResultNotice(text: string, kept?: ReadonlySet<string>): string {
   if (!text.startsWith(RECOVERY_NOTICE_LEAD)) return text;
   const end = text.indexOf(RECOVERY_NOTICE_END, RECOVERY_NOTICE_LEAD.length);
-  return end < 0 ? text : RECOVERY_EXPIRED + text.slice(end + RECOVERY_NOTICE_END.length);
+  if (end < 0 || kept?.has(text.slice(RECOVERY_NOTICE_LEAD.length, end))) return text;
+  return RECOVERY_EXPIRED + text.slice(end + RECOVERY_NOTICE_END.length);
 }

@@ -139,3 +139,16 @@ it("distinguishes literal backslashes from Unicode escapes across the lookback b
   expect(read(prefix.length + 21).text).toBe(text.slice(prefix.length + 21));
   expect(read(text.length - 4).error).toContain("Invalid offset");
 });
+
+it("counts results restored from a saved turn against the run's limit", () => {
+  const first = new ToolResultRecovery();
+  const text = "🧪".repeat(250_000);
+  for (const callId of ["one", "two", "three", "four"]) {
+    first.offer(callId, text);
+    first.notice(callId, text);
+  }
+  const resumed = new ToolResultRecovery([], first.kept);
+  expect(resumed.notice("one")).toBe(first.notice("one"));
+  resumed.offer("five", text);
+  expect(resumed.notice("five", text)).toBeUndefined();
+});
