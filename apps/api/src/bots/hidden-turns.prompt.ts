@@ -33,7 +33,7 @@ export function botIntroPrompt(input: {
   const surveyLines = formatSignupSurveyContext(input.signupSurvey);
   const hasReason = Boolean(input.signupSurvey?.reason?.trim());
   const options =
-    "two to four short, concrete task options grounded in what you know about them and anything your profile already says — avoid vague slogans or stock lists";
+    "two to four short, concrete task options grounded in what you know about them and anything your profile already says, at least one of which you can finish now with no app connected — avoid vague slogans or stock lists";
   return [
     [
       "You were just created.",
