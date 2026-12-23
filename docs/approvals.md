@@ -64,6 +64,10 @@ use the tool that reads it back, or because one card covered several emails.
 Cards never block the chat. Keep talking to the bot, and answer the card whenever you're ready. You
 get a notification when a bot is waiting on you, if notifications are on in the bot's settings.
 
+On Telegram you can also answer from your direct chat, with **Allow once** and **Deny** buttons, after
+you turn on [Approve from Telegram](./messaging-apps.md#approve-from-telegram). Whoever can open that
+Telegram account can approve. The card then says where it was answered.
+
 An approval card from a run nobody is watching, such as a routine, a webhook or another bot's
 message, expires after 30 minutes by default. The bot doesn't do that action and says so in its
 reply. `UNATTENDED_APPROVAL_EXPIRE_AFTER_MS` changes that window for the whole deployment (see

@@ -10,6 +10,7 @@ import type {
 import { createAdapterContext } from "@rakazo/adapter-kit";
 import type { MessagingDelivery, MessagingInstallations, TeamChat } from "@rakazo/adapters";
 import {
+  answerApprovalPress,
   applyMessagingOutboundStatus,
   createMessagingTeamChatHistory,
   messagingAddresses,
@@ -195,6 +196,11 @@ export async function startMessagingRuntime({
     return bridge;
   };
   const handleInbound = async (event: MessagingInboundEvent) => {
+    if (event.type === "approval_press") {
+      const { approvals } = delivery;
+      await answerApprovalPress({ prisma, events, jobs, messaging, approvals }, event);
+      return;
+    }
     if (event.type !== "message") {
       await applyMessagingOutboundStatus(prisma, event);
       return;

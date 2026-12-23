@@ -1348,6 +1348,34 @@ it("collapses a settled approval into a disclosure row and reveals its detail on
   );
 });
 
+it("says which chat app an approval was answered in", async () => {
+  const words: string[] = [];
+  for (const [answer, answeredIn] of [
+    ["allow", "telegram"],
+    ["deny", "telegram"],
+    ["allow", undefined],
+  ] as const) {
+    await render({
+      kind: "ask",
+      approvalEffectId: "effect-1",
+      text: "Create event Design review?",
+      status: "answered",
+      answer,
+      actions: [
+        { id: "allow", label: "Allow once" },
+        { id: "deny", label: "Deny" },
+      ],
+      answeredIn,
+    });
+    words.push(container.textContent!);
+  }
+  expect(words).toEqual([
+    "Create event Design reviewAllowed once · Telegram",
+    "Create event Design reviewDenied · Telegram",
+    "Create event Design reviewAllowed once",
+  ]);
+});
+
 it("adds what reading an approved write back showed, and nothing when it was not checked", async () => {
   for (const detail of [undefined, "Summary: Design review"]) {
     const words: string[] = [];

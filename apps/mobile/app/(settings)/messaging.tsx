@@ -24,7 +24,11 @@ import type { ViewProps } from "react-native";
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { NativeActionButton } from "../../components/native/native-action-button";
 import { NativeSymbol } from "../../components/native/native-symbol";
-import { SettingsGroup, SettingsRow } from "../../components/settings/settings-group";
+import {
+  SettingsGroup,
+  SettingsRow,
+  SettingsSwitch,
+} from "../../components/settings/settings-group";
 import { LoadFailure } from "../../components/ui/load-failure";
 import { MenuPickerMenu } from "../../components/ui/menu-picker";
 import { selectedSpaceId, subscribeSpaceSelection } from "../../lib/api/api";
@@ -139,6 +143,8 @@ export default function MessagingSettings() {
     },
   });
   const busy = change.pending;
+  // The switch shows the change being saved until the read after it is back.
+  const [approvalsSet, setApprovalsSet] = useState<{ identityId: string; enabled: boolean }>();
   // A code request that was superseded keeps its failure to itself.
   const issueError = issue.error && issue.input?.request.isCurrent() ? issue.error : null;
   const failed = change.error ?? issueError;
@@ -507,6 +513,24 @@ export default function MessagingSettings() {
       )}
     />,
     linkCode(`identity:${identity.id}`),
+    identity.approvals === undefined ? null : (
+      <SettingsSwitch
+        key={`approvals:${identity.id}`}
+        label={t`Approve from ${ph({ app: messagingProviderName(identity.provider) })}`}
+        detail={t`Anyone who can open this chat account can approve.`}
+        value={
+          busy && approvalsSet?.identityId === identity.id
+            ? approvalsSet.enabled
+            : identity.approvals
+        }
+        disabled={busy}
+        onChange={(enabled) => {
+          const input = { identityId: identity.id, enabled };
+          setApprovalsSet(input);
+          act((send) => send("messaging/identities/setApprovals", input));
+        }}
+      />
+    ),
   ];
   const respond = (onRespond: (accept: boolean, send: SaveSend) => Promise<unknown>) => (
     <View style={styles.actions}>

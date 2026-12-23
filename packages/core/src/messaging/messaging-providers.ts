@@ -22,6 +22,11 @@ export function messagingProviderName(provider: string): string {
   return PROVIDER_NAMES[provider] ?? provider;
 }
 
+/** How a card was answered, and in which chat app when that was not here: "Denied · Telegram". */
+export function answeredInLabel(label: string, chatApp: string | undefined): string {
+  return chatApp ? `${label} · ${messagingProviderName(chatApp)}` : label;
+}
+
 /** A chat app one of the person's bots answers: their own link, or a workspace's channels. */
 export type BotChatConnection = { botId: string; provider: string; replyOnly?: boolean };
 

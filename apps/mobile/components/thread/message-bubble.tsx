@@ -4,6 +4,7 @@ import type { LoginFieldInput, MessageBlock } from "@rakazo/contracts";
 import { isAttachmentAudioMimeType } from "@rakazo/contracts";
 import type { ChildBotBlock, PeerExchange } from "@rakazo/core";
 import {
+  answeredInLabel,
   askDetailIsMarkdown,
   blockNextSteps,
   isApprovalAskBlock,
@@ -488,11 +489,9 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
         {isSettledApproval(askBlock) ? (
           <SettledApprovalRow
             askBlock={askBlock}
-            statusLabel={formatApprovalAnswer(
-              askBlock.answer,
-              askBlock.actions,
-              true,
-              askBlock.forTask,
+            statusLabel={answeredInLabel(
+              formatApprovalAnswer(askBlock.answer, askBlock.actions, true, askBlock.forTask),
+              askBlock.answeredIn,
             )}
             tokens={tokens}
             actionProps={actionProps}

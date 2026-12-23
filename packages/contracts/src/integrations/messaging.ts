@@ -14,6 +14,11 @@ export const MessagingLinkedIdentitySchema = z.object({
   workspaceSpaceId: Id.optional(),
   /** The chat app refused the latest reply because its message allowance is used up. */
   quotaExhausted: z.boolean().optional(),
+  /**
+   * Whether this person answers approvals from this chat app with its buttons. Absent where the
+   * chat app has none or the server keeps it off, so there is nothing to turn on.
+   */
+  approvals: z.boolean().optional(),
 });
 
 const MessagingBotChoiceSchema = z.object({

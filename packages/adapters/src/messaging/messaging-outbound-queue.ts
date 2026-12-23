@@ -19,6 +19,7 @@ import {
 } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { isLinkedChat } from "../threads/linked-chat-thread.js";
+import { ChatApprovals } from "./approvals/chat-approvals.js";
 import { MessagingSendError, providerOfThreadId } from "./chat-sdk-surface.js";
 import {
   applyMessagingOutboundStatus,
@@ -28,6 +29,9 @@ import {
   pruneStaleDeliveryReceipts,
 } from "./messaging-delivery-status.js";
 import { attachmentLoader, fileArtifactId } from "./outbound-files.js";
+import { connectInvitePair, isUnsolicitedDirectKey } from "./outbound-keys.js";
+import type { OutboundLane } from "./outbound-lane.js";
+import { laneKey, laneOf, laneWhere, lockLane } from "./outbound-lane.js";
 
 /**
  * Margin under vendor consecutive-outbound caps (sendblue enforces one hard):
@@ -81,9 +85,6 @@ const SEND_ORDER: Prisma.MessagingOutboundOrderByWithRelationInput[] = [
   { createdAt: "asc" },
   { id: "asc" },
 ];
-
-/** One conversation's queue: a person's direct messages, or one provider thread. */
-export type OutboundLane = { identityId: string } | { identityId: null; threadId: string };
 
 export type OutboundRow = Omit<Prisma.MessagingOutboundCreateManyInput, "createdAt">;
 
@@ -139,7 +140,14 @@ type IdentityRow = {
 
 /** What became of one claimed row's send. */
 type SendOutcome =
-  | { kind: "sent"; handle: string; provider: string | null; transport?: string }
+  /** `approvalRunId` is set when it went out as an approval with buttons. */
+  | {
+      kind: "sent";
+      handle: string;
+      provider: string | null;
+      transport?: string;
+      approvalRunId?: string;
+    }
   | { kind: "failed"; errorCode?: string | undefined }
   /** Not sent and not failed: the conversation waits (sendblue cap or paused connection). */
   | { kind: "held" }
@@ -155,9 +163,12 @@ type SendOutcome =
  */
 export class MessagingOutboundQueue {
   private readonly outage: DatabaseOutage;
+  /** The approvals among these messages that carry buttons. */
+  readonly approvals: ChatApprovals;
 
   constructor(protected readonly deps: MessagingDeliveryDeps) {
     this.outage = deps.outage ?? databaseOutage;
+    this.approvals = new ChatApprovals(deps);
   }
 
   protected platformFor(provider: string) {
@@ -345,6 +356,7 @@ export class MessagingOutboundQueue {
       });
     }
     const last = stalled.at(-1);
+    await this.approvals.sweep(now);
     this.sweepCursor =
       stalled.length === SWEEP_BATCH && last ? { at: last.updatedAt, id: last.id } : undefined;
     if (this.deps.prisma.messagingDeliveryReceipt) {
@@ -414,6 +426,9 @@ export class MessagingOutboundQueue {
         continue;
       }
       await this.settle(row, claimedAt, outcome);
+      // It may have been answered in the app before this message could be found to rewrite.
+      if (outcome.kind === "sent" && outcome.approvalRunId)
+        await this.approvals.settleNow(outcome.approvalRunId);
     }
   }
 
@@ -447,6 +462,7 @@ export class MessagingOutboundQueue {
     if (late.kind !== "sent") return;
     try {
       if (await this.settle(row, claimedAt, late)) await this.send([lane]);
+      if (late.approvalRunId) await this.approvals.settleNow(late.approvalRunId);
     } catch (error) {
       this.reportFailure("messaging late send bookkeeping error", error);
     }
@@ -730,6 +746,12 @@ export class MessagingOutboundQueue {
       )
         return { kind: "held" };
       const threadId = await this.resolveDirectThread(identity, context);
+      const approval = await this.approvals.send(row, identity, threadId, context);
+      if (approval) {
+        await this.countOutbound(identity);
+        const { handle, runId } = approval;
+        return { kind: "sent", handle, provider: identity.provider, approvalRunId: runId };
+      }
       const invitePair = connectInvitePair(row.idempotencyKey);
       if (invitePair) {
         const result = await this.sendConnectInvite(
@@ -916,38 +938,6 @@ export class MessagingOutboundQueue {
 }
 
 /**
- * Every writer and sender of one conversation serializes here: on the person's messaging
- * identity or the group's channel row, which the previous release locks too, and on an advisory
- * lock for threads with no such row (team chat). Always in that order.
- */
-export async function lockLane(tx: Prisma.TransactionClient, lane: OutboundLane): Promise<Date> {
-  if (lane.identityId === null)
-    await tx.$queryRaw`SELECT id FROM messaging_channels WHERE "threadId" = ${lane.threadId} FOR UPDATE`;
-  else
-    await tx.$queryRaw`SELECT id FROM messaging_identities WHERE id = ${lane.identityId} FOR UPDATE`;
-  // Stop receipts must use the same clock as inbound arrivals, even across different hosts.
-  const [{ now }] = await tx.$queryRaw<[{ now: Date }]>`SELECT clock_timestamp() AS "now"
-    FROM pg_advisory_xact_lock(hashtextextended(${`messaging_outbound:${laneKey(lane)}`}, 0))`;
-  return now;
-}
-
-function laneKey(lane: OutboundLane): string {
-  return lane.identityId === null ? `thread:${lane.threadId}` : `dm:${lane.identityId}`;
-}
-
-function laneWhere(lane: OutboundLane): Prisma.MessagingOutboundWhereInput {
-  return lane.identityId === null
-    ? { identityId: null, threadId: lane.threadId }
-    : { identityId: lane.identityId };
-}
-
-function laneOf(row: { identityId: string | null; threadId: string | null }): OutboundLane | null {
-  if (row.identityId) return { identityId: row.identityId };
-  if (row.threadId) return { identityId: null, threadId: row.threadId };
-  return null;
-}
-
-/**
  * The send's outcome, or `unsettled` when it is still running at the deadline; the outcome of a
  * call that settles after that goes to `late`.
  */
@@ -974,25 +964,6 @@ async function settleBy(
   } finally {
     clearTimeout(timer);
   }
-}
-
-/** `connect:{requesterBotId}:{targetBotId}`: agent-connection approval DMs. */
-function connectInvitePair(
-  idempotencyKey: string,
-): { requesterBotId: string; targetBotId: string } | null {
-  const match = /^connect:([^:]+):([^:]+)$/.exec(idempotencyKey);
-  if (!match) return null;
-  return { requesterBotId: match[1]!, targetBotId: match[2]! };
-}
-
-/** Outbox keys for unsolicited DMs that reply-only platforms keep inside Rakazo. */
-function isUnsolicitedDirectKey(idempotencyKey: string): boolean {
-  return (
-    idempotencyKey.startsWith("routine:") ||
-    idempotencyKey.startsWith("connect:") ||
-    idempotencyKey.startsWith("command:connected:") ||
-    idempotencyKey.startsWith("invite:")
-  );
 }
 
 export { applyMessagingOutboundStatus };

@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type {
   AdapterContext,
+  MessagingApprovalMessage,
+  MessagingApprovalPost,
   MessagingInboundEvent,
   MessagingInboundMessage,
   MessagingPlatformDescriptor,
@@ -550,6 +552,25 @@ export class PersonalLinqMessagingSurface implements MessagingSurface {
     const prefix = `${loaded.id}:`;
     const rawHandle = handle.startsWith(prefix) ? handle.slice(prefix.length) : handle;
     await entry.surface.acknowledge(scoped.rawThreadId, rawHandle, context);
+  }
+
+  // Linq has no approval buttons, so these are the other platforms' alone.
+  async postApproval(post: MessagingApprovalPost, context: AdapterContext) {
+    return (await this.fallback?.postApproval?.(post, context)) ?? null;
+  }
+
+  async settleApproval(
+    message: MessagingApprovalMessage & { handle: string },
+    context: AdapterContext,
+  ): Promise<void> {
+    await this.fallback?.settleApproval?.(message, context);
+  }
+
+  async answerPress(
+    press: { provider: string; pressId: string; text: string },
+    context: AdapterContext,
+  ): Promise<void> {
+    await this.fallback?.answerPress?.(press, context);
   }
 
   private async dispatchInstallationWebhook(

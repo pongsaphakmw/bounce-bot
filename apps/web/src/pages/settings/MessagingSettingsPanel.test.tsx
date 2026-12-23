@@ -17,7 +17,7 @@ const messaging = vi.hoisted(() => ({
   },
   channels: { list: vi.fn(async () => []), respond: vi.fn(), leave: vi.fn() },
   connections: { list: vi.fn(async () => []), respond: vi.fn(), revoke: vi.fn() },
-  identities: { unlink: vi.fn(), setBot: vi.fn() },
+  identities: { unlink: vi.fn(), setBot: vi.fn(), setApprovals: vi.fn() },
   personal: {
     list: vi.fn(async () => ({ available: false, connections: [] })),
     prepare: vi.fn(async () => ({
@@ -117,6 +117,21 @@ vi.mock("@rakazo/ui-web", () => {
     DropdownMenuSub: Pass,
     DropdownMenuSubContent: Pass,
     SectionHeading: Pass,
+    Label: Pass,
+    Switch: ({
+      checked,
+      onCheckedChange,
+    }: {
+      checked: boolean;
+      onCheckedChange: (checked: boolean) => void;
+    }) => (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onCheckedChange(!checked)}
+      />
+    ),
     cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
     toast: { error: vi.fn(), success: vi.fn() },
     DropdownMenuTrigger: ({
@@ -151,7 +166,7 @@ const identity = {
   botName: "Chief",
 };
 
-function statusWith(identities: (typeof identity)[]) {
+function statusWith(identities: (typeof identity & { approvals?: boolean })[]) {
   return { enabled: true, providers: ["telegram"], openSignup: false, identities };
 }
 
@@ -301,6 +316,27 @@ it("lists a chat app linked from the chat app without reopening the dialog", asy
 
   expect(container.textContent).toContain("424242");
   expect(container.querySelector('[data-testid="messaging-link-code"]')).toBeNull();
+});
+
+it("lets each linked account that can show approvals answer them, and no other", async () => {
+  const line = { ...identity, id: "mi-2", provider: "line", address: "U1" };
+  messaging.status.mockResolvedValue({
+    ...statusWith([{ ...identity, approvals: false }, line]),
+    providers: ["telegram", "line"],
+  });
+  await renderOverlay();
+  const switches = () => [...container.querySelectorAll('[role="switch"]')];
+  expect(switches().map((item) => item.getAttribute("aria-checked"))).toEqual(["false"]);
+  expect(container.textContent).toContain("Approve from Telegram");
+
+  messaging.status.mockResolvedValue(statusWith([{ ...identity, approvals: true }]));
+  await act(async () => (switches()[0] as HTMLButtonElement).click());
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(messaging.identities.setApprovals).toHaveBeenCalledWith({
+    identityId: "mi-1",
+    enabled: true,
+  });
+  expect(switches().map((item) => item.getAttribute("aria-checked"))).toEqual(["true"]);
 });
 
 it("stops polling once the link code expires", async () => {

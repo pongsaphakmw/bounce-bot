@@ -227,8 +227,15 @@ export const MessageBlock = z.discriminatedUnion("kind", [
      * of its run, and whether it was. Its recorded answer stays "allow", which older apps know.
      */
     forTask: z.enum(["offered", "allowed"]).optional(),
+    /**
+     * On an approval, everything it asks for is in this card's own text, uncut and unredacted, and
+     * nothing on it needs the app: a linked chat app may offer to answer it.
+     */
+    chatAppMayAnswer: z.literal(true).optional(),
     status: z.enum(["pending", "answered"]).optional(),
     answer: z.string().optional(),
+    /** On an approval, the chat app it was answered from; absent when it was answered in the app. */
+    answeredIn: z.string().max(64).optional(),
     /** Composer message that durably records this answer; absent on older or card-only replies. */
     answerMessageId: z.string().optional(),
     /** A secret request the user dismissed instead of answering. */

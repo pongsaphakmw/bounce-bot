@@ -82,6 +82,8 @@ export type ApprovalCardOptions = {
   allowOutgoingDraft?: boolean;
   /** What a connected app's tool says a call of it does; our own tools go by their names. */
   outcome?: ConnectorTool["outcome"];
+  /** A linked chat app may ask about this kind of call; the card's text decides about this one. */
+  chatAppMayAsk?: boolean;
 };
 
 export function buildApprovalAskBlock(
@@ -629,7 +631,7 @@ function objectArguments(value: unknown): Record<string, unknown> {
  * provider makes of it is unknown, so the card shows it as written. Undefined when readable or
  * empty.
  */
-function unparsedArguments(item: unknown, batch: ToolBatch): unknown {
+export function unparsedArguments(item: unknown, batch: ToolBatch): unknown {
   if (item == null) return undefined;
   if (typeof item !== "object" || Array.isArray(item)) return item;
   const value = (item as Record<string, unknown>)[batch.arguments];

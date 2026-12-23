@@ -36,11 +36,7 @@ import { OwnerChatMovedError } from "../threads/linked-chat-thread.js";
 import { ChatSdkMessagingSurface, MessagingSendError } from "./chat-sdk-surface.js";
 import { InstalledMessagingSurface } from "./installed-messaging-surface.js";
 import { MessagingDelivery } from "./messaging-delivery.js";
-import type {
-  MessagingDeliveryDeps,
-  OutboundLane,
-  OutboundRow,
-} from "./messaging-outbound-queue.js";
+import type { MessagingDeliveryDeps, OutboundRow } from "./messaging-outbound-queue.js";
 import {
   applyMessagingOutboundStatus,
   MESSAGING_DM_OUTBOUND_CAP,
@@ -49,6 +45,7 @@ import {
   MESSAGING_SEND_TIMEOUT_MS,
 } from "./messaging-outbound-queue.js";
 import { messagingPlatformsFromEnv } from "./messaging-platforms.js";
+import type { OutboundLane } from "./outbound-lane.js";
 
 type Where = Record<string, unknown>;
 
@@ -521,6 +518,10 @@ function createPrisma(world: World, jobs: ReturnType<typeof createJobs>) {
         world.outbound.splice(0, Infinity, ...kept);
         return { count };
       }),
+    },
+    chatApprovalOffer: {
+      findMany: vi.fn(async () => []),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
     },
     messagingDeliveryReceipt: {
       findUnique: vi.fn(

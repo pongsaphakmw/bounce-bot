@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { TelegramAdapter, TelegramFormatConverter } from "@chat-adapter/telegram";
+import type { TelegramAdapter } from "@chat-adapter/telegram";
+import { TelegramFormatConverter } from "@chat-adapter/telegram";
 import type { MessagingOutbound } from "@rakazo/adapter-kit";
 import { deadlineSignal, withAbort } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
@@ -20,6 +21,7 @@ import {
   defineMessagingPlatform,
   stringField,
 } from "../../../messaging/messaging-platform-descriptor.js";
+import { TELEGRAM_TEXT_LIMIT, TelegramApprovalAdapter } from "./telegram-approvals.js";
 
 /**
  * Both the token and the secret are required: without the secret token the adapter accepts
@@ -131,7 +133,14 @@ function telegramPlatform(
       return adapter.verifiedLinkAddress;
     },
     resolveAddress: (signal) => adapter.resolveLinkAddress(signal),
-    capabilities: { direct: true, groups: options.groups, receipt: null, files: true },
+    capabilities: {
+      direct: true,
+      groups: options.groups,
+      receipt: null,
+      files: true,
+      approvalButtons: true,
+    },
+    approvals: adapter.approvals,
     ...withTelegramRedelivery(adapter),
     ...telegramGroupHooks(adapter),
     isPermanentSendError: isTelegramBlocked,
@@ -193,7 +202,7 @@ export function telegramFallbackText(
 }
 
 /** Authenticated linking identity and plain-text rendering absent from the SDK surface. */
-class TelegramAdapterWithLinkAddresses extends TelegramAdapter {
+class TelegramAdapterWithLinkAddresses extends TelegramApprovalAdapter {
   verifiedLinkAddress: string | undefined;
   private addressLookup: Promise<string | undefined> | undefined;
   private nextAddressLookupAt = 0;
@@ -280,9 +289,6 @@ export function telegramPayloads(markdown: string): string[] {
 function isTelegramBlocked(error: unknown): boolean {
   return error instanceof Error && error.name === "PermissionError";
 }
-
-/** Telegram caps a text message at 4096 UTF-16 units. */
-const TELEGRAM_TEXT_LIMIT = 4096;
 
 /** Telegram Bot API limits: photos up to 10 MB, any upload up to 50 MB. */
 const TELEGRAM_PHOTO_MAX_BYTES = 10_000_000;

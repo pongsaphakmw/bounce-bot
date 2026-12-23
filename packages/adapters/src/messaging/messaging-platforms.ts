@@ -1,4 +1,5 @@
 import type { MessagingOutbound } from "@rakazo/adapter-kit";
+import { parseEnvFlag } from "@rakazo/core";
 import { isVitestRuntime } from "@rakazo/core/node/test-runtime";
 import { getLogger } from "@rakazo/logging";
 import { parseMarkdown } from "chat";
@@ -55,6 +56,8 @@ export type MessagingEnvironmentValues = {
   apiUrl?: string | undefined;
   /** The origin vendors that push delivery status call back to: the published one, else API_URL. */
   inboundOrigin?: string | undefined;
+  /** False keeps approvals out of every chat app. */
+  approvalButtons?: boolean | undefined;
 } & { [K in keyof PlatformValues]?: PlatformValues[K] | undefined };
 
 const definitions = Object.values(messagingPlatforms) as MessagingPlatformDefinition[];
@@ -66,6 +69,11 @@ export function messagingEnvFromProcess(
   const values: Record<string, unknown> = {
     apiUrl: clean(env.API_URL),
     inboundOrigin: inboundOrigin(env) ?? clean(env.API_URL),
+    approvalButtons: parseEnvFlag(
+      "MESSAGING_APPROVALS_ENABLED",
+      env.MESSAGING_APPROVALS_ENABLED,
+      true,
+    ),
   };
   for (const definition of definitions) {
     for (const [option, binding] of Object.entries(definition.env)) {
@@ -94,7 +102,8 @@ export function messagingPlatformsFromEnv(
   options: MessagingMountOptions = {},
 ): MessagingPlatform[] {
   const values = env as MessagingEnvValues<MessagingEnvBindings>;
-  const context = { ...options, inboundOrigin: env.inboundOrigin };
+  const { inboundOrigin, approvalButtons } = env;
+  const context = { ...options, inboundOrigin, approvalButtons };
   const platforms: MessagingPlatform[] = [];
   for (const definition of definitions) {
     const defaultMounted = requiredSettings(definition.env).every((option) => values[option]);

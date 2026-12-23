@@ -10,6 +10,7 @@ import {
   BOT_INSTRUCTIONS_MAX_LENGTH,
 } from "@rakazo/contracts";
 import {
+  answeredInLabel,
   approvalCardActions,
   approvalMenuAnswers,
   askDetailIsMarkdown,
@@ -377,11 +378,14 @@ function PromptAskCard({
       ? t`Picked up`
       : block.expired
         ? t`Expired`
-        : formatAnsweredState(
-            displayedAnswer,
-            true,
-            approvalActions?.find((action) => action.id === displayedAnswer)?.outcome,
-            askActions,
+        : answeredInLabel(
+            formatAnsweredState(
+              displayedAnswer,
+              true,
+              approvalActions?.find((action) => action.id === displayedAnswer)?.outcome,
+              askActions,
+            ),
+            block.answeredIn,
           );
     const title = approvalOutcomeLabel(block.outcome) ?? settledApprovalTitle(block.text);
     const icon = accepted ? (

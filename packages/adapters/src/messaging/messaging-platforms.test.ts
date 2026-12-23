@@ -445,9 +445,23 @@ describe("messagingPlatformsFromEnv", () => {
       groups: true,
       receipt: null,
       files: true,
+      approvalButtons: true,
     });
     expect(capabilities.lark).toEqual({ direct: true, groups: false, receipt: null });
     expect(capabilities.photon).toEqual({ direct: true, groups: false, receipt: "typing" });
+  });
+
+  it("shows approvals with buttons on Telegram alone, and nowhere when the operator says so", () => {
+    const shown = (env: MessagingEnvironmentValues) =>
+      messagingPlatformsFromEnv(env)
+        .filter((platform) => platform.capabilities.approvalButtons)
+        .map((platform) => platform.provider);
+    expect(shown(fullEnv)).toEqual(["telegram"]);
+    const process = (flag?: string) =>
+      messagingEnvFromProcess({ MESSAGING_APPROVALS_ENABLED: flag });
+    expect(process().approvalButtons).toBe(true);
+    expect(process("false").approvalButtons).toBe(false);
+    expect(shown({ ...fullEnv, approvalButtons: process("false").approvalButtons })).toEqual([]);
   });
 });
 

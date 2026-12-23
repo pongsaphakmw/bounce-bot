@@ -1,5 +1,7 @@
 import type {
   AdapterContext,
+  MessagingApprovalMessage,
+  MessagingApprovalPost,
   MessagingInboundEvent,
   MessagingPlatformDescriptor,
   MessagingSendRequest,
@@ -178,11 +180,7 @@ export class DeploymentMessagingSurface implements MessagingSurface {
     const provider = providerOfThreadId(request.threadId);
     const resolved = await this.resolveProviderSurface(provider);
     if (resolved.kind === "paused") {
-      throw new MessagingSendError(new Error(`Messaging provider ${provider} is paused`), {
-        permanent: false,
-        retryAfterMs: null,
-        paused: true,
-      });
+      throw pausedError(provider);
     }
     if (resolved.kind === "managed") return resolved.surface.sendToThread(request, context);
     if (!this.fallback)
@@ -193,11 +191,7 @@ export class DeploymentMessagingSurface implements MessagingSurface {
   async openDirectThread(provider: string, address: string, context: AdapterContext) {
     const resolved = await this.resolveProviderSurface(provider);
     if (resolved.kind === "paused") {
-      throw new MessagingSendError(new Error(`Messaging provider ${provider} is paused`), {
-        permanent: false,
-        retryAfterMs: null,
-        paused: true,
-      });
+      throw pausedError(provider);
     }
     if (resolved.kind === "managed") {
       return resolved.surface.openDirectThread(provider, address, context);
@@ -236,6 +230,33 @@ export class DeploymentMessagingSurface implements MessagingSurface {
     if (resolved.kind === "paused") return true;
     if (resolved.kind === "managed") return resolved.surface.canSendDirect(provider, target);
     return (await this.fallback?.canSendDirect?.(provider, target)) ?? true;
+  }
+
+  async postApproval(post: MessagingApprovalPost, context: AdapterContext) {
+    const surface = await this.approvalSurface(providerOfThreadId(post.threadId));
+    return (await surface?.postApproval?.(post, context)) ?? null;
+  }
+
+  async settleApproval(
+    message: MessagingApprovalMessage & { handle: string },
+    context: AdapterContext,
+  ): Promise<void> {
+    const surface = await this.approvalSurface(providerOfThreadId(message.threadId));
+    await surface?.settleApproval?.(message, context);
+  }
+
+  async answerPress(
+    press: { provider: string; pressId: string; text: string },
+    context: AdapterContext,
+  ): Promise<void> {
+    const surface = await this.approvalSurface(press.provider);
+    await surface?.answerPress?.(press, context);
+  }
+
+  private async approvalSurface(provider: string): Promise<MessagingSurface | undefined> {
+    const resolved = await this.resolveProviderSurface(provider);
+    if (resolved.kind === "paused") throw pausedError(provider);
+    return resolved.kind === "managed" ? resolved.surface : this.fallback;
   }
 
   private async dispatchManagedWebhook(provider: string, request: Request): Promise<Response> {
@@ -328,4 +349,13 @@ export class DeploymentMessagingSurface implements MessagingSurface {
       address: platform.address,
     };
   }
+}
+
+/** A paused connection's sends wait until it is enabled again. */
+function pausedError(provider: string): MessagingSendError {
+  return new MessagingSendError(new Error(`Messaging provider ${provider} is paused`), {
+    permanent: false,
+    retryAfterMs: null,
+    paused: true,
+  });
 }

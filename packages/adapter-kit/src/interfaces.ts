@@ -75,6 +75,7 @@ import type {
   SemanticMemorySaveRequest,
 } from "./memory.js";
 import type {
+  MessagingApprovalSurface,
   MessagingInboundEvent,
   MessagingInboundMessage,
   MessagingPlatformDescriptor,
@@ -834,7 +835,7 @@ export interface VoiceProvider {
  * orchestration never sees platform wire formats. Webhook verification and
  * payload translation live behind handleWebhook, per platform.
  */
-export interface MessagingSurface {
+export interface MessagingSurface extends MessagingApprovalSurface {
   describe(): AdapterDescriptor<{ providers: string[] }>;
   /** Enabled platforms and what each supports. */
   platforms(): MessagingPlatformDescriptor[];

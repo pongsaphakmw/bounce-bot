@@ -2,12 +2,14 @@ import { messagingReplyJobKey } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
 import { externalConversationAsksPath, pageWebAppUrl } from "@rakazo/contracts";
 import {
+  approvalCardExpires,
   BACKGROUND_HELPER_TRIGGER,
   BOT_MESSAGE_MAX_HOPS,
   botMessageHopExhausted,
   chatAppAskText,
   chatAppCardText,
   chatAppTakeoverText,
+  isApprovalAskBlock,
   nextBotMessageHop,
   pageLink,
   pageLinksAsTitles,
@@ -43,9 +45,11 @@ import {
   OwnerChatMovedError,
 } from "../threads/linked-chat-thread.js";
 import { loadBotMessageContext } from "./bot-messages.js";
-import type { OutboundLane, OutboundRow } from "./messaging-outbound-queue.js";
-import { lockLane, MessagingOutboundQueue } from "./messaging-outbound-queue.js";
+import type { OutboundRow } from "./messaging-outbound-queue.js";
+import { MessagingOutboundQueue } from "./messaging-outbound-queue.js";
 import { attributedReply, splitOutboundBody } from "./messaging-platforms.js";
+import type { OutboundLane } from "./outbound-lane.js";
+import { lockLane } from "./outbound-lane.js";
 import type { TeamChatReply } from "./team-chat/team-chat-delivery.js";
 import { loadTeamChatReply } from "./team-chat/team-chat-delivery.js";
 import { resolveMessagingThreadId } from "./team-chat/team-chat-messaging.js";
@@ -170,7 +174,7 @@ export class MessagingDelivery extends MessagingOutboundQueue {
           run.routineReplyIdentityId &&
           (await this.deps.prisma.$transaction((tx) => isLinkedChat(tx, run)))
         ) {
-          const lane = await this.recordDirectRun(run, false, false, true);
+          const lane = await this.recordDirectRun(run, false, undefined, true);
           if (lane) lanes.push(lane);
         }
       } else if (run.trigger === "messaging") {
@@ -218,12 +222,17 @@ export class MessagingDelivery extends MessagingOutboundQueue {
           (run.status === "failed" ||
             (await loadBotMessageContext(this.deps.prisma, run.sourceMessageId))
               ?.repliesToRequest === true);
-        const direct = await this.recordDirectRun(run, false, !news, true);
+        const direct = await this.recordDirectRun(run, false, news ? undefined : "asks", true);
         if (direct) lanes.push(direct);
         if ((run.status === "completed" || run.status === "failed") && inTeamChat) {
           const delegated = await this.recordDelegatedReply(run);
           if (delegated) lanes.push(delegated);
         }
+      }
+      if (!options.progress && (await this.waitsUnattended(run))) {
+        const reply = { routineReplyMessageId: null, routineReplyIdentityId: null };
+        const lane = await this.recordDirectRun({ ...run, ...reply }, false, "approvals", true);
+        if (lane) lanes.push(lane);
       }
       if (!options.progress) {
         if (run.trigger === "messaging" || run.trigger === "helper_result") {
@@ -247,6 +256,29 @@ export class MessagingDelivery extends MessagingOutboundQueue {
   }
 
   /**
+   * Whether an unattended run, which skips a step nobody approves in time, waits on someone who
+   * answers approvals from their linked chat. Its approval goes there; nothing else of it does.
+   */
+  private async waitsUnattended(
+    run: Prisma.RunGetPayload<{ include: { externalMessage: true } }>,
+  ): Promise<boolean> {
+    // A delegated run already asks in its owner's linked chat.
+    const { status, trigger, botId, userId } = run;
+    if (status !== "waiting_input" || trigger === "bot_message" || !approvalCardExpires(trigger))
+      return false;
+    if (run.externalMessage) return false;
+    const identity = await this.deps.prisma.messagingIdentity.findUnique({
+      where: { botId_userId: { botId, userId } },
+      select: { provider: true, answersApprovals: true },
+    });
+    return (
+      identity?.answersApprovals === true &&
+      (await this.approvals.offered(identity.provider)) &&
+      (await this.deps.prisma.$transaction((tx) => isLinkedChat(tx, run)))
+    );
+  }
+
+  /**
    * A 1:1 messaging run's messages, and a delegated run's, go to the bot's linked chat. One row
    * per platform-sized part, then one per image or file, so a retry re-sends only the parts that
    * failed. `progress` sends a running run's interim messages up to the first other message that
@@ -267,7 +299,7 @@ export class MessagingDelivery extends MessagingOutboundQueue {
       routineReplyIdentityId?: string | null;
     },
     progress: boolean,
-    onlyAsks = false,
+    only?: "asks" | "approvals",
     unsolicited = false,
   ): Promise<OutboundLane | undefined> {
     // The linked DM is one person's chat: the owner's for a shared chat, the member's for their
@@ -297,7 +329,7 @@ export class MessagingDelivery extends MessagingOutboundQueue {
     // pending with nothing to resume, so the chat app is not asked it.
     const asks = !TERMINAL_RUN.includes(run.status);
     const rowsByMessage = messages.map((message) => {
-      const body = extractText(onlyAsks ? askBlocks(message) : message.blocks, linkedPages, {
+      const body = extractText(only ? askBlocks(message, only) : message.blocks, linkedPages, {
         asks,
         appCards: true,
         pageLink: this.pageLink(run.spaceId, platform),
@@ -315,7 +347,7 @@ export class MessagingDelivery extends MessagingOutboundQueue {
           body: part,
           sourceMessageId: message.id,
         })),
-        files: (platform?.capabilities.files && !onlyAsks && !run.routineReplyMessageId
+        files: (platform?.capabilities.files && !only && !run.routineReplyMessageId
           ? extractArtifactIds(message.blocks)
           : []
         ).map((artifactId) => ({
@@ -879,10 +911,15 @@ function textBlocks(blocks: unknown): string[] {
 }
 
 /** Pages the run's replies already link by name, so their cards add nothing more. */
-/** The blocks that wait on the owner: a question, or a screen to take over. */
-function askBlocks(message: { id: string; blocks: unknown }): MessageBlock[] {
-  return storedMessageBlocks(message).filter(
-    (block) => block.kind === "ask" || block.kind === "computer",
+/** The blocks that wait on the owner: a question, or a screen to take over; or approvals alone. */
+function askBlocks(
+  message: { id: string; blocks: unknown },
+  only: "asks" | "approvals",
+): MessageBlock[] {
+  return storedMessageBlocks(message).filter((block) =>
+    only === "approvals"
+      ? isApprovalAskBlock(block)
+      : block.kind === "ask" || block.kind === "computer",
   );
 }
 

@@ -39,6 +39,7 @@ import {
   uncertainEffectResult,
 } from "../../approvals/approval-effect.js";
 import { resolveCallApproval } from "../../approvals/call-approval.js";
+import { chatAppMayAskAbout } from "../../approvals/chat-app-answerable.js";
 import { RULES_UNCHECKED_REASON } from "../../approvals/owner-rule-reasons.js";
 import { reviewRefusalError } from "../../approvals/review-refusal.prompt.js";
 import { pagePaymentPrecheck, paysWithWallet } from "../../billing/spending-gate.js";
@@ -390,6 +391,29 @@ export async function gateToolCall(
     !toolRequiresApproval(name, viaConnector);
   // Never ask refuses a capture that outside content could have requested.
   const outsideScreenshot = attachesScreenshot && request.heldForApproval;
+  const target = {
+    tools: approvalToolNames.map((toolName) => ({
+      name: toolName,
+      aliases: toolName === approvalName ? approvalAliases : undefined,
+      connectorKind:
+        toolName === approvalName
+          ? connectorKind
+          : connectorKindFromToolName(toolName, connectorProviders),
+      readOnly: declaredReadOnlyFor(toolName),
+      vettedRead: vettedReadFor(toolName),
+      connectionId: approvalScope?.connectionId,
+      connectionRevision: approvalScope?.connectionRevision,
+    })),
+    wrapper: batch
+      ? {
+          name,
+          connectorKind,
+          aliases: approvalName === name ? undefined : [approvalName],
+          forceAsk: Boolean(approvalScope),
+        }
+      : undefined,
+    site: fetchSite,
+  };
   const cardOptions: ApprovalCardOptions = {
     batch: connectorTool?.batch,
     // A standing rule from this card would allow attachments without changing screen permissions.
@@ -401,6 +425,8 @@ export async function gateToolCall(
       ctx.source.ownerStartedRun &&
       !ctx.source.messagingChannelRun &&
       !ctx.thread.groupId,
+    chatAppMayAsk:
+      !mandatoryInAnyRun && !attachesScreenshot && chatAppMayAskAbout(name, viaConnector, target),
   };
   const { resolved: approvalResolved, offersTask } = await resolveCallApproval(ctx, {
     name,
@@ -412,29 +438,7 @@ export async function gateToolCall(
     alwaysAsks: mandatoryInAnyRun || redoAsks,
     ignoresAllowRules,
     unidentifiedAction,
-    target: {
-      tools: approvalToolNames.map((toolName) => ({
-        name: toolName,
-        aliases: toolName === approvalName ? approvalAliases : undefined,
-        connectorKind:
-          toolName === approvalName
-            ? connectorKind
-            : connectorKindFromToolName(toolName, connectorProviders),
-        readOnly: declaredReadOnlyFor(toolName),
-        vettedRead: vettedReadFor(toolName),
-        connectionId: approvalScope?.connectionId,
-        connectionRevision: approvalScope?.connectionRevision,
-      })),
-      wrapper: batch
-        ? {
-            name,
-            connectorKind,
-            aliases: approvalName === name ? undefined : [approvalName],
-            forceAsk: Boolean(approvalScope),
-          }
-        : undefined,
-      site: fetchSite,
-    },
+    target,
   });
   const reviewable = mode === "auto" && !mandatoryInAnyRun;
   let checking = reviewable ? await loadCallChecker(ctx) : undefined;
