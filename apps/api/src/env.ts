@@ -143,6 +143,8 @@ export interface AppEnv extends MessagingEnvironmentValues {
   updaterToken: string | undefined;
   screenProxySecret: string;
   sandboxProvider: string;
+  /** Computers were not turned off, yet the environment cannot run them. */
+  computersMisconfigured: boolean;
   cloudAgentProvider: string;
   cloudAgentSpaceId: string | undefined;
   cursorApiKey: string | undefined;
@@ -448,6 +450,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     updaterToken: optional(source.RAKAZO_UPDATER_TOKEN),
     screenProxySecret: resolveScreenProxySecret(source),
     sandboxProvider,
+    computersMisconfigured:
+      sandboxProvider === "none" &&
+      !["", "none"].includes(source.SANDBOX_PROVIDER?.trim() ?? "docker"),
     cloudAgentProvider,
     cloudAgentSpaceId: optional(source.CLOUD_AGENT_SPACE_ID),
     cursorApiKey: optional(source.CURSOR_API_KEY),

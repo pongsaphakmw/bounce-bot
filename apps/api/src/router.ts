@@ -232,6 +232,7 @@ export interface RouterDeps {
     defaultProvider: string;
     defaultModel: string;
     deploymentModelConfigured?: boolean;
+    computersMisconfigured?: boolean;
     deploymentModelHostCredentials?: boolean;
     webOrigin: string;
     privacyPolicyUrl?: string;
@@ -324,6 +325,7 @@ export function routerEnv(env: AppEnv): RouterDeps["env"] {
     teamChatJudgeProvider: env.teamChatJudgeProvider,
     teamChatJudgeModel: env.teamChatJudgeModel,
     deploymentModelConfigured: env.deploymentModelConfigured,
+    computersMisconfigured: env.computersMisconfigured,
     deploymentModelHostCredentials: env.deploymentModelHostCredentials,
     webOrigin: env.webOrigin,
     privacyPolicyUrl: env.privacyPolicyUrl,

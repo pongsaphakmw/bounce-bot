@@ -964,6 +964,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["accessGrants/create"],
       ["accessGrants/revoke"],
       ["releaseFreshness"],
+      ["serverHealth"],
       ["preferences/update"],
       ["preferences/adoptTimezone"],
       ["bootstrap"],

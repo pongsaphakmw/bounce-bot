@@ -45,6 +45,48 @@ test("server admins can open the admin tools from one page", async ({ page }, te
   }
 });
 
+test("admins see what is broken on the server", async ({ page }, testInfo) => {
+  await signup(page, `admin-health-${Date.now()}@rakazo.test`, "password12", "Demo Admin");
+  await completeOnboarding(page);
+  await page.route("**/rpc/me", (route) => makeAdmin(route, "me"));
+  await page.route("**/rpc/bootstrap", (route) => makeAdmin(route, "bootstrap"));
+  await page.route("**/rpc/releaseFreshness", (route) => route.fulfill({ json: { json: null } }));
+  let problems = ["model", "jobs"];
+  await page.route("**/rpc/serverHealth", (route) => route.fulfill({ json: { json: problems } }));
+  await page.goto("/admin");
+
+  const model = page.getByText("Bots cannot reply because no model is connected.");
+  await expect(model).toBeVisible();
+  await expect(page.getByRole("link", { name: "Connect a model" })).toHaveAttribute(
+    "href",
+    "/admin/defaults",
+  );
+  const { width, height } = page.viewportSize()!;
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate((theme) => localStorage.setItem("rakazo.uiAppearance", theme), theme);
+    await page.reload();
+    await expect(model).toBeVisible();
+    await captureScreenshot(page, testInfo, `admin-health-${theme}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await captureScreenshot(page, testInfo, `admin-health-${theme}-narrow`);
+    await page.setViewportSize({ width, height });
+  }
+
+  // Fixed rows go away when the admin comes back to the page.
+  problems = [];
+  await refocus(page);
+  await expect(model).toHaveCount(0);
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate((theme) => localStorage.setItem("rakazo.uiAppearance", theme), theme);
+    await page.reload();
+    await expect(page.getByRole("link", { name: "Free access" })).toBeVisible();
+    await captureScreenshot(page, testInfo, `admin-healthy-${theme}`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await captureScreenshot(page, testInfo, `admin-healthy-${theme}-narrow`);
+    await page.setViewportSize({ width, height });
+  }
+});
+
 test("admins see why the updater cannot update the server", async ({ page }, testInfo) => {
   await signup(page, `admin-updater-${Date.now()}@rakazo.test`, "password12", "Demo Admin");
   await completeOnboarding(page);
