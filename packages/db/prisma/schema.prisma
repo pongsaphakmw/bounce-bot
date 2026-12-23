@@ -159,6 +159,7 @@ model User {
   callPushDevices             CallPushDevice[]
   workActivityTokens          WorkActivityToken[]
   desktopPushDevices          DesktopPushDevice[]
+  webPushSubscriptions        WebPushSubscription[]
   workActivityStartTokens     WorkActivityStartToken[]
   trustedLinkSites            TrustedLinkSite[]
   feedbackReports             FeedbackReport[]
@@ -273,6 +274,23 @@ model DesktopPushDevice {
 
   @@index([userId, sessionId])
   @@map("desktop_push_devices")
+}
+
+/// Browsers that get notifications with the page closed, one per sign-in; the id is the digest of
+/// the push service's address for that browser.
+model WebPushSubscription {
+  id String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The session that subscribed; its pushes end with it. No FK, as for push tokens.
+  sessionId String
+  /// The server key the browser subscribed with. A push signed with another key is refused.
+  publicKey String
+  ciphertext String
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, sessionId])
+  @@map("web_push_subscriptions")
 }
 
 model WorkActivityStartToken {
@@ -1234,6 +1252,9 @@ model DeploymentSettings {
   /// Provider id for new computers chosen in Settings; null keeps SANDBOX_PROVIDER.
   computerProvider                String?
   computerProviderCipher          String?
+  /// The key pair that signs pushes to browsers. The server makes it once, on first use.
+  webPushPublicKey                String?
+  webPushPrivateKeyCipher         String?
   createdAt                       DateTime @default(now())
   updatedAt                       DateTime @updatedAt
 

@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { settleWithTimeout } from "@rakazo/core";
 import { useEffect, useRef, useState } from "react";
 import {
   endCallBeforeSignOut,
@@ -6,6 +7,7 @@ import {
   sessionChangedUnderPage,
 } from "../calls/call-session";
 import { clearComposerDrafts } from "../composer/composer-draft";
+import { endWebPush } from "../platform/web-push";
 import { clearSpaceSelection } from "../query/rpc";
 import { authClient } from "./auth";
 import { holdSsoAutoStart } from "./sso-auto-start";
@@ -27,6 +29,9 @@ export async function signOut(destination: string): Promise<void> {
     window.location.reload();
     return;
   }
+  // Before the session ends, since the page may show sign-in from then on. A sign-out that fails
+  // reloads signed in, which turns them on again.
+  await settleWithTimeout(endWebPush(), 2_000);
   // Held before asking: a lost answer can still mean the session ended. A sign-out that really
   // failed reloads signed in, which releases it.
   holdSsoAutoStart();

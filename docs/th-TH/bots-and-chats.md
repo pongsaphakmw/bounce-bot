@@ -51,7 +51,9 @@ bot ตอบด้วยข้อความจัดรูปแบบ ตา
 แล้วแตะ **แก้ไข (Edit)** เพื่อเปิด **การตั้งค่าแชท (Chat settings)**
 
 - **Name** และรูปประจำตัว: เลือกรูปทรงและสี หรืออัปโหลดรูป
-- **Notifications**: **When it finishes or needs input**
+- **Notifications**: **When it finishes or needs input** ถ้าอยากได้รับในเบราว์เซอร์แม้ปิดหน้าเว็บแล้ว ให้เปิด
+  **Settings → General → Notify me when the app is closed** ในเบราว์เซอร์นั้น บน iPhone หรือ iPad
+  ให้เพิ่มเว็บแอปไปที่หน้าจอโฮมก่อน
 - **Open work**: รายการสิ่งที่ต้องทำที่ bot เก็บไว้เอง คุณเพิ่ม ทำเครื่องหมายว่าเสร็จ หรือลบรายการได้
 - **ความจำ (Memory)**: สิ่งที่ bot จดไว้ ดู [ความจำ](./memory.md)
 

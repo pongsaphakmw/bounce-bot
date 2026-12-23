@@ -1,5 +1,11 @@
+import type { WebPushSubscription } from "@rakazo/contracts";
 import { credentialDigest } from "../secrets/credential-digest.js";
-import type { DesktopPushTarget, PushRecord, PushTokenStore } from "./push-token-store.js";
+import type {
+  DesktopPushTarget,
+  PushRecord,
+  PushTokenStore,
+  WebPushTarget,
+} from "./push-token-store.js";
 
 type Row = PushRecord & { userId: string };
 
@@ -63,6 +69,23 @@ export class MemoryPushTokenStore implements PushTokenStore {
         (!written || row.live?.until.getTime() === written.getTime())
       )
         row.live = live ?? undefined;
+  }
+  readonly web = new Map<string, WebPushTarget & { userId: string }>();
+  async saveWeb(userId: string, subscription: WebPushSubscription, publicKey: string) {
+    const id = credentialDigest(subscription.endpoint);
+    const revision = String(++this.revision);
+    this.web.set(id, { ...subscription, id, userId, publicKey, revision });
+    return true;
+  }
+  async webTargets(userId: string): Promise<WebPushTarget[]> {
+    return [...this.web.values()].filter((row) => row.userId === userId);
+  }
+  async hasWebTarget(userId: string) {
+    return (await this.webTargets(userId)).length > 0;
+  }
+  async removeWeb(userId: string, { id, revision }: WebPushTarget) {
+    const row = this.web.get(id);
+    if (row?.userId === userId && row.revision === revision) this.web.delete(id);
   }
   async list(userId: string) {
     return this.rows

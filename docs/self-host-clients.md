@@ -184,6 +184,23 @@ to `sandbox` on the API and worker. The Mac and iOS builds must use the same APN
 The server skips pushes while the desktop chat view can display the Space's live alerts.
 Sign out before switching accounts on the same Mac. Signing out or letting the session expire releases the registration for another account.
 
+## Browser notifications while the app is closed
+
+People turn these on in **Settings → General**, in each browser or in the web app they added to a
+phone's Home Screen. They use standard Web Push, so there is nothing to set up:
+
+- The site needs HTTPS. A development server and the desktop app do not offer them.
+- The server makes its own key pair the first time and keeps it in the database, the private half
+  encrypted with `ENCRYPTION_KEY`. If that key changes, the server makes a new pair, and each
+  browser subscribes again the next time the app is opened there.
+- The API and worker post each notification, encrypted for that browser, to the push service the
+  browser uses, such as Google's for Chrome or Apple's for Safari. Allow outbound HTTPS to it.
+  Private addresses and redirects are refused.
+- iPhones and iPads need iOS or iPadOS 16.4 or later and the app on the Home Screen.
+
+They follow the same rules as phone notifications and show the same text. Signing out, or the
+push service reporting that a browser is gone, removes its subscription.
+
 ## Client updates
 
 Every web build is named by the UTC time it was built (`YYYYMMDDHHMMSS`). The web app sends its

@@ -14,7 +14,7 @@ import { bestEffort, getLogger } from "@rakazo/logging";
 import type { IncomingCallPush, VoipPushProvider } from "../calls/apns-voip.js";
 import { combineSignals } from "../integrations/connector-safety.js";
 import { credentialDigest } from "../secrets/credential-digest.js";
-import type { PushRecord, PushTokenStore } from "./push-token-store.js";
+import type { PushRecord, PushTokenStore, WebPushTarget } from "./push-token-store.js";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
@@ -26,8 +26,8 @@ const EXPO_RECEIPT_DELAY_MS = 15 * 60_000;
 /** APNs or FCM turned down one device, or it got too many pushes; the deployment is fine. */
 const EXPECTED_RECEIPT_ERRORS = new Set(["ProviderError", "MessageRateExceeded"]);
 /** Keeps a push well inside Expo's 4096-byte payload limit. */
-const MAX_PUSH_TITLE_CHARS = 100;
-const MAX_PUSH_BODY_CHARS = 180;
+export const MAX_PUSH_TITLE_CHARS = 100;
+export const MAX_PUSH_BODY_CHARS = 180;
 /** APNs and FCM cap the whole payload at 4096 bytes; multibyte text and the sender thumbnail count. */
 const MAX_PUSH_PAYLOAD_BYTES = 3300;
 export const MAX_EXPO_PUSH_RESPONSE_BYTES = 64 * 1024;
@@ -181,10 +181,22 @@ export interface DesktopPushProvider {
   ): Promise<"sent" | "invalid" | "failed">;
 }
 
+/** Notifications for browsers that asked for them, whether or not a page is open. */
+export interface BrowserPushProvider {
+  send(
+    target: WebPushTarget,
+    message: NotificationMessage,
+    spaceId: string,
+    signal?: AbortSignal,
+  ): Promise<"sent" | "invalid" | "failed">;
+}
+
 export type ExpoPushOptions = {
   voip?: VoipPushProvider;
   /** Reaches desktop apps while they are closed. */
   desktop?: DesktopPushProvider;
+  /** Reaches browsers and the installed web app. */
+  web?: BrowserPushProvider;
   sessionExpiresAt?: PushSessionExpiresAt;
   notificationSounds?: (userId: string) => Promise<boolean>;
   /** Schedules the receipt check; without it receipts are not read. */
@@ -197,6 +209,7 @@ export type ExpoPushOptions = {
 export class ExpoPushProvider implements NotificationProvider {
   private readonly voip?: VoipPushProvider;
   private readonly desktop?: DesktopPushProvider;
+  private readonly web?: BrowserPushProvider;
   private readonly sessionExpiresAt?: PushSessionExpiresAt;
   private readonly notificationSounds?: ExpoPushOptions["notificationSounds"];
   private readonly jobs?: JobPublisher;
@@ -209,6 +222,7 @@ export class ExpoPushProvider implements NotificationProvider {
   ) {
     this.voip = options.voip;
     this.desktop = options.desktop;
+    this.web = options.web;
     this.sessionExpiresAt = options.sessionExpiresAt;
     this.notificationSounds = options.notificationSounds;
     this.jobs = options.jobs;
@@ -233,6 +247,11 @@ export class ExpoPushProvider implements NotificationProvider {
         "check desktop recipients",
         this.tokens.hasDesktopTarget?.(userId, spaceId),
       ))
+    )
+      return true;
+    if (
+      this.web &&
+      (await bestEffort("check browser recipients", this.tokens.hasWebTarget?.(userId)))
     )
       return true;
     return (await this.deliverableTokens(userId)).length > 0;
@@ -353,9 +372,14 @@ export class ExpoPushProvider implements NotificationProvider {
         "read notification sound preference",
         this.notificationSounds?.(context.userId),
       )) === true;
+    // Phones and browsers ask once between them whether the person has seen the reply.
+    const { skipPhonePush } = message;
+    let skipped: Promise<boolean> | undefined;
+    const skip = skipPhonePush && (() => (skipped ??= skipPhonePush()));
     return deliveryResult([
-      this.deliverPhones(message, context, urgent, sound),
+      this.deliverPhones({ ...message, skipPhonePush: skip }, context, urgent, sound),
       this.deliverDesktop(message, context, sound),
+      this.deliverWeb({ ...message, skipPhonePush: skip }, context),
     ]);
   }
 
@@ -465,6 +489,34 @@ export class ExpoPushProvider implements NotificationProvider {
         return "undeliverable";
       }),
       targets,
+    );
+  }
+
+  /**
+   * Pushes to every browser the account turned notifications on in. An open page there leaves its
+   * alerts to the push, so whether one is open does not matter here.
+   */
+  private async deliverWeb(
+    message: NotificationMessage,
+    context: AdapterContext,
+  ): Promise<ExpoPushDelivery> {
+    const web = this.web;
+    if (!web) return "undeliverable";
+    const targets = (await this.tokens.webTargets?.(context.userId)) ?? [];
+    if (
+      targets.length &&
+      (await bestEffort("check browser push read state", message.skipPhonePush?.()))
+    )
+      return "undeliverable";
+    return deliveryResult(
+      targets.map(async (target) => {
+        const result = await web.send(target, message, context.spaceId, context.signal);
+        if (result === "sent") return "delivered";
+        if (result === "failed") throw new Error("Browser push failed.");
+        await this.tokens.removeWeb?.(context.userId, target);
+        return "undeliverable";
+      }),
+      targets.map(({ endpoint }) => ({ token: endpoint })),
     );
   }
 

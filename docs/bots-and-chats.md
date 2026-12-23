@@ -85,7 +85,9 @@ On web and desktop, click the bot's name at the top of the chat to open its sett
 tap the bot's name to open its profile, then tap **Edit** to open **Chat settings**.
 
 - **Name** and avatar: pick a shape and color, or upload an image.
-- **Notifications**: **When it finishes or needs input**.
+- **Notifications**: **When it finishes or needs input**. To get these in a browser with the page
+  closed, turn on **Settings → General → Notify me when the app is closed** there. On an iPhone or
+  iPad, first add the web app to your Home Screen.
 - **Open work**: the to-do list the bot keeps for itself. You can add, complete or remove items.
 - **Memory**: what the bot has written down. See [Memory](./memory.md).
 

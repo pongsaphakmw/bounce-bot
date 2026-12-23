@@ -1,6 +1,7 @@
+import type { WebPushSubscription } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
-import { runAsSystem, withTransactionRetry } from "@rakazo/db";
+import { Prisma, runAsSystem, withTransactionRetry } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { advisoryLock } from "../locks/advisory-lock.js";
 import { credentialDigest } from "../secrets/credential-digest.js";
@@ -25,11 +26,19 @@ export type CallPushDevice = CallPushRegistration & {
   revision: string;
 };
 
-/** Desktop apps per account that get pushes; the oldest registration beyond it is dropped. */
-const MAX_DESKTOP_DEVICES = 10;
+/** Desktop apps, and browsers, per account that get pushes; the oldest beyond it is dropped. */
+const MAX_DEVICES = 10;
 
 /** Only the registration that received a rejection can be removed. */
 export type DesktopPushTarget = { id: string; token: string; revision: string };
+
+/** A browser to push to. Only the subscription that was refused can be removed. */
+export type WebPushTarget = WebPushSubscription & {
+  id: string;
+  /** The server key it subscribed with. */
+  publicKey: string;
+  revision: string;
+};
 
 /** Per-device registrations, shared by API replicas and notification workers. */
 export interface PushTokenStore {
@@ -54,6 +63,20 @@ export interface PushTokenStore {
     live: { spaceId: string; since: Date; until: Date } | null,
     written?: Date,
   ): Promise<void>;
+  /**
+   * Saves this session's browser subscription, made with the server's `publicKey`. A browser has
+   * one owner: whoever subscribed in it last. False when the session ended first.
+   */
+  saveWeb?(
+    userId: string,
+    subscription: WebPushSubscription,
+    publicKey: string,
+    sessionId: string,
+  ): Promise<boolean>;
+  webTargets?(userId: string): Promise<WebPushTarget[]>;
+  /** Whether any browser would get a push, without decrypting subscriptions. */
+  hasWebTarget?(userId: string): Promise<boolean>;
+  removeWeb?(userId: string, target: WebPushTarget): Promise<void>;
   saveDevice?(userId: string, registration: CallPushRegistration, sessionId: string): Promise<void>;
   devices?(userId: string): Promise<CallPushDevice[]>;
   removeDevice?(
@@ -297,26 +320,7 @@ export class PrismaPushTokenStore implements PushTokenStore {
             create: { id, ...data, ...live },
             update: sameApp ? data : { ...data, ...live },
           });
-          // One token per signed-in app, and a few apps per account, so a client cannot make
-          // every alert fan out to an unbounded number of APNs requests.
-          // Expired registrations must not displace a Mac that can still receive alerts.
-          await tx.$executeRaw`
-            DELETE FROM desktop_push_devices d
-            WHERE d."userId" = ${userId} AND d.id <> ${id}
-              AND (d."sessionId" = ${sessionId} OR NOT EXISTS (
-                SELECT 1 FROM "session" s WHERE s.id = d."sessionId"
-                  AND s."userId" = d."userId" AND s."expiresAt" > CURRENT_TIMESTAMP
-              ))`;
-          const kept = await tx.desktopPushDevice.findMany({
-            where: { userId },
-            orderBy: { updatedAt: "desc" },
-            skip: MAX_DESKTOP_DEVICES,
-            select: { id: true },
-          });
-          if (kept.length)
-            await tx.desktopPushDevice.deleteMany({
-              where: { userId, id: { in: kept.map((row) => row.id) } },
-            });
+          await keepRecentDevices(tx, "desktop_push_devices", { id, userId, sessionId });
           return true;
         }),
       ),
@@ -330,20 +334,11 @@ export class PrismaPushTokenStore implements PushTokenStore {
   ): Promise<DesktopPushTarget[]> {
     return runAsSystem("load an account's desktop notification tokens", async () => {
       const rows = await this.eligibleDesktopRows(userId, spaceId, publishedAt);
-      const results = await Promise.allSettled(
-        rows.map(async (row) => ({
-          id: row.id,
-          revision: row.ciphertext,
-          token: await this.encryption.load(row.ciphertext, `desktop-push:${row.id}`),
-        })),
-      );
-      const targets: DesktopPushTarget[] = [];
-      for (const result of results) {
-        if (result.status === "fulfilled") targets.push(result.value);
-        else getLogger().error("desktop token decryption failed", { error: result.reason });
-      }
-      if (rows.length && !targets.length) throw new Error("No desktop token could be decrypted.");
-      return targets;
+      return decrypted("desktop token", rows, async (row) => ({
+        id: row.id,
+        revision: row.ciphertext,
+        token: await this.encryption.load(row.ciphertext, `desktop-push:${row.id}`),
+      }));
     });
   }
 
@@ -372,8 +367,15 @@ export class PrismaPushTokenStore implements PushTokenStore {
       },
       select: { id: true, ciphertext: true, sessionId: true },
     });
+    return this.withLiveSession(userId, rows);
+  }
+
+  /** A signed-out or expired session no longer receives its chats' contents. */
+  private async withLiveSession<Row extends { sessionId: string }>(
+    userId: string,
+    rows: Row[],
+  ): Promise<Row[]> {
     if (!rows.length) return [];
-    // A signed-out or expired session no longer receives its chats' contents.
     const live = await this.prisma.session.findMany({
       where: {
         id: { in: [...new Set(rows.map((row) => row.sessionId))] },
@@ -414,6 +416,85 @@ export class PrismaPushTokenStore implements PushTokenStore {
           liveSince: live?.since ?? null,
           liveUntil: live?.until ?? null,
         },
+      }),
+    );
+  }
+
+  async saveWeb(
+    userId: string,
+    subscription: WebPushSubscription,
+    publicKey: string,
+    sessionId: string,
+  ): Promise<boolean> {
+    const id = credentialDigest(subscription.endpoint);
+    const { endpoint, p256dh, auth } = subscription;
+    const sealed = await this.encryption.put(
+      JSON.stringify({ endpoint, p256dh, auth } satisfies WebPushSubscription),
+      {
+        operationId: "push.register",
+        traceId: "push.register",
+        spaceId: "",
+        userId,
+        signal: new AbortController().signal,
+      },
+      { recordId: `web-push:${id}` },
+    );
+    return runAsSystem("register a browser for notifications", () =>
+      withTransactionRetry(() =>
+        this.prisma.$transaction(async (tx) => {
+          await advisoryLock(tx, "push-web", id, "joined");
+          await advisoryLock(tx, "push-user", userId, "joined");
+          // A registration that lost a race with sign-out must not subscribe the browser.
+          const sessions = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "session" WHERE id = ${sessionId} AND "userId" = ${userId}
+          AND "expiresAt" > CURRENT_TIMESTAMP FOR UPDATE`;
+          if (!sessions.length) return false;
+          // Only the browser itself knows its address, so whoever is signed in there now takes it
+          // over: the last person's chats must not keep showing on it.
+          const data = { userId, sessionId, publicKey, ciphertext: sealed.ciphertext };
+          await tx.webPushSubscription.upsert({
+            where: { id },
+            create: { id, ...data },
+            update: data,
+          });
+          await keepRecentDevices(tx, "web_push_subscriptions", { id, userId, sessionId });
+          return true;
+        }),
+      ),
+    );
+  }
+
+  async webTargets(userId: string): Promise<WebPushTarget[]> {
+    return runAsSystem("load an account's browser subscriptions", async () =>
+      decrypted("browser subscription", await this.eligibleWebRows(userId), async (row) => ({
+        ...(JSON.parse(
+          await this.encryption.load(row.ciphertext, `web-push:${row.id}`),
+        ) as WebPushSubscription),
+        id: row.id,
+        publicKey: row.publicKey,
+        revision: row.ciphertext,
+      })),
+    );
+  }
+
+  async hasWebTarget(userId: string): Promise<boolean> {
+    return runAsSystem("check an account's browser subscriptions", async () => {
+      return (await this.eligibleWebRows(userId)).length > 0;
+    });
+  }
+
+  private async eligibleWebRows(userId: string) {
+    const rows = await this.prisma.webPushSubscription.findMany({
+      where: { userId },
+      select: { id: true, ciphertext: true, publicKey: true, sessionId: true },
+    });
+    return this.withLiveSession(userId, rows);
+  }
+
+  async removeWeb(userId: string, target: WebPushTarget): Promise<void> {
+    await runAsSystem("remove an expired browser subscription", () =>
+      this.prisma.webPushSubscription.deleteMany({
+        where: { id: target.id, userId, ciphertext: target.revision },
       }),
     );
   }
@@ -528,6 +609,7 @@ export class PrismaPushTokenStore implements PushTokenStore {
           await tx.pushRegistration.deleteMany({
             where: { userId, ...(tokenDigest ? { tokenDigest } : {}) },
           });
+          if (!tokenDigest) await tx.webPushSubscription.deleteMany({ where: { userId } });
         }),
       ),
     );
@@ -543,6 +625,7 @@ export class PrismaPushTokenStore implements PushTokenStore {
           if (!nextSessionId) {
             await tx.callPushDevice.deleteMany({ where });
             await tx.desktopPushDevice.deleteMany({ where });
+            await tx.webPushSubscription.deleteMany({ where });
           }
           if (nextSessionId) {
             const session = await tx.session.findFirst({
@@ -552,6 +635,7 @@ export class PrismaPushTokenStore implements PushTokenStore {
             if (!session) {
               await tx.callPushDevice.deleteMany({ where });
               await tx.desktopPushDevice.deleteMany({ where });
+              await tx.webPushSubscription.deleteMany({ where });
               await tx.pushRegistration.deleteMany({ where });
               return;
             }
@@ -565,10 +649,51 @@ export class PrismaPushTokenStore implements PushTokenStore {
                 liveUntil: null,
               },
             });
+            await tx.webPushSubscription.updateMany({ where, data: { sessionId: nextSessionId } });
             await tx.pushRegistration.updateMany({ where, data: { sessionId: nextSessionId } });
           } else await tx.pushRegistration.deleteMany({ where });
         }),
       ),
     );
   }
+}
+
+/**
+ * One registration per signed-in app, and a few apps per account, so a client cannot make every
+ * alert fan out to an unbounded number of requests.
+ */
+async function keepRecentDevices(
+  tx: Prisma.TransactionClient,
+  table: "desktop_push_devices" | "web_push_subscriptions",
+  saved: { id: string; userId: string; sessionId: string },
+): Promise<void> {
+  const devices = Prisma.raw(table);
+  // Expired registrations must not displace an app that can still receive alerts.
+  await tx.$executeRaw`
+    DELETE FROM ${devices} d
+    WHERE d."userId" = ${saved.userId} AND d.id <> ${saved.id}
+      AND (d."sessionId" = ${saved.sessionId} OR NOT EXISTS (
+        SELECT 1 FROM "session" s WHERE s.id = d."sessionId"
+          AND s."userId" = d."userId" AND s."expiresAt" > CURRENT_TIMESTAMP
+      ))`;
+  await tx.$executeRaw`
+    DELETE FROM ${devices} WHERE "userId" = ${saved.userId} AND id IN (
+      SELECT id FROM ${devices} WHERE "userId" = ${saved.userId}
+      ORDER BY "updatedAt" DESC OFFSET ${MAX_DEVICES}
+    )`;
+}
+
+/** Leaves out, with a log line, each row that cannot be decrypted, and fails when none can. */
+async function decrypted<Row, Target>(
+  what: string,
+  rows: readonly Row[],
+  open: (row: Row) => Promise<Target>,
+): Promise<Target[]> {
+  const targets: Target[] = [];
+  for (const result of await Promise.allSettled(rows.map(open))) {
+    if (result.status === "fulfilled") targets.push(result.value);
+    else getLogger().error(`${what} decryption failed`, { error: result.reason });
+  }
+  if (rows.length && !targets.length) throw new Error(`No ${what} could be decrypted.`);
+  return targets;
 }

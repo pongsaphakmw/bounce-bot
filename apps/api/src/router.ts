@@ -51,6 +51,7 @@ import type {
   UserCloudAgents,
   UserDeviceGateway,
   verifyModelServesAgents,
+  WebPushKeys,
   WorkActivities,
 } from "@rakazo/adapters";
 import { computerProviderRegistry, computerSignInClient } from "@rakazo/adapters";
@@ -114,6 +115,8 @@ export interface RouterDeps {
   meetingCalendar?: MeetingCalendarService;
   meetingAnswers?: ReturnType<typeof createMeetingAnswers>;
   pushTokens: PushTokenStore;
+  /** The key pair browsers subscribe with; absent only in tests. */
+  webPushKeys?: Pick<WebPushKeys, "current">;
   /** Absent when the deployment cannot update a phone's live status card. */
   workActivities?: Pick<WorkActivities, "register" | "registerStarts" | "endSession">;
   /** Stops a call's ring on the owner's other devices once it is settled. */

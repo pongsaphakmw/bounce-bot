@@ -57,6 +57,8 @@ import {
 } from "../messaging/personal-linq-installations.js";
 import { ExpoPushProvider } from "../notifications/expo-push.js";
 import { PrismaPushTokenStore } from "../notifications/push-token-store.js";
+import { WebPushProvider } from "../notifications/web-push/web-push.js";
+import { WebPushKeys } from "../notifications/web-push/web-push-keys.js";
 import { WorkActivities } from "../runs/lifecycle/work-activity.js";
 import { createRunSecretWriter } from "../secrets/run-secret.js";
 import { withSecretWriteAhead } from "../secrets/secret-cleanup.js";
@@ -174,7 +176,8 @@ export async function startServerFoundation(input: {
 }
 
 /**
- * Phone and desktop push, VoIP calls and live status cards, built alike in the API and the worker.
+ * Phone, desktop and browser push, VoIP calls and live status cards, built alike in the API and
+ * the worker.
  */
 export async function createPushDelivery(input: {
   prisma: PrismaClient;
@@ -182,11 +185,13 @@ export async function createPushDelivery(input: {
   encryptionKey: string;
   expoAccessToken: string | undefined;
   apnsVoip: ApnsVoipConfig | undefined;
+  webOrigin: string;
   /** Test-only stand-in; no push provider is built beside it. */
   notifications?: NotificationProvider;
 }) {
   const { prisma, encryptionKey, apnsVoip } = input;
   const pushTokens = new PrismaPushTokenStore(prisma, encryptionKey);
+  const webPushKeys = new WebPushKeys(prisma, encryptionKey);
   const notifications =
     input.notifications ??
     new ExpoPushProvider(pushTokens, {
@@ -202,12 +207,13 @@ export async function createPushDelivery(input: {
       accessToken: input.expoAccessToken,
       voip: await createApnsVoipProvider(apnsVoip),
       desktop: await createApnsDesktopProvider(apnsVoip),
+      web: new WebPushProvider(webPushKeys, { webOrigin: input.webOrigin }),
     });
   const activityPush = await createApnsActivityProvider(apnsVoip);
   const workActivities = activityPush
     ? new WorkActivities(prisma, encryptionKey, activityPush)
     : undefined;
-  return { pushTokens, notifications, workActivities };
+  return { pushTokens, webPushKeys, notifications, workActivities };
 }
 
 /**

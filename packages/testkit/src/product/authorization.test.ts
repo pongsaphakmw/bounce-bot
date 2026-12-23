@@ -921,6 +921,16 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["notifications/unregisterPush"],
       ["notifications/followWorkActivity", { token: "ab".repeat(32) }],
       ["notifications/registerDesktopPush", { token: "0".repeat(64) }],
+      ["notifications/webPushKey"],
+      [
+        "notifications/registerWebPush",
+        {
+          endpoint: "https://push.example.net/not-real",
+          p256dh: "B".repeat(87),
+          auth: "A".repeat(22),
+          publicKey: "B".repeat(87),
+        },
+      ],
       ["notifications/registerWorkActivityStarts", { token: "ab".repeat(32) }],
       ["search/query", { q: "anything" }],
       ["voice/catalog"],

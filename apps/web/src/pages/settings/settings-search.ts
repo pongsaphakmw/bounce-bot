@@ -3,6 +3,7 @@ import { useListSearch } from "@rakazo/chat-ui/hooks";
 import type { LabFeature } from "@rakazo/contracts";
 import { useEffect, useRef, useState } from "react";
 import { desktopBridge } from "../../lib/platform/desktop";
+import { webPushSupport } from "../../lib/platform/web-push";
 import type { SettingsSection } from "../shell/shell-overlay-url";
 import { useLabCopy } from "./LabsSettingsPanel";
 import type { SettingsNavItem } from "./settings-nav";
@@ -40,6 +41,8 @@ export function useSettingsSearch(
         add(t`Show tool activity and thinking`);
         add(t`Load web images automatically`);
         if (desktop) add(t`Notifications`, t`Sound for alerts that need attention`);
+        else if (webPushSupport() !== "none")
+          add(t`Notifications`, t`Notify me when the app is closed`);
         add(t`Security`, t`Password`, t`Passkeys`);
         add(t`Data`, t`Import`, t`Export`);
         break;

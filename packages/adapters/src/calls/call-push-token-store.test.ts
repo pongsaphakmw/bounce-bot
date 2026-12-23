@@ -56,6 +56,7 @@ function fixture() {
     ),
     pushRegistration: { deleteMany: vi.fn(async () => {}) },
     desktopPushDevice: { deleteMany: vi.fn(async () => {}), updateMany: vi.fn(async () => {}) },
+    webPushSubscription: { deleteMany: vi.fn(async () => {}), updateMany: vi.fn(async () => {}) },
   };
   const prisma = {
     ...tx,

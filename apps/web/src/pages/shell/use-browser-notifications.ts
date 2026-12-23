@@ -13,6 +13,7 @@ import {
 import type { RakazoDesktop } from "../../lib/platform/desktop";
 import { desktopBridge } from "../../lib/platform/desktop";
 import { macAppsSignalled } from "../../lib/platform/desktop-mac-apps";
+import { webPushOn } from "../../lib/platform/web-push";
 import type { RpcClient } from "../../lib/query/rpc";
 import {
   isReadChangeKind,
@@ -24,6 +25,7 @@ import {
   organizationsChanged,
   organizationUnreadMayHaveChanged,
 } from "../../lib/spaces/organizations";
+import { useWebPush } from "./use-web-push";
 
 // The main process hands out a launch click once. A remount must join the pending read.
 type DesktopPush = NonNullable<RakazoDesktop["push"]>;
@@ -56,10 +58,10 @@ type ChatAlertOptions = {
   rpc: Pick<RpcClient, "notifications">;
   activeBotId: RefObject<string | undefined>;
   activeGroupId: RefObject<string | undefined>;
-  /** A desktop notification's chat can belong to another Space than the shell's. */
+  /** A push's chat can belong to another Space than the shell's, and may name its message. */
   openChat: (
     chat: Pick<ChatAlert, "botId" | "groupId"> &
-      Partial<Pick<ChatAlert, "spaceId" | "externalConversationId">>,
+      Partial<Pick<ChatAlert, "spaceId" | "externalConversationId">> & { messageId?: string },
   ) => void;
   /** The signed-in person, whose own messages never notify them. */
   meId: string | undefined;
@@ -94,6 +96,10 @@ function snoozedOrdinaryReply(
     !!chat &&
     chatSnoozed(chat, Date.now())
   );
+}
+
+function windowInUse(): boolean {
+  return document.visibilityState === "visible" && document.hasFocus();
 }
 
 // A click must not reach a shell that has gone, so the shell closes what it showed.
@@ -154,26 +160,30 @@ export function useBrowserNotifications(
   const rosterRef = useRef(roster);
   rosterRef.current = roster;
   const shown = useRef(new Set<Notification>());
+  // A team-chat conversation's thread is never the chat on screen.
+  const isOpenChat = (
+    alert: Pick<ChatAlert, "botId" | "groupId" | "externalConversationId">,
+  ): boolean =>
+    !alert.externalConversationId &&
+    (alert.groupId
+      ? alert.groupId === activeGroupId.current
+      : !activeGroupId.current && alert.botId === activeBotId.current);
+  useWebPush({
+    rpc,
+    meId,
+    showsChat: (chat) => isOpenChat(chat) && windowInUse(),
+    openChat,
+  });
   useEffect(() => {
     const show = (alert: ChatAlert) => {
       if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-      if (desktopBridge()?.pointAsk) return;
-      // A team-chat conversation's thread is never the chat on screen.
-      const isOpen =
-        !alert.externalConversationId &&
-        (alert.groupId
-          ? alert.groupId === activeGroupId.current
-          : !activeGroupId.current && alert.botId === activeBotId.current);
+      if (desktopBridge()?.pointAsk || webPushOn(meIdRef.current)) return;
+      const isOpen = isOpenChat(alert);
       const desktop = Boolean(desktopBridge());
       const playSound = desktop && soundEnabled.current && chatAlertNeedsAttention(alert.kind);
       // Leave the open chat to its thread stream, except for takeovers and opted-in sounds
       // while the window is in the background. Only the server alert can request a sound.
-      if (
-        isOpen &&
-        (!(alert.kind === "takeover" || playSound) ||
-          (document.visibilityState === "visible" && document.hasFocus()))
-      )
-        return;
+      if (isOpen && (!(alert.kind === "takeover" || playSound) || windowInUse())) return;
       // Reuse the thread stream's tag where both paths show this alert.
       const tag =
         isOpen && playSound && alert.kind === "failure"
@@ -325,6 +335,8 @@ export function useBrowserNotifications(
     ) => {
       const botId = event.botId;
       if (typeof botId !== "string") return;
+      // A stopped run is the one event here the server sends no alert for.
+      if (event.type !== "run.cancelled" && webPushOn(meIdRef.current)) return;
       const eligible = shouldNotifyBrowser(event, {
         subscribedThreadId: subscribedThreadId ?? "",
         initialCursor,

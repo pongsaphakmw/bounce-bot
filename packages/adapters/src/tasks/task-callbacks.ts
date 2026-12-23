@@ -10,9 +10,8 @@ import {
 import { ClientError } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
-import { isEgressRefused } from "../network/network-address.js";
 import type { SafeWebFetchOptions } from "../web/web-ssrf.js";
-import { assertSafeWebUrl, fetchSafeHttpRequest } from "../web/web-ssrf.js";
+import { assertPublicHttpsUrl, fetchSafeHttpRequest } from "../web/web-ssrf.js";
 import { apiKeyStillGrants } from "./api-key-access.js";
 import { readPublicTaskWithLatestRun } from "./public-task.js";
 
@@ -25,34 +24,20 @@ const CALLBACK_PORTS = [443];
 /** The most output one callback carries, in characters: the newest part, the rest stays on the task. */
 const CALLBACK_OUTPUT_LIMIT = 64 * 1024;
 
-/**
- * Refuses, before any work starts, an address a callback could never be delivered to: not HTTPS
- * on the default port, or a private or local host. A lookup that fails for another reason, such
- * as a resolver outage, propagates as a server error.
- */
-export async function assertCallbackUrl(
+/** Refuses, before any work starts, an address a callback could never be delivered to. */
+export function assertCallbackUrl(
   url: string,
   resolveHostname?: SafeWebFetchOptions["resolveHostname"],
 ): Promise<void> {
-  const refused = () =>
-    new ClientError(
-      "BAD_REQUEST",
-      "callback_url must be a public HTTPS address on the default port",
-    );
-  const parsed = URL.parse(url);
-  if (
-    parsed?.protocol !== "https:" ||
-    parsed.username ||
-    parsed.password ||
-    !CALLBACK_PORTS.includes(Number(parsed.port || 443))
-  )
-    throw refused();
-  try {
-    await assertSafeWebUrl(url, resolveHostname, undefined, CALLBACK_PORTS);
-  } catch (error) {
-    if (isEgressRefused(error)) throw refused();
-    throw error;
-  }
+  return assertPublicHttpsUrl(
+    url,
+    () =>
+      new ClientError(
+        "BAD_REQUEST",
+        "callback_url must be a public HTTPS address on the default port",
+      ),
+    resolveHostname,
+  );
 }
 
 /** The key every callback secret is derived from, so no callback secret is stored. */

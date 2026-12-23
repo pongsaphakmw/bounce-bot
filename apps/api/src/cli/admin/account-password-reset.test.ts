@@ -16,6 +16,7 @@ function createFakePrisma(options: { hasCredential?: boolean; sessionsRevoked?: 
   const accountCreate = vi.fn().mockResolvedValue({ id: "acc_1" });
   const sessionDeleteMany = vi.fn().mockResolvedValue({ count: options.sessionsRevoked ?? 2 });
   const desktopPushDeleteMany = vi.fn().mockResolvedValue({ count: 1 });
+  const webPushDeleteMany = vi.fn().mockResolvedValue({ count: 1 });
   const pageAppDeleteMany = vi.fn().mockResolvedValue({ count: 1 });
   const verificationDeleteMany = vi.fn().mockResolvedValue({ count: 1 });
   const userDeviceFindMany = vi.fn().mockResolvedValue([{ id: "dev_1" }]);
@@ -27,6 +28,7 @@ function createFakePrisma(options: { hasCredential?: boolean; sessionsRevoked?: 
     account: { updateMany: accountUpdateMany, create: accountCreate },
     session: { deleteMany: sessionDeleteMany },
     desktopPushDevice: { deleteMany: desktopPushDeleteMany },
+    webPushSubscription: { deleteMany: webPushDeleteMany },
     pageApp: { deleteMany: pageAppDeleteMany },
     verification: { deleteMany: verificationDeleteMany },
     userDevice: { findMany: userDeviceFindMany, updateMany: userDeviceUpdateMany },
@@ -45,6 +47,7 @@ function createFakePrisma(options: { hasCredential?: boolean; sessionsRevoked?: 
     accountCreate,
     sessionDeleteMany,
     desktopPushDeleteMany,
+    webPushDeleteMany,
     pageAppDeleteMany,
     verificationDeleteMany,
     userDeviceFindMany,
@@ -158,6 +161,7 @@ describe("resetAccountPassword", () => {
     expect(await verifyPassword({ hash: created.password, password })).toBe(true);
     expect(db.sessionDeleteMany).toHaveBeenCalledWith({ where: { userId: "user_1" } });
     expect(db.desktopPushDeleteMany).toHaveBeenCalledWith({ where: { userId: "user_1" } });
+    expect(db.webPushDeleteMany).toHaveBeenCalledWith({ where: { userId: "user_1" } });
     expect(db.pageAppDeleteMany).toHaveBeenCalledWith({ where: { userId: "user_1" } });
     expect(db.verificationDeleteMany).toHaveBeenCalledWith({ where: { value: "user_1" } });
     expect(db.userDeviceUpdateMany).toHaveBeenCalledWith({
