@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { deferred } from "@rakazo/core/test-async";
 import { describe, expect, it } from "vitest";
-import type { SpaceKeyRecord, SpaceKeyStore } from "./content-keys.js";
+import type { RowContext, SpaceKeyRecord, SpaceKeyStore } from "./content-keys.js";
 import {
   ContentKeyRing,
   DERIVED_MASTER_KEY_ID,
@@ -162,6 +163,19 @@ describe("ContentKeyRing", () => {
     await expect(ring.spaceOf("threads", "other")).resolves.toBe("space-2");
     ring.forget("space-2");
     await expect(ring.spaceOf("threads", "other")).rejects.toThrow(/Cannot resolve/);
+  });
+
+  it("reads a meeting's owner again each time, even while an older lookup is under way", async () => {
+    const answers = [deferred<RowContext>(), deferred<RowContext>()];
+    let asked = 0;
+    const store = { ...memoryStore(), rowContext: () => answers[asked++]!.promise };
+    const ring = new ContentKeyRing(new LocalKeyProvider([master("a")]), store);
+    const before = ring.rowContext("meeting_sessions", "meeting");
+    const after = ring.rowContext("meeting_sessions", "meeting");
+    answers[0]!.resolve({ spaceId: "space-1", owner: "previous" });
+    answers[1]!.resolve({ spaceId: "space-1", owner: "current" });
+    expect((await before).owner).toBe("previous");
+    expect((await after).owner).toBe("current");
   });
 
   it("reports master keys that stored space keys need but cannot use", async () => {

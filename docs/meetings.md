@@ -32,6 +32,8 @@ When the call ends, the bot can acknowledge it in chat while it waits for the tr
 
 Everyone in the Space can open the shared text file in **Artifacts**, filtered by the bot. The person who sent the bot can also open **Meetings** → **View transcript** or delete the original transcript and its file there. To publish an older private transcript, open it and select **Share transcript with Space**.
 
+A meeting the bot joined from your calendar keeps the event's title. Others see the title only where they can read the transcript. To prepare for a meeting, ask the bot: it can look up the earlier meetings in the same series. Meetings joined by a pasted link have no title and belong to no series.
+
 ## Start the next steps
 
 If people in a meeting named follow-ups, the bot can list up to eight of them on a **Next steps** card under its summary. After an online meeting, ask the bot about it in the same chat and it can show the same card. **(?)** marks a name, number or date the bot was not sure of.

@@ -124,18 +124,20 @@ const TABLES: TableSpec[] = [
   {
     model: "MeetingSession",
     delegate: "meetingSession",
-    columns: ["meetingUrl", "transcript", "attendees"],
+    columns: ["meetingUrl", "transcript", "attendees", "title"],
     json: false,
     scan: (cursor, limit) => Prisma.sql`
-      SELECT id, jsonb_build_array("meetingUrl", transcript, attendees) AS values, "spaceId",
+      SELECT id, jsonb_build_array("meetingUrl", transcript, attendees, title) AS values, "spaceId",
         "userId" AS owner
       FROM meeting_sessions WHERE id > ${cursor}
-        AND ("meetingUrl" IS NOT NULL OR transcript IS NOT NULL OR attendees IS NOT NULL)
+        AND ("meetingUrl" IS NOT NULL OR transcript IS NOT NULL OR attendees IS NOT NULL
+          OR title IS NOT NULL)
       ORDER BY id LIMIT ${limit}`,
     writePlaintext: (id, row) =>
       Prisma.sql`UPDATE meeting_sessions SET "meetingUrl" = ${row.meetingUrl as string | null},
         transcript = ${typeof row.transcript === "string" ? row.transcript : null},
-        attendees = ${typeof row.attendees === "string" ? row.attendees : null} WHERE id = ${id}`,
+        attendees = ${typeof row.attendees === "string" ? row.attendees : null},
+        title = ${typeof row.title === "string" ? row.title : null} WHERE id = ${id}`,
   },
   {
     model: "PhoneCall",
@@ -646,9 +648,10 @@ export async function contentEncryptionStatus(
       FROM bot_email_messages
     UNION ALL
     SELECT 'meeting_sessions',
-      count(*) FILTER (WHERE "meetingUrl" IS NOT NULL OR transcript IS NOT NULL OR attendees IS NOT NULL),
+      count(*) FILTER (WHERE "meetingUrl" IS NOT NULL OR transcript IS NOT NULL OR attendees IS NOT NULL
+        OR title IS NOT NULL),
       count(*) FILTER (WHERE "meetingUrl" NOT LIKE 'rkz1:%' OR transcript NOT LIKE 'rkz1:%'
-        OR attendees NOT LIKE 'rkz1:%')
+        OR attendees NOT LIKE 'rkz1:%' OR title NOT LIKE 'rkz1:%')
       FROM meeting_sessions
     UNION ALL
     SELECT 'native_calendar_requests', count(*) FILTER (WHERE operation IS NOT NULL OR result IS NOT NULL),

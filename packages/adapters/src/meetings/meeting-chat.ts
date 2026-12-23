@@ -17,6 +17,7 @@ const meetingOrder = [
 const meetingSummary = {
   id: true,
   platform: true,
+  title: true,
   closedAt: true,
   status: true,
   sharedArtifact: { select: { name: true } },
@@ -82,24 +83,35 @@ export async function listChatTranscripts(
   prisma: Pick<PrismaClient, "meetingSession">,
   chat: MeetingChat,
   before?: EarlierMeetingCursor,
+  seriesOf?: string,
 ) {
+  const series = seriesOf
+    ? await prisma.meetingSession.findFirst({
+        where: { ...completedMeetings(chat), id: seriesOf },
+        select: { calendarSeries: true },
+      })
+    : undefined;
+  // A meeting the chat cannot read, or one outside any series, has nothing to list.
+  if (seriesOf && !series?.calendarSeries) return { meetings: [], next_before: null };
   const endedAt = before && new Date(before.ended_at);
   const records = await prisma.meetingSession.findMany({
     where: {
       ...completedMeetings(chat),
       status: "ready",
+      ...(series && { calendarSeries: series.calendarSeries }),
       ...(before &&
         endedAt && {
           OR: [{ closedAt: { lt: endedAt } }, { closedAt: endedAt, id: { lt: before.meeting_id } }],
         }),
     },
-    select: { id: true, platform: true, closedAt: true },
+    select: { id: true, platform: true, title: true, closedAt: true },
     orderBy: meetingOrder,
     take: 11,
   });
-  const meetings = records.slice(0, 10).map(({ id, platform, closedAt }) => ({
+  const meetings = records.slice(0, 10).map(({ id, platform, title, closedAt }) => ({
     meeting_id: id,
     platform,
+    ...(title && { title }),
     ended_at: closedAt!.toISOString(),
   }));
   const last = meetings.at(-1);

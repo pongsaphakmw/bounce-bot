@@ -23,7 +23,11 @@ import type { MeetingCalendarAccountVault } from "./calendar-accounts.js";
 import { CalendarAuthorization, signCalendarConnectionRef } from "./calendar-authorization.js";
 import type { AdmissionCandidates, Booking } from "./calendar-bookings.js";
 import {
+  bookedSessionSelect,
+  bookingChanged,
   displaceAutomaticBooking,
+  keptEventName,
+  nameSession,
   reconcileBookingOwner,
   reconcileStartedBooking,
   removeCalendarBooking,
@@ -475,7 +479,7 @@ export class MeetingCalendarService {
               if (previous) {
                 const prior = await prisma.meetingSession.findFirst({
                   where: { id: previous.sessionId },
-                  select: { botId: true, activeKey: true, closedAt: true, status: true },
+                  select: bookedSessionSelect,
                 });
                 // Only cancellation of this bot's own session overrides its selection.
                 if (prior?.botId === bot.id && (prior.closedAt || prior.status === "leaving")) {
@@ -494,12 +498,7 @@ export class MeetingCalendarService {
                   previous.linked &&
                   previous.configDigest === configDigest
                 ) {
-                  if (
-                    previous.internalMeeting !== internalMeeting ||
-                    previous.shareTranscript !== rule.shareTranscript ||
-                    previous.seriesId !== event.seriesId ||
-                    previous.withdrawn
-                  )
+                  if (bookingChanged(prior, previous, connection, event, internalMeeting, rule))
                     await this.reserve(
                       connection,
                       event,
@@ -847,6 +846,7 @@ export class MeetingCalendarService {
                 activeKey: key,
                 expiresAt,
                 scheduledFor: startsAt,
+                ...keptEventName(event),
                 // If a scheduling response is lost, expiry may reconcile by metadata.
                 requestedAt: provider.schedulesPerSession ? null : this.now(),
               },
@@ -874,6 +874,7 @@ export class MeetingCalendarService {
             create: { ...where, ...booking },
             update: { ...booking, linked: Boolean(linkedSessionId) },
           });
+          if (existing) await nameSession(tx, id, connection.userId, event);
           if (existing) await syncScheduledTranscriptSharing(tx, id);
           return { id, displaced };
         }),

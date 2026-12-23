@@ -205,7 +205,13 @@ export interface RowContext {
   owner: string;
 }
 
-/** Column holding each table's owner. Application code never changes these. */
+/**
+ * Tables whose owner can change while they hold no content, so no process may keep the owner
+ * it last saw: a value sealed for the previous one could never be read.
+ */
+const OWNER_CAN_CHANGE: ReadonlySet<SpaceSource> = new Set(["meeting_sessions"]);
+
+/** Column holding each table's owner. Application code changes only the ones above. */
 export const ROW_OWNER: Record<SpaceSource, string> = {
   threads: "userId",
   messages: "threadId",
@@ -517,6 +523,7 @@ export class ContentKeyRing {
   }
 
   remember(source: SpaceSource, id: string, context: RowContext) {
+    if (OWNER_CAN_CHANGE.has(source)) return;
     this.rows.set(`${source}:${id}`, context);
   }
 
@@ -525,9 +532,13 @@ export class ContentKeyRing {
     const cacheKey = `${source}:${id}`;
     const cached = this.rows.get(cacheKey);
     if (cached) return cached;
-    const context = await this.once(`row:${cacheKey}`, () => this.store.rowContext(source, id));
+    const load = () => this.store.rowContext(source, id);
+    // A lookup already under way may have read the owner before it changed.
+    const context = await (OWNER_CAN_CHANGE.has(source)
+      ? load()
+      : this.once(`row:${cacheKey}`, load));
     if (!context) throw new Error(`Cannot resolve the space for ${source} row`);
-    this.rows.set(cacheKey, context);
+    this.remember(source, id, context);
     return context;
   }
 

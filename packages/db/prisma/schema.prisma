@@ -4307,6 +4307,11 @@ model MeetingSession {
   transcript   String?   @db.Text
   /// Who the provider saw in the call (MeetingAttendance JSON), kept and deleted with the transcript.
   attendees    String?   @db.Text
+  /// The event's title in the calendar of `userId`, shown only where the transcript is.
+  /// A trigger clears it and the series when `userId` changes.
+  title        String?   @db.Text
+  /// A digest of that calendar and the event's series ID; equal on occurrences of one series.
+  calendarSeries String?
   shareTranscript Boolean @default(false)
   sharedArtifact Artifact?
   error        String?

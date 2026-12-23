@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import type { MeetingCalendarEvent, MeetingCalendarProvider } from "@rakazo/adapter-kit";
+import { flatProductText, sliceWellFormed } from "@rakazo/core";
 import type { HeldLease, Prisma, PrismaClient } from "@rakazo/db";
 import { assertLeaseHeld } from "@rakazo/db";
 import { meetingUtcDayStart } from "../meeting-service.js";
@@ -20,6 +22,70 @@ export type AdmissionCandidates = {
   bookings: Map<string, Booking>;
   rules: CalendarRule[];
 };
+
+const MEETING_TITLE_MAX_LENGTH = 200;
+
+/** What a sync reads of the session an event is already booked on. */
+export const bookedSessionSelect = {
+  botId: true,
+  activeKey: true,
+  closedAt: true,
+  status: true,
+  userId: true,
+  title: true,
+  calendarSeries: true,
+} satisfies Prisma.MeetingSessionSelect;
+
+/** What a session keeps of a calendar event, for after its booking is gone. */
+export function keptEventName({ calendarId, seriesId, title }: MeetingCalendarEvent) {
+  return {
+    title: sliceWellFormed(flatProductText(title) ?? "", MEETING_TITLE_MAX_LENGTH) || null,
+    // Series IDs are only stable within their calendar.
+    calendarSeries: seriesId
+      ? createHash("sha256")
+          .update(JSON.stringify([calendarId, seriesId]))
+          .digest("base64url")
+      : null,
+  };
+}
+
+/** Whether an otherwise unchanged booking must be saved again. */
+export function bookingChanged(
+  session: { userId: string; title: string | null; calendarSeries: string | null },
+  booking: {
+    internalMeeting: boolean;
+    shareTranscript: boolean;
+    seriesId: string | null;
+    withdrawn: boolean;
+  },
+  connection: { userId: string },
+  event: MeetingCalendarEvent,
+  internalMeeting: boolean,
+  rule: { shareTranscript: boolean },
+) {
+  const name = keptEventName(event);
+  return (
+    booking.internalMeeting !== internalMeeting ||
+    booking.shareTranscript !== rule.shareTranscript ||
+    booking.seriesId !== event.seriesId ||
+    booking.withdrawn ||
+    (session.userId === connection.userId &&
+      (session.title !== name.title || session.calendarSeries !== name.calendarSeries))
+  );
+}
+
+/** Only the calendar of the session's owner, who decides who reads its transcript, names it. */
+export async function nameSession(
+  tx: Prisma.TransactionClient,
+  sessionId: string,
+  userId: string,
+  event: MeetingCalendarEvent,
+) {
+  await tx.meetingSession.updateMany({
+    where: { id: sessionId, userId },
+    data: keptEventName(event),
+  });
+}
 
 // Recheck ownership under the admission and calendar locks before replacing a default.
 export async function displaceAutomaticBooking(
