@@ -228,6 +228,7 @@ async function world(options: WorldOptions = {}) {
     },
     trust: {
       loadApprovalRules: async () => [],
+      loadOwnerRules: async () => [],
       loadAutoReviewPreference: async () => ({ enabled: false, skipApprovals: false }),
       loadApprovalModel: async () => null,
       loadTrustedSites: async () => new Set<string>(),

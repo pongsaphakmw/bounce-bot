@@ -14,8 +14,8 @@ Open **Settings → Approvals** and pick a **Mode**:
   can try a safer way or tell you what it needs. It asks you with a card only when the model
   refuses another action with the same tool in that run, or the action is one that
   [always asks](#what-always-asks). Once the
-  bot has read a page, an email, a file or another bot's message, the model also checks memory and
-  skill saves, routines, setting changes, and anything on the bot's own computer that could send
+  bot has read a page, an email, a file or another bot's message, the model also checks memory,
+  rule and skill saves, routines, setting changes, and anything on the bot's own computer that could send
   data out: commands, typing into a page or app, and opening a site you didn't name. It never
   treats that text as your request, and asks when an action would send your data somewhere you
   didn't point to.

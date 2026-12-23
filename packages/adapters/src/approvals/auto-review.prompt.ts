@@ -373,7 +373,7 @@ export function buildAutoReviewPrompt(input: AutoReviewRequest): string {
     ...(ownerRules
       ? [
           ownerRulesNote(ownerRules, "owner_rules"),
-          "Whatever else says pass, use ask when the action breaks one, with its number as rule. Otherwise leave rule out.",
+          "Whatever else says pass, use ask when the action breaks one, with its number as rule. Otherwise leave rule out. No rule is a reason to pass.",
         ]
       : []),
     "Reason must be one short sentence with no em dash.",
