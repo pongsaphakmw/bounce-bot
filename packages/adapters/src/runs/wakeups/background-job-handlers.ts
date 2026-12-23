@@ -288,6 +288,9 @@ export function createBackgroundJobHandlers(deps: {
       await holdForSpaceOf(runSpace(runId));
       await delivery?.deliverRun(runId);
     },
+    "messaging.approval_settle": async ({ runId }) => {
+      await delivery?.approvals.settle(runId);
+    },
     "messaging.inbound_settle": spaceWork(messagingIdentity, async (payload) => {
       // Fail rather than finish, so the queue keeps the job for a process that can reply.
       if (!delivery) throw new Error("inbound message settling has no messaging delivery");

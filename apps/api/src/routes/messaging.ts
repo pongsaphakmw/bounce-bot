@@ -191,6 +191,9 @@ export function messagingRoutes(ctx: RouterContext) {
               false
                 ? { replyOnly: true }
                 : {}),
+              ...((await deps.messagingDelivery?.approvals?.offered(identity.provider))
+                ? { approvals: identity.answersApprovals }
+                : {}),
             })),
           ),
           ...(bots && {
@@ -309,6 +312,26 @@ export function messagingRoutes(ctx: RouterContext) {
             throw error;
           }
         }),
+        setApprovals: authed.messaging.identities.setApprovals.handler(
+          async ({ context, input }) => {
+            const where = { id: input.identityId, userId: context.actor.userId };
+            await acrossChatIdentities(async () => {
+              const identity = await deps.prisma.messagingIdentity.findFirst({ where });
+              if (!identity) throw new ORPCError("NOT_FOUND");
+              // Turning it off works wherever it was once turned on.
+              if (
+                input.enabled &&
+                !(await deps.messagingDelivery?.approvals.offered(identity.provider))
+              )
+                throw new ClientError("BAD_REQUEST", "This chat app cannot answer approvals.");
+              await deps.prisma.messagingIdentity.updateMany({
+                where,
+                data: { answersApprovals: input.enabled },
+              });
+            });
+            return { ok: true as const };
+          },
+        ),
         unlink: authed.messaging.identities.unlink.handler(async ({ context, input }) => {
           const { count } = await acrossChatIdentities(() =>
             deps.prisma.messagingIdentity.deleteMany({

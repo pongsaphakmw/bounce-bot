@@ -30,6 +30,8 @@ export type MessagingEnvValues<E extends MessagingEnvBindings> = {
 export interface MessagingMountOptions {
   /** True only in the one process that registers the inbound sink. */
   pollInboundMessages?: boolean;
+  /** False keeps approvals out of every chat app, whatever its platform declares. */
+  approvalButtons?: boolean | undefined;
   /** Test seam: point the Sendblue SDK at an emulator. */
   sendblueTransport?: Pick<SendblueClientOptions, "baseURL" | "fetch">;
   /** Test seam: replace only the official Lark SDK HTTP boundary. */
@@ -62,7 +64,24 @@ export interface MessagingPlatformDefinition<
 export function defineMessagingPlatform<const E extends MessagingEnvBindings>(
   definition: MessagingPlatformDefinition<E>,
 ): MessagingPlatformDefinition<E> {
-  return definition;
+  const { named } = definition;
+  return {
+    ...definition,
+    mount: (values, context) => permitted(definition.mount(values, context), context),
+    ...(named
+      ? {
+          named: (values, context) =>
+            named(values, context).map((platform) => permitted(platform, context)),
+        }
+      : {}),
+  };
+}
+
+/** The deployment's own switches, applied here so no platform can forget one. */
+function permitted(platform: MessagingPlatform, context: MessagingMountContext): MessagingPlatform {
+  if (context.approvalButtons === false)
+    platform.capabilities = { ...platform.capabilities, approvalButtons: false };
+  return platform;
 }
 
 /** Bounds one vendor send so a hung request cannot stall the sequential outbox drain. */

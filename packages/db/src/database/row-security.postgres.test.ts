@@ -976,18 +976,20 @@ describePostgres("row-level security (PostgreSQL)", () => {
     }
   });
 
-  it("repairs the organization capability grant when provisioning after restore", async () => {
+  it.each([
+    "app_manage_organization_item(text)",
+    // Without it a run that waits for an approval could never move on.
+    "chat_approval_offered(text)",
+  ])("repairs the grant of %s when provisioning after restore", async (name) => {
     const canExecute = async () => {
       const { rows } = await owner.pool.query<{ allowed: boolean }>(
-        "SELECT has_function_privilege($1, 'public.app_manage_organization_item(text)', 'EXECUTE') AS allowed",
-        [RUNTIME_ROLE],
+        "SELECT has_function_privilege($1, $2, 'EXECUTE') AS allowed",
+        [RUNTIME_ROLE, `public.${name}`],
       );
       return rows[0]?.allowed;
     };
 
-    await owner.pool.query(
-      `REVOKE EXECUTE ON FUNCTION app_manage_organization_item(text) FROM ${RUNTIME_ROLE}`,
-    );
+    await owner.pool.query(`REVOKE EXECUTE ON FUNCTION ${name} FROM ${RUNTIME_ROLE}`);
     try {
       expect(await canExecute()).toBe(false);
     } finally {

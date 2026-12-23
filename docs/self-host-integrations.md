@@ -408,6 +408,10 @@ connection. Set `LARK_DOMAIN=lark` for Lark or leave the default `feishu` for Fe
 People link a chat app to their account from **Messaging** settings. `MESSAGING_OPEN_SIGNUP=true`
 instead gives unknown senders their own chat-only accounts, whose runs use the deployment model.
 
+A person can let their own linked Telegram chat
+[answer approvals](./messaging-apps.md#approve-from-telegram). `MESSAGING_APPROVALS_ENABLED=false` on
+the API and worker keeps approvals in the app for everyone, and refuses buttons sent before.
+
 In rooms, a bot decides whether to answer ambient messages with its own model. To use a separate
 model for that decision, set both `TEAM_CHAT_JUDGE_PROVIDER` and `TEAM_CHAT_JUDGE_MODEL`.
 

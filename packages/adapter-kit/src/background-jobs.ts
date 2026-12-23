@@ -101,6 +101,8 @@ export interface BackgroundJobPayloads {
   };
   /** Backup for recording and sending what an ended run said where its turn came from. */
   "messaging.reply": { runId: string };
+  /** Backup for taking the buttons off a run's approvals in a chat app once they no longer wait. */
+  "messaging.approval_settle": { runId: string };
   /**
    * The previous release's outbox drain, drained by the new path.
    * Jobs under this name can stay queued across releases, so it goes only once none are left.
@@ -373,6 +375,7 @@ const payloadSchemas = {
     follower: z.boolean().optional(),
   }),
   "messaging.reply": z.object({ runId: z.string().min(1) }),
+  "messaging.approval_settle": z.object({ runId: z.string().min(1) }),
   "messaging.deliver": z.object({ runId: z.string().min(1).optional() }),
   "messaging.progress": z.object({ runId: z.string().min(1) }),
   "secret.cleanup": z.object({
@@ -764,6 +767,16 @@ export function messagingReplyJob(runId: string, availableAt?: Date): Background
     payload: { runId },
     replaceKey: messagingReplyJobKey(runId),
     ...(availableAt ? { availableAt } : {}),
+  };
+}
+
+export function messagingApprovalSettleJob(runId: string, availableAt: Date): BackgroundJob {
+  return {
+    name: "messaging.approval_settle",
+    payload: { runId },
+    availableAt,
+    replaceKey: `messaging.approval_settle:${runId}`,
+    maxAttempts: MESSAGING_SEND_MAX_ATTEMPTS,
   };
 }
 

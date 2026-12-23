@@ -3,6 +3,7 @@ import { organizationPolicyForSpace } from "@rakazo/db";
 import type { ApprovalCardOptions } from "../../../approvals/approval-ask.js";
 import { approvalActionName, buildApprovalAskBlock } from "../../../approvals/approval-ask.js";
 import { scheduleApprovalExpiry } from "../../../approvals/approval-expiry.js";
+import { withChatAppAnswer } from "../../../approvals/chat-app-answerable.js";
 import { reportBotMessageWait } from "../../../messaging/bot-messages.js";
 import { scheduleRunSecretsExpiry } from "../../../secrets/run-secrets-expiry.js";
 import type { RunContext } from "../../assembly/run-context.js";
@@ -37,6 +38,10 @@ async function showApprovalCard(ctx: RunContext, call: ToolCall, card: ApprovalC
   await ctx.computer.checkpoint.flush();
   await persistTurnCheckpoint(ctx, executionId);
   await ctx.settleRunningHelpers();
+  const cardArgs =
+    name === "update_bot" && "previousInstructions" in args ? { ...args, botId: bot.id } : args;
+  const policy = await organizationPolicyForSpace(deps.prisma, run.spaceId);
+  const options = { ...card, onceOnly: card.onceOnly || !policy.allowPermanentApprovals };
   const paused = await deps.events.pauseRunForInput({
     spaceId: run.spaceId,
     threadId: run.threadId,
@@ -54,17 +59,11 @@ async function showApprovalCard(ctx: RunContext, call: ToolCall, card: ApprovalC
       });
     },
     blocks: [
-      buildApprovalAskBlock(
-        applied!.effect.id,
+      withChatAppAnswer(
+        buildApprovalAskBlock(applied!.effect.id, name, cardArgs, ctx.secrets, options),
         name,
-        name === "update_bot" && "previousInstructions" in args ? { ...args, botId: bot.id } : args,
-        ctx.secrets,
-        {
-          ...card,
-          onceOnly:
-            card.onceOnly ||
-            !(await organizationPolicyForSpace(deps.prisma, run.spaceId)).allowPermanentApprovals,
-        },
+        cardArgs,
+        options,
       ),
     ],
   });

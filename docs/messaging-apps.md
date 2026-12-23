@@ -76,6 +76,27 @@ the Telegram bot supplied by your server operator and send the link code.
 If your server offers several Telegram bots, each can link to a different Rakazo bot.
 For groups, follow the privacy-mode instructions below.
 
+### Approve from Telegram
+
+Turn on **Approve from Telegram** under your linked account in **Settings → Messaging**, and an
+approval your bot is waiting on arrives in your direct chat with **Allow once** and **Deny** buttons.
+It is off until you turn it on, and your server operator can keep it off for everyone. Whoever can
+open that Telegram account can approve.
+
+- Only the buttons count. Writing "yes" approves nothing.
+- The buttons appear only when the message can show the whole request. A request that is too long,
+  has something hidden in it, breaks one of your rules or can't be undone comes with a link to the
+  app instead, as do payments, secrets, screen takeovers and changes to instructions, rules or
+  routines.
+- **Allow for this task** and **Always allow** are only in the app.
+- Once the request is answered anywhere, or expires, the buttons go and the message says how it
+  ended.
+- With this on, approvals from [routines](./routines.md) and other runs nobody is watching also
+  arrive there, so you can answer before they expire.
+
+The buttons stop working when you turn this off, unlink the account, sign out everywhere or leave
+the space, and in an organization that doesn't allow Never ask mode or permanent approvals.
+
 ## iMessage, RCS, SMS and WhatsApp
 
 Send the link code to the number supplied by your server operator. When a server configures

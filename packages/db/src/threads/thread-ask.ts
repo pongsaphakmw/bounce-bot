@@ -114,6 +114,13 @@ export interface AnswerRunInput {
    * question as unanswered.
    */
   expired?: boolean;
+  /** The chat app an approval is answered from, for its card and the audit log. */
+  answeredIn?: string;
+  /**
+   * What must still hold for this answer to count, read and claimed in its transaction just before
+   * anything is written. False leaves the card waiting.
+   */
+  claim?: (tx: Prisma.TransactionClient) => Promise<boolean>;
 }
 
 /** What a call whose approval card expired unanswered returns to the bot. */
@@ -335,6 +342,8 @@ async function commitAnswerRunInput(
       (await organizationPolicyForSpace(tx, input.spaceId)).allowPermanentApprovals;
   }
 
+  if (input.claim && !(await input.claim(tx))) return null;
+
   // A composer reply to the creation intro or a daily check-in starts the user's turn.
   // Preserve its source so the resumed run can prove who started it.
   const answersOpener =
@@ -529,6 +538,7 @@ async function commitAnswerRunInput(
           ...(expired ? { expired: true as const } : {}),
           ...(expired && approvalAsk ? { redoUserId: run.userId } : {}),
           ...(allowedForTask ? { forTask: "allowed" as const } : {}),
+          ...(approvalAsk && input.answeredIn ? { answeredIn: input.answeredIn } : {}),
           ...(input.remember === false ? { remembered: false as const } : {}),
           ...(editedDraft && pendingAsk.outgoingDraft
             ? { outgoingDraft: { ...pendingAsk.outgoingDraft, values: editedDraft.values } }
@@ -600,6 +610,7 @@ export async function answerRunInput(
         effectKind: committed.approval.effectKind,
         effectId: committed.approval.effectId,
         runId: input.runId,
+        ...(input.answeredIn ? { via: input.answeredIn } : {}),
       },
     });
   }

@@ -5,6 +5,7 @@ import {
   outgoingDraftAnswer,
   outgoingDraftPresentation,
 } from "@rakazo/contracts";
+import { answeredInLabel } from "@rakazo/core";
 import {
   Button,
   buttonVariants,
@@ -193,9 +194,9 @@ export function OutgoingDraftCard({
               : status === "expired"
                 ? t`Expired`
                 : status === "discarded"
-                  ? t`Discarded`
+                  ? answeredInLabel(t`Discarded`, block.answeredIn)
                   : status === "approved"
-                    ? t`Approved`
+                    ? answeredInLabel(t`Approved`, block.answeredIn)
                     : t`No longer active`}
             <WriteCheckWord check={block.check} />
           </span>

@@ -195,6 +195,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "MessagingInstallation",
   "MessagingInstallSession",
   "MessagingOutbound",
+  "ChatApprovalOffer",
   "MessagingDeliveryReceipt",
   "ExternalConversation",
   "ExternalMessage",

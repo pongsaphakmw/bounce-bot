@@ -5,6 +5,7 @@ import {
   outgoingDraftAnswer,
   outgoingDraftPresentation,
 } from "@rakazo/contracts";
+import { answeredInLabel } from "@rakazo/core";
 import { typeScale } from "@rakazo/ui-tokens";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -166,9 +167,9 @@ export function OutgoingDraftCard({
               : status === "expired"
                 ? t`Expired`
                 : status === "discarded"
-                  ? t`Discarded`
+                  ? answeredInLabel(t`Discarded`, block.answeredIn)
                   : status === "approved"
-                    ? t`Approved`
+                    ? answeredInLabel(t`Approved`, block.answeredIn)
                     : t`No longer active`}
           </Text>
           <WriteCheckWord check={block.check} style={caption} />

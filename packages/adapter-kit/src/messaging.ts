@@ -1,3 +1,5 @@
+import type { AdapterContext } from "./types.js";
+
 export type MessagingReceipt = "typing" | "reaction";
 
 export interface MessagingCapabilities {
@@ -17,6 +19,11 @@ export interface MessagingCapabilities {
   messageLinks?: boolean;
   /** Deletes a message this bot posted. */
   deleteOwnMessage?: boolean;
+  /**
+   * Shows an approval with buttons in a 1:1 chat, says who pressed one, and takes the buttons away
+   * again (`postApproval`, `settleApproval`, `answerPress` and the `approval_press` event).
+   */
+  approvalButtons?: boolean;
 }
 
 /**
@@ -71,6 +78,71 @@ export interface MessagingSendResult {
   handle: string;
   /** Actual delivery protocol reported at API acceptance when known (iMessage, RCS, SMS). */
   transport?: string;
+}
+
+/**
+ * An approval as a 1:1 chat shows it. Only `heading` and `footer` are the product's own words.
+ * `request` may hold text anyone wrote, so a platform shows it exactly as given and visibly apart
+ * from them: no formatting, no links, no mentions.
+ */
+export interface MessagingApprovalMessage {
+  threadId: string;
+  heading: string;
+  request?: string;
+  footer?: string;
+}
+
+interface MessagingApprovalButton {
+  label: string;
+  /** Up to 64 bytes of URL-safe text that mean nothing by themselves; a press brings them back. */
+  reference: string;
+  tone: "allow" | "deny";
+}
+
+export interface MessagingApprovalPost extends MessagingApprovalMessage {
+  buttons: MessagingApprovalButton[];
+}
+
+/**
+ * A verified press on a button `postApproval` sent. Every field comes from the platform, not the
+ * person: who pressed, and which message in which chat they pressed it on.
+ */
+export interface MessagingApprovalPress {
+  type: "approval_press";
+  provider: string;
+  /** Names this press in `answerPress`. */
+  pressId: string;
+  reference: string;
+  /** The presser's address, as inbound messages from them carry it in `from`. */
+  from: string;
+  /** The chat the pressed message is in, and that message, as `postApproval` returned it. */
+  threadId: string;
+  handle: string;
+}
+
+/** Approvals with buttons, on a surface with a platform that declares `approvalButtons`. */
+export interface MessagingApprovalSurface {
+  /**
+   * Posts an approval with its buttons. Null when this chat cannot show it whole with buttons, in
+   * which case nothing was sent.
+   */
+  postApproval?(
+    post: MessagingApprovalPost,
+    context: AdapterContext,
+  ): Promise<MessagingSendResult | null>;
+  /**
+   * Rewrites an approval `postApproval` sent, without buttons. A message that can no longer be
+   * changed counts as done; only a failure worth retrying throws.
+   */
+  settleApproval?(
+    message: MessagingApprovalMessage & { handle: string },
+    context: AdapterContext,
+  ): Promise<void>;
+  /** Tells the person who pressed a button, and only them, what came of it, in a short line. */
+  answerPress?(
+    press: { provider: string; pressId: string; text: string },
+    context: AdapterContext,
+  ): Promise<void>;
 }
 
 /** Provider-neutral inbound message after platform webhook parsing. */
@@ -189,4 +261,7 @@ export interface MessagingOutboundStatus {
   errorCode?: string;
 }
 
-export type MessagingInboundEvent = MessagingInboundMessage | MessagingOutboundStatus;
+export type MessagingInboundEvent =
+  | MessagingInboundMessage
+  | MessagingOutboundStatus
+  | MessagingApprovalPress;

@@ -1058,6 +1058,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["messaging/status"],
       ["messaging/link/start"],
       ["messaging/identities/setBot"],
+      ["messaging/identities/setApprovals", { enabled: true }],
       ["messaging/identities/unlink"],
       ["messaging/channels/list"],
       ["messaging/channels/respond"],

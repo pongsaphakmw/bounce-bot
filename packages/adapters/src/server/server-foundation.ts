@@ -251,6 +251,7 @@ export function configuredMessaging(input: {
   const mountContext = {
     pollInboundMessages: input.pollInboundMessages,
     inboundOrigin: env.inboundOrigin,
+    approvalButtons: env.approvalButtons,
   };
   const deploymentSurface = deploymentSettings
     ? new DeploymentMessagingSurface(deploymentSettings, mountContext, envSurface)

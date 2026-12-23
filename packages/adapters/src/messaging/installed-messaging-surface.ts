@@ -1,5 +1,7 @@
 import type {
   AdapterContext,
+  MessagingApprovalMessage,
+  MessagingApprovalPost,
   MessagingInboundEvent,
   MessagingInboundMessage,
   MessagingInstallation,
@@ -216,6 +218,25 @@ export class InstalledMessagingSurface implements MessagingSurface {
           context,
         )) ?? false,
     );
+  }
+
+  // An installed workspace has no approval buttons, so these are the other platforms' alone.
+  async postApproval(post: MessagingApprovalPost, context: AdapterContext) {
+    return (await this.fallback?.postApproval?.(post, context)) ?? null;
+  }
+
+  async settleApproval(
+    message: MessagingApprovalMessage & { handle: string },
+    context: AdapterContext,
+  ) {
+    await this.fallback?.settleApproval?.(message, context);
+  }
+
+  async answerPress(
+    press: { provider: string; pressId: string; text: string },
+    context: AdapterContext,
+  ) {
+    await this.fallback?.answerPress?.(press, context);
   }
 
   private async resolve(threadId: string, context: AdapterContext) {

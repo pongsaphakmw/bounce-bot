@@ -4,6 +4,8 @@ import { createMemoryState } from "@chat-adapter/state-memory";
 import type {
   AdapterContext,
   AdapterDescriptor,
+  MessagingApprovalMessage,
+  MessagingApprovalPost,
   MessagingInboundAttachment,
   MessagingInboundEvent,
   MessagingInboundMessage,
@@ -16,13 +18,12 @@ import type {
   MessagingSendResult,
   MessagingSurface,
 } from "@rakazo/adapter-kit";
-
-import { trimEndChars } from "@rakazo/contracts";
 import { deadlineSignal, MAX_RETRY_AFTER_MS, withAbort } from "@rakazo/core";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import type { Adapter, Attachment, Message, PostableMarkdown, Root, Thread } from "chat";
-import { Chat, isLinkNode, paragraph, parseMarkdown, root, text, toPlainText, walkAst } from "chat";
-import { getLarkTextParts } from "../providers/messaging/lark/text-parts.js";
+import { Chat, paragraph, root, text } from "chat";
+import { plainTextWithLinks } from "./inbound-text.js";
+import type { PlatformApprovals } from "./platform-approvals.js";
 
 /** Link destinations, omitting platforms that cannot currently verify one. */
 export function messagingAddresses(
@@ -122,6 +123,8 @@ export interface MessagingPlatform extends MessagingPlatformDescriptor {
    * `broadcastReply`. `threadId` is the adapter's own.
    */
   postBroadcast?: (threadId: string, message: string | PostableMarkdown) => Promise<{ id: string }>;
+  /** The buttons of an approval, for platforms with `approvalButtons`. */
+  approvals?: PlatformApprovals;
   /** A link that opens a message, for platforms with `messageLinks`; null when none is found. */
   getMessageLink?: (threadId: string, handle: string) => Promise<string | null>;
   /**
@@ -273,6 +276,11 @@ export class ChatSdkMessagingSurface implements MessagingSurface {
         }
       };
       const deliver = (thread: Thread, message: Message) => send(thread, message, false);
+      platform.approvals?.onPress(async (press) => {
+        const threadId = toProviderThreadId(mounted, press.threadId);
+        const { provider } = platform;
+        await this.sink?.({ ...press, type: "approval_press", provider, threadId });
+      });
       // Priority routing makes these disjoint: DMs, then @-mentions in
       // unsubscribed threads, then the catch-all pattern for everything else.
       // Subscribed threads skip the catch-all and only fire onSubscribedMessage
@@ -472,6 +480,45 @@ export class ChatSdkMessagingSurface implements MessagingSurface {
       throw sendError(mounted.platform, error);
     }
     return true;
+  }
+
+  async postApproval(
+    post: MessagingApprovalPost,
+    context: AdapterContext,
+  ): Promise<MessagingSendResult | null> {
+    const mounted = this.byProvider.get(providerOfThreadId(post.threadId));
+    const approvals = mounted?.platform.approvals;
+    if (!approvals) return null;
+    await this.ensureInitialized();
+    context.signal.throwIfAborted();
+    const threadId = toAdapterThreadId(mounted, post.threadId);
+    try {
+      return await approvals.post({ ...post, threadId }, context.signal);
+    } catch (error) {
+      throw sendError(mounted.platform, error);
+    }
+  }
+
+  async settleApproval(
+    message: MessagingApprovalMessage & { handle: string },
+    context: AdapterContext,
+  ): Promise<void> {
+    const mounted = this.mountedForThread(message.threadId);
+    await this.ensureInitialized();
+    context.signal.throwIfAborted();
+    const threadId = toAdapterThreadId(mounted, message.threadId);
+    try {
+      await mounted.platform.approvals?.settle({ ...message, threadId }, context.signal);
+    } catch (error) {
+      throw sendError(mounted.platform, error);
+    }
+  }
+
+  async answerPress(
+    { provider, pressId, text }: { provider: string; pressId: string; text: string },
+    context: AdapterContext,
+  ): Promise<void> {
+    await this.byProvider.get(provider)?.platform.approvals?.answer(pressId, text, context.signal);
   }
 
   async fetchThreadHistory(
@@ -759,73 +806,6 @@ function inboundAttachments(message: Message): MessagingInboundAttachment[] {
       },
     ];
   });
-}
-
-/**
- * The SDK's message.text keeps only a link's label, so a Slack link labelled
- * `example.com/projects/…` reaches the model without its target.
- */
-function plainTextWithLinks(message: Message, lark: boolean): string {
-  const parts = lark ? getLarkTextParts(message.formatted) : undefined;
-  if (parts) {
-    const rendered = parts.map((part, index) => {
-      if (part.literal) return { value: part.text, addedTarget: false };
-      const value = part.text;
-      if (!value.trim()) return { value, addedTarget: false };
-      const result = renderLinks(parseMarkdown(value));
-      const first = result.ast.children.at(0);
-      const last = result.ast.children.at(-1);
-      const start = first?.position?.start.offset ?? 0;
-      const end = last?.position?.end.offset ?? value.length;
-      const prefix = value.slice(0, start);
-      const previous = parts[index - 1];
-      const sameLine = previous?.literal && !previous.text.endsWith("\n") && !prefix.includes("\n");
-      const leading = sameLine ? prefix : prefix.replace(/[^\r\n]/g, "");
-      let trailing = value.slice(end);
-      // Markdown drops spaces at a fragment boundary; preserve them when the
-      // next structured item is on the same row.
-      if (last?.type === "paragraph" && !trailing && parts[index + 1]?.literal)
-        trailing = value.slice(trimEndChars(value, " \t").length);
-      // A heading followed by a code row has the same paragraph separation as
-      // a heading followed by ordinary text in the SDK's plain-text renderer.
-      const headingBreak =
-        parts[index + 1]?.literal &&
-        result.ast.children.at(-1)?.type === "heading" &&
-        trailing === "\n"
-          ? "\n"
-          : "";
-      return {
-        value: leading + toPlainText(result.ast) + headingBreak + trailing,
-        addedTarget: result.addedTarget,
-      };
-    });
-    return rendered.some((part) => part.addedTarget)
-      ? rendered.map((part) => part.value).join("")
-      : (message.text ?? "");
-  }
-  const result = renderLinks(message.formatted);
-  return result.addedTarget ? toPlainText(result.ast) : (message.text ?? "");
-}
-
-function renderLinks(formatted: Message["formatted"]): {
-  ast: Message["formatted"];
-  addedTarget: boolean;
-} {
-  let addedTarget = false;
-  const ast = walkAst(structuredClone(formatted), (node) => {
-    if (!isLinkNode(node)) return node;
-    const label = toPlainText({ type: "root", children: node.children }).trim();
-    const bare = node.url.replace(/^(?:https?:\/\/|mailto:)/, "");
-    if (!label) {
-      addedTarget = true;
-      return text(node.url);
-    }
-    if (label === node.url || label === bare || label === bare.replace(/\/$/, ""))
-      return text(label);
-    addedTarget = true;
-    return text(`${label} (${node.url})`);
-  });
-  return { ast, addedTarget };
 }
 
 export function providerOfThreadId(threadId: string): string {

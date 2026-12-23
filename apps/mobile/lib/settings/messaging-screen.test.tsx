@@ -123,6 +123,19 @@ vi.mock("../../components/settings/settings-group", () => ({
       {trailing}
     </div>
   ),
+  SettingsSwitch: ({
+    label,
+    value,
+    onChange,
+  }: {
+    label: string;
+    value: boolean;
+    onChange: (value: boolean) => void;
+  }) => (
+    <button type="button" role="switch" aria-checked={value} onClick={() => onChange(!value)}>
+      {label}
+    </button>
+  ),
 }));
 vi.mock("../../components/ui/menu-picker", () => {
   const Choices = ({
@@ -330,6 +343,31 @@ it("answers requests and manages conversations by their own ids, then refreshes"
   );
 
   expect(listCalls()).toBe(before + 6);
+});
+
+it("lets a linked account that can show approvals answer them", async () => {
+  const status = responses["messaging/status"] as { identities: object[] };
+  const switches = () =>
+    [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')].map((item) => [
+      item.textContent,
+      item.getAttribute("aria-checked"),
+    ]);
+  const telegram = { ...status.identities[0], id: "mi-2", provider: "telegram" };
+  responses["messaging/status"] = {
+    ...status,
+    identities: [...status.identities, { ...telegram, approvals: false }],
+  };
+  await act(async () => root.render(<MessagingSettings />));
+  expect(switches()).toEqual([["Approve from Telegram", "false"]]);
+
+  responses["messaging/status"] = { ...status, identities: [{ ...telegram, approvals: true }] };
+  await act(async () => container.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+  expect(rpc).toHaveBeenCalledWith(
+    "messaging/identities/setApprovals",
+    { identityId: "mi-2", enabled: true },
+    expect.anything(),
+  );
+  expect(switches()).toEqual([["Approve from Telegram", "true"]]);
 });
 
 it("says which line to send a link code to and offers a one-tap deep link", async () => {

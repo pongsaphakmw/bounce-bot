@@ -376,6 +376,7 @@ x-app-environment: &app-environment # Runtime
   MCP_OAUTH_DEFAULT_CLIENTS:
   # Messaging (outbound delivery runs in the worker)
   MESSAGING_OPEN_SIGNUP:
+  MESSAGING_APPROVALS_ENABLED:
   SENDBLUE_API_KEY_ID:
   SENDBLUE_API_SECRET:
   SENDBLUE_SIGNING_SECRET:

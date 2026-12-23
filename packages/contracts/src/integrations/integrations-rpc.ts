@@ -405,6 +405,9 @@ export const integrationsRpc = {
       setBot: oc
         .input(z.object({ identityId: Id, botId: Id }))
         .output(MessagingLinkedIdentitySchema),
+      setApprovals: oc
+        .input(z.object({ identityId: Id, enabled: z.boolean() }))
+        .output(z.object({ ok: z.literal(true) })),
       unlink: oc.input(z.object({ identityId: Id })).output(z.object({ ok: z.literal(true) })),
     },
     channels: {

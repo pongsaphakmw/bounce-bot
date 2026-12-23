@@ -178,6 +178,7 @@ export {
   MemorySuggestionReviewedError,
   reviewMemorySuggestion,
 } from "./memory/memory-suggestions.js";
+export { answerApprovalPress } from "./messaging/approvals/chat-approval-press.js";
 export * from "./messaging/bot-messages.js";
 export * from "./messaging/chat-sdk-surface.js";
 export { deploymentMessagingDescriptor } from "./messaging/deployment-messaging-codecs.js";
@@ -192,6 +193,7 @@ export * from "./messaging/messaging-delivery-status.js";
 export * from "./messaging/messaging-installations.js";
 export * from "./messaging/messaging-outbound-queue.js";
 export * from "./messaging/messaging-platforms.js";
+export type { OutboundLane } from "./messaging/outbound-lane.js";
 export * from "./messaging/personal-linq-installations.js";
 export * from "./messaging/team-chat/messaging-team-chat-emulator.js";
 export * from "./messaging/team-chat/team-chat.js";

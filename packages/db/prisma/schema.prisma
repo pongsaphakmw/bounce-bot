@@ -1108,6 +1108,7 @@ model Space {
   feedbackReports             FeedbackReport[]
   botMcpServers              BotMcpServer[]
   messagingIdentities         MessagingIdentity[]
+  chatApprovalOffers          ChatApprovalOffer[]
   actionApprovalRules         ActionApprovalRule[]
   actionAutoReviewPreferences ActionAutoReviewPreference[]
   memoryConfig                SpaceMemoryConfig?
@@ -1917,6 +1918,7 @@ model Run {
   nativeCalendarRequests NativeCalendarRequest[]
   steeringMessages     SteeringMessage[]
   requests             RunRequest[]
+  chatApprovalOffers   ChatApprovalOffer[]
   externalMessage      ExternalMessage?
 
   @@unique([spaceId, clientNonce])
@@ -3631,6 +3633,9 @@ model MessagingIdentity {
   /// Provider handle of the reply that last released messages held behind the outbound cap.
   /// A redelivery of that reply answers no request: it was sent before they went out.
   capReleaseHandle     String?
+  /// The person turned on answering their approvals from this account. Off until they do.
+  answersApprovals     Boolean   @default(false)
+  approvalOffers       ChatApprovalOffer[]
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -3710,6 +3715,7 @@ model MessagingOutbound {
   sourceMessageId   String?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
+  approvalOffer     ChatApprovalOffer?
 
   @@index([identityId, createdAt])
   @@index([threadId, createdAt])
@@ -3717,6 +3723,39 @@ model MessagingOutbound {
   @@index([status, updatedAt])
   @@index([provider, providerHandle])
   @@map("messaging_outbound")
+}
+
+/// One approval shown with buttons in a linked 1:1 chat, and the only request its buttons answer.
+/// The buttons carry random references; a row holds their hashes, so it cannot press one.
+model ChatApprovalOffer {
+  id           String            @id @default(cuid())
+  spaceId      String
+  space        Space             @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  userId       String
+  /// Unlinking the account takes its offers along, so what they showed can no longer be answered.
+  identityId   String
+  identity     MessagingIdentity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  /// The message that shows it; its provider handle says which one was pressed.
+  outboundId   String            @unique
+  outbound     MessagingOutbound @relation(fields: [outboundId], references: [id], onDelete: Cascade)
+  chatThreadId String
+  runId        String
+  run          Run               @relation(fields: [runId], references: [id], onDelete: Cascade)
+  /// The card and the effect it asks about, as they were shown.
+  messageId    String
+  effectId     String
+  allowHash    String            @unique
+  denyHash     String            @unique
+  /// Set by the press that answered it: a reference counts once.
+  usedAt       DateTime?
+  /// Set once the message says how the request ended and its buttons are gone.
+  settledAt    DateTime?
+  createdAt    DateTime          @default(now())
+
+  @@index([runId])
+  @@index([identityId])
+  @@index([spaceId, userId])
+  @@map("chat_approval_offers")
 }
 
 /// Signed delivery status callbacks that arrived before the send response persisted providerHandle.

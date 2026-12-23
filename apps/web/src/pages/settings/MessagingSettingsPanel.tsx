@@ -40,7 +40,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, EllipsisIcon, PlusIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { cloneElement, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { cloneElement, Fragment, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { Notice } from "../../components/Notice";
 import { QrCode } from "../../components/QrCode";
@@ -51,8 +51,10 @@ import { SpaceRpcProvider, useSpaceRpc } from "../../lib/query/space-rpc";
 import { useEventListener } from "../../lib/use-event-listener";
 import { ExternalConversationSettings } from "./ExternalConversationSettings";
 import { AppLabel } from "./messaging/AppLabel";
+import { ChatApprovalsRow } from "./messaging/ChatApprovalsRow";
 import { DeploymentMessagingSection } from "./messaging/DeploymentMessagingSection";
 import { PersonalLinqDialog } from "./messaging/PersonalLinqDialog";
+import { RequestRow } from "./messaging/RequestRow";
 
 const LINK_POLL_MS = 3_000;
 const NO_INSTALLATIONS: MessagingInstallationsStatus = { available: false, installations: [] };
@@ -63,37 +65,6 @@ function Row({ children, actions }: { children: ReactNode; actions: ReactNode })
     <li className="flex items-center justify-between gap-3 text-body text-foreground/75">
       <span className="min-w-0 truncate">{children}</span>
       <span className="flex shrink-0 gap-2">{actions}</span>
-    </li>
-  );
-}
-
-/** A request is a sentence: it wraps instead of losing its end, and describes its buttons. */
-function RequestRow({
-  children,
-  onRespond,
-}: {
-  children: ReactNode;
-  onRespond: (accept: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <li className="flex items-center justify-between gap-3 text-body text-foreground/75">
-      <span id={id} className="min-w-0 break-words">
-        {children}
-      </span>
-      <span className="flex shrink-0 gap-2">
-        <Button size="sm" aria-describedby={id} onClick={() => onRespond(true)}>
-          <Trans>Allow</Trans>
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-describedby={id}
-          onClick={() => onRespond(false)}
-        >
-          <Trans>Decline</Trans>
-        </Button>
-      </span>
     </li>
   );
 }
@@ -632,39 +603,48 @@ export function MessagingSettingsPanel({
    * moves the same link, chats and all.
    */
   const identityRow = (identity: MessagingStatus["identities"][number], movable = false) => (
-    <SettingsRow
-      key={identity.id}
-      label={
-        <AppLabel
-          provider={identity.provider}
-          detail={`${identity.displayName ?? identity.address}, ${identity.botName}`}
-          problem={
-            identity.quotaExhausted
-              ? t`Monthly message limit reached. Replies aren't arriving.`
-              : undefined
-          }
-        />
-      }
-      control={rowMenu(
-        identity.provider,
-        movable && accountBots.length > 1 ? (
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled={issuingLink}>
-              <Trans>Change bot</Trans>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {botItems(`identity:${identity.id}`, identity.provider, identity.botId)}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        ) : null,
-        {
-          label: <Trans>Unlink</Trans>,
-          run: () => rpc.messaging.identities.unlink({ identityId: identity.id }),
-        },
-      )}
-    >
-      {linkCodeFor(`identity:${identity.id}`)}
-    </SettingsRow>
+    <Fragment key={identity.id}>
+      <SettingsRow
+        label={
+          <AppLabel
+            provider={identity.provider}
+            detail={`${identity.displayName ?? identity.address}, ${identity.botName}`}
+            problem={
+              identity.quotaExhausted
+                ? t`Monthly message limit reached. Replies aren't arriving.`
+                : undefined
+            }
+          />
+        }
+        control={rowMenu(
+          identity.provider,
+          movable && accountBots.length > 1 ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={issuingLink}>
+                <Trans>Change bot</Trans>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {botItems(`identity:${identity.id}`, identity.provider, identity.botId)}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : null,
+          {
+            label: <Trans>Unlink</Trans>,
+            run: () => rpc.messaging.identities.unlink({ identityId: identity.id }),
+          },
+        )}
+      >
+        {linkCodeFor(`identity:${identity.id}`)}
+      </SettingsRow>
+      <ChatApprovalsRow
+        identity={identity}
+        onChange={(enabled) =>
+          void act(() =>
+            rpc.messaging.identities.setApprovals({ identityId: identity.id, enabled }),
+          )
+        }
+      />
+    </Fragment>
   );
 
   const memberLinkRow = (
