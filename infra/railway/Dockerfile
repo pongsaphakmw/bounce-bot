@@ -2,7 +2,7 @@ FROM node:24.24.0-bookworm@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb3
 COPY --chmod=755 infra/sandboxes/computer/apt-security.sh /tmp/apt-security.sh
 RUN /tmp/apt-security.sh \
   && apt-get update && apt-get upgrade -y --no-install-recommends \
-  && apt-get install -y --no-install-recommends gosu tini fontconfig fonts-dejavu-core \
+  && apt-get install -y --no-install-recommends gosu tini fontconfig fonts-dejavu-core fonts-tlwg-loma-otf \
   && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 RUN npm install --global --ignore-scripts npm@11.21.2 && npm cache clean --force

@@ -123,7 +123,7 @@ Postgres อยู่ในเครือข่าย Compose เท่าน�
 
 build และแพลตฟอร์มอื่นใช้ Docker Compose กับ published images (ดู [Published images](#published-images-ไม่ต้อง-checkout)) API ที่แอปจัดการจะได้พอร์ต loopback ที่ Docker กำหนดให้ container Docker เหล่านี้ยังทำงานต่อหลังปิดแอป **Quit and Stop Bots** ในเมนูแอปจะหยุด stack ที่แอปจัดการแล้วปิดแอป ใช้ได้กับทั้งสอง runtime การสลับไปเซิร์ฟเวอร์อื่นก็หยุด stack นั้นเช่นกัน build สำหรับพัฒนาที่ไม่ได้ package ปกติไม่มี server bundle ให้ใช้ **Existing instance** กับ stack พัฒนาจาก source
 
-บนโฮสต์ Linux แบบ headless ที่รัน API และ worker โดยตรง ให้ติดตั้ง Fontconfig และฟอนต์ละตินสำหรับป้ายกำกับของกราฟ PNG บน Debian และ Ubuntu ให้ติดตั้ง `fontconfig` และ `fonts-dejavu-core`
+บนโฮสต์ Linux แบบ headless ที่รัน API และ worker โดยตรง ให้ติดตั้ง Fontconfig และฟอนต์ละตินสำหรับป้ายกำกับของกราฟ PNG บน Debian และ Ubuntu ให้ติดตั้ง `fontconfig` และ `fonts-dejavu-core` และเพิ่ม `fonts-tlwg-loma-otf` สำหรับป้ายกำกับภาษาไทย
 
 สำหรับการพัฒนาจาก source ใน WSL ให้เก็บ checkout และไดเรกทอรี `data` ไว้ใน filesystem ของ Linux (เช่น `~/rakazo`) และรัน `pnpm dev` ด้วยผู้ใช้ปกติ supervisor ที่รันบนโฮสต์จะตั้ง UID/GID ของ container bot ให้ตรงกับผู้ใช้นั้น ถ้าเข้าถึง IP ของ container ใน Docker Desktop ไม่ได้ ให้ตั้ง `SANDBOX_CONTROL_VIA_LOOPBACK=true` ใน `.env` ซึ่งจะ publish control service ที่ป้องกันด้วย token บนพอร์ต loopback แบบสุ่ม ไม่ต้องตั้งค่านี้สำหรับ supervisor ที่รันใน Compose
 
