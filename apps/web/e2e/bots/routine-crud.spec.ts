@@ -615,7 +615,14 @@ test("change-trigger screenshot walkthrough", { tag: "@nightly" }, async ({ page
   await expect(card.getByRole("textbox", { name: "Files or folders, one per line" })).toBeEmpty();
   await captureScreenshot(page, testInfo, "routine-watch-04-empty-card");
   await kind.click();
-  await expect(page.getByRole("option")).toHaveCount(4);
+  await expect(page.getByRole("option")).toHaveText([
+    "Files or folders on the computer",
+    "An HTTPS endpoint",
+    "A product restock",
+    "A command's output",
+    "An integration tool",
+    "An MCP event",
+  ]);
   await captureScreenshot(page, testInfo, "routine-watch-05-kind-menu");
   await page.keyboard.press("Escape");
   await card
