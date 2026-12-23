@@ -7,10 +7,12 @@ import {
   settledApprovalTitle,
 } from "@rakazo/core";
 import { allowedForTaskLabel } from "@rakazo/i18n/approval-action";
+import { approvalOutcomeLabel } from "@rakazo/i18n/approval-outcome";
 import { fontWeight, typeScale } from "@rakazo/ui-tokens";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { allowsSpace } from "../../lib/cards/ask-action-label";
+import { useDateLocale } from "../../lib/i18n/i18n";
 import type { withUserBubble } from "../../lib/messages/user-bubble";
 import { NativeSymbol } from "../native/native-symbol";
 import type { MessageActionProps } from "../thread/message-bubble";
@@ -58,7 +60,9 @@ export function SettledApprovalRow({
   actionProps: MessageActionProps;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const title = settledApprovalTitle(askBlock.text);
+  const dateLocale = useDateLocale();
+  const title =
+    approvalOutcomeLabel(askBlock.outcome, dateLocale) ?? settledApprovalTitle(askBlock.text);
   const label = askBlock.redone ? t`Picked up` : askBlock.expired ? t`Expired` : statusLabel;
   const accepted = isApprovalAccepted(askBlock, askBlock.answer);
   const statusStyle = {

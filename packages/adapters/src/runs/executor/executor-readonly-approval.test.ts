@@ -149,6 +149,7 @@ function fixture({
   routineId,
   routineRow,
   batch,
+  outcome,
   readOnlyVetted,
   declaredReads,
   browser,
@@ -187,6 +188,8 @@ function fixture({
 
   /** The tool runs the actions its arguments name; see ConnectorTool.batch. */
   batch?: ConnectorTool["batch"];
+  /** What the tool says a call of it does; see ConnectorTool.outcome. */
+  outcome?: ConnectorTool["outcome"];
   userDevices?: UserDeviceGateway;
   /** The bot's owner; runs are started by user-1. */
   botUserId?: string;
@@ -251,6 +254,7 @@ function fixture({
     readOnlyVetted,
     ...(toolDiscovery ? { toolDiscovery } : {}),
     batch,
+    outcome,
     inputSchema: {
       type: "object",
       properties: { id: { type: "string" } },
@@ -1014,6 +1018,29 @@ function askDetail(f: ReturnType<typeof fixture>): string {
   const calls = f.pauseRunForInput.mock.calls as unknown as [{ blocks: { detail?: string }[] }][];
   return calls[0]?.[0].blocks[0]?.detail ?? "";
 }
+
+it("says on the card what a connected app's tool declares the call does", async () => {
+  const f = fixture({
+    name: "demo_send_item",
+    readOnly: false,
+    outcome: ({ id }) => ({ kind: "send_message", app: "Demo", to: [String(id)], count: 1 }),
+  });
+  f.setCalls([{ args: { id: "#team" }, executionId: "call-1" }]);
+  await f.run();
+  expect(f.pauseRunForInput).toHaveBeenCalledWith(
+    expect.objectContaining({
+      blocks: [
+        expect.objectContaining({
+          text: "Allow Demo send item?",
+          outcome: {
+            action: { kind: "send_message", app: "Demo", to: ["#team"], count: 1 },
+            tool: "Demo send item",
+          },
+        }),
+      ],
+    }),
+  );
+});
 
 it("offers and runs a direct installed tool named like a built-in under its prefix", async () => {
   const route = { connectorId: "installed", resourceId: "resource-1", toolName: "read_email" };

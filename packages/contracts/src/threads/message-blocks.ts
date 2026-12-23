@@ -14,6 +14,7 @@ import { McpAppCspSchema } from "../integrations/mcp-app.js";
 import { OutgoingDraft } from "../integrations/outgoing-draft.js";
 import { ToolQuestionSchema } from "../integrations/tool-question.js";
 import { PhoneCallEndReason, PhoneCallStatus } from "../phone-calls/phone-calls.js";
+import { ApprovalCardOutcome } from "./approval-outcome.js";
 import { MAX_CHART_DATA_ROWS } from "./chart-limits.js";
 import { MAX_NEXT_STEPS, NextStepSchema } from "./next-steps.js";
 import { PointSourceBlock } from "./point-sources.js";
@@ -200,6 +201,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     routineUpdate: RoutineUpdateApproval.optional(),
     /** On a payment card, the order as the page shows it, drawn as a receipt in place of `detail`. */
     receipt: AskReceipt.optional(),
+    /** Shown as the title in place of `text`, by apps that know its kind. */
+    outcome: ApprovalCardOutcome.optional().catch(undefined),
     input: z.enum(["text", "secret"]).optional(),
     /** Why the secret is needed; drives field label on the masked card. */
     purpose: SecretAskPurpose.optional(),

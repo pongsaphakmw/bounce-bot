@@ -25,6 +25,7 @@ import {
   userComputerAppName,
 } from "../computers/host/user-computer-tools.js";
 import { unscopedConnectorToolName } from "../integrations/connector-tool-name.js";
+import { approvalOutcome } from "./approval-outcome.js";
 import { brokenRuleLine } from "./owner-rule-reasons.js";
 
 export const MAX_APPROVAL_SUMMARY_LENGTH = 500;
@@ -79,6 +80,8 @@ export type ApprovalCardOptions = {
   offersTask?: boolean;
   outgoingDraft?: ConnectorTool["outgoingDraft"];
   allowOutgoingDraft?: boolean;
+  /** What a connected app's tool says a call of it does; our own tools go by their names. */
+  outcome?: ConnectorTool["outcome"];
 };
 
 export function buildApprovalAskBlock(
@@ -297,6 +300,13 @@ function approvalAskBlock(
     ? truncate(redactSecrets(detail, secrets), MAX_APPROVAL_DETAIL_LENGTH)
     : undefined;
   const fullScopeShown = !scopePreview || safeDetail?.startsWith(scopePreview);
+  const describe = options?.outcome;
+  const outcome = approvalOutcome(toolName, args, secrets, {
+    batch,
+    describe,
+    // What Always allow covers, which the outcome alone would leave out.
+    tool: batch || describe ? approvalActionName(toolName, args, batch, secrets) : undefined,
+  });
   return {
     kind: "ask",
     approvalEffectId: effectId,
@@ -310,6 +320,7 @@ function approvalAskBlock(
       MAX_APPROVAL_SUMMARY_LENGTH,
     ),
     detail: safeDetail,
+    ...(outcome ? { outcome } : {}),
     ...(fetchSite ? { site: fetchSite } : {}),
     // Fetches can ask about many sites, so the owner can stop being asked about any of them. A
     // flag rather than an action, so apps that predate it keep showing the usual card.

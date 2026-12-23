@@ -11,6 +11,7 @@
     "./avatar-label": "./src/avatar-label.ts",
     "./app-icon": "./src/app-icon.ts",
     "./approval-action": "./src/approval-action.ts",
+    "./approval-outcome": "./src/approvals/approval-outcome.ts",
     "./avatar-set-request": "./src/avatar-set-request.prompt.ts",
     "./billing": "./src/billing.ts",
     "./bot-template-copy": "./src/bot-template-copy.ts",

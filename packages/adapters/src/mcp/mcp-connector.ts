@@ -19,7 +19,7 @@ import { ownMcpServerIn, usableMcpServerIn } from "@rakazo/db";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { catalogToolPrefix } from "../approvals/approval-effect.js";
-import { calendarReadBacks, matchedCalendarProfileId } from "../calendar/calendar-profiles.js";
+import { calendarToolFields, matchedCalendarProfileId } from "../calendar/calendar-profiles.js";
 import {
   combineSignals,
   redactConnectorPayload,
@@ -379,7 +379,6 @@ export class McpConnector implements ConnectorProvider {
           this.unavailable.delete(key);
           const { calendarProfiles } = this.options;
           const calendarProfile = matchedCalendarProfileId(listed.tools, calendarProfiles);
-          const readBacks = calendarReadBacks(calendarProfile, calendarProfiles);
           // Only a listing the server answered says it is healthy; a cached one says nothing.
           if (!listed.cached && server.healthMessage !== MCP_TOOL_AUTH_FAILURE)
             void this.sessions.recordHealth(
@@ -423,7 +422,7 @@ export class McpConnector implements ConnectorProvider {
                 },
               }),
               ...mcpContinuationApproval(tool.name),
-              readBack: readBacks.get(tool.name),
+              ...calendarToolFields(calendarProfile, tool.name, calendarProfiles),
               route: {
                 connectorId: "mcp",
                 resourceId: assignment.serverId,

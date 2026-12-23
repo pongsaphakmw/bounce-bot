@@ -1,4 +1,5 @@
 import type { ConnectorTool, OutgoingDraftDescriptor, ToolBatch } from "@rakazo/adapter-kit";
+import { composioOutcome, composioOutcomes } from "./composio-outcomes.js";
 
 export const COMPOSIO_MULTI_EXECUTE_TOOL = "COMPOSIO_MULTI_EXECUTE_TOOL";
 const outgoingDrafts: Readonly<Record<string, OutgoingDraftDescriptor>> = {
@@ -51,19 +52,23 @@ export function composioToolBatch(toolName: string): ToolBatch | undefined {
 
 export function composioSessionToolBatch(toolName: string): ToolBatch | undefined {
   const batch = composioToolBatch(toolName);
-  return batch && { ...batch, outgoingDrafts };
+  return batch && { ...batch, outgoingDrafts, outcomes: composioOutcomes };
 }
 
 export function composioMcpToolFields(
   name: string,
   endpoint: string | null | undefined,
-): Pick<ConnectorTool, "batch" | "outgoingDraft"> {
+): Pick<ConnectorTool, "batch" | "outgoingDraft" | "outcome"> {
   const url = endpoint && URL.canParse(endpoint) ? new URL(endpoint) : undefined;
   const knownEndpoint =
     (url?.origin === "https://connect.composio.dev" && url.pathname === "/mcp") ||
     (url?.origin === "https://app.composio.dev" &&
       /^\/tool_router\/v3\/trs_[a-zA-Z0-9_-]+\/mcp$/.test(url.pathname));
   return knownEndpoint
-    ? { batch: composioSessionToolBatch(name), outgoingDraft: composioOutgoingDraft(name) }
+    ? {
+        batch: composioSessionToolBatch(name),
+        outgoingDraft: composioOutgoingDraft(name),
+        outcome: composioOutcome(name),
+      }
     : { batch: composioToolBatch(name) };
 }
