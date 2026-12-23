@@ -211,6 +211,11 @@ export const MessageBlock = z.discriminatedUnion("kind", [
     site: z.string().optional(),
     /** On a fetch approval, the card may also be answered to allow every site. */
     anySite: z.literal(true).optional(),
+    /**
+     * On an approval, whether the card may also be answered to allow the same action for the rest
+     * of its run, and whether it was. Its recorded answer stays "allow", which older apps know.
+     */
+    forTask: z.enum(["offered", "allowed"]).optional(),
     status: z.enum(["pending", "answered"]).optional(),
     answer: z.string().optional(),
     /** Composer message that durably records this answer; absent on older or card-only replies. */

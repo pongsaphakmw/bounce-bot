@@ -539,6 +539,39 @@ it("offers Always allow only when the approval card does", async () => {
   expect(labels()).toEqual(["Allow once", "Deny"]);
 });
 
+it("puts the wider Always allow in the menu when the card also offers this task", async () => {
+  const card: AskBlock = {
+    kind: "ask",
+    approvalEffectId: "effect-1",
+    text: "Allow Notes add page?",
+    status: "pending",
+    forTask: "offered",
+    actions: [
+      { id: "allow", label: "Allow once" },
+      { id: "always", label: "Always allow this tool" },
+      { id: "deny", label: "Deny" },
+    ],
+  };
+  const onAnswer = vi.fn(async () => undefined);
+  await render(card, undefined, onAnswer);
+  const [menu, ...answers] = container.querySelectorAll("button");
+  expect(answers.map((item) => item.textContent)).toEqual([
+    "Allow once",
+    "Allow for this task",
+    "Deny",
+  ]);
+  await act(async () => menu!.click());
+  const items = [...document.querySelectorAll('[role="menuitem"]')];
+  expect(items.map((item) => item.textContent)).toEqual(["Always allow this tool"]);
+
+  await act(async () => answers[1]!.click());
+  expect(onAnswer).toHaveBeenCalledWith("allow_for_task");
+  // Said at once, and the same when the stored card arrives.
+  expect(container.textContent).toContain("Allowed for this task");
+  await render({ ...card, status: "answered", answer: "allow", forTask: "allowed" });
+  expect(container.textContent).toContain("Allowed for this task");
+});
+
 it.each(["Allow in this space", "Allow for this chat"])(
   "says a user's-computer approval labelled %s allows the whole space",
   async (label) => {

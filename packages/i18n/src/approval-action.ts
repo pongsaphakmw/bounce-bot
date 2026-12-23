@@ -10,6 +10,15 @@ export function alwaysAllowActionLabel(label: string, site?: string): string {
   return t`Always allow this tool`;
 }
 
+/** The approval answer that allows the same action until the bot's turn ends. */
+export function allowForTaskLabel(): string {
+  return t`Allow for this task`;
+}
+
+export function allowedForTaskLabel(): string {
+  return t`Allowed for this task`;
+}
+
 /** The approval answer that saves an Always allow for every site. */
 export function allowEverySiteLabel(): string {
   return t`Allow every site`;

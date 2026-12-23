@@ -6,6 +6,7 @@ import type {
 } from "@rakazo/contracts";
 import {
   AGENT_IMPORT_ASK_ACTION_ID,
+  ALLOW_FOR_TASK_LABEL,
   ARTIFACT_NAME_MAX_LENGTH,
   ATTACHMENT_COUNT_CEILING,
   ATTACHMENT_MAX_BYTES,
@@ -323,7 +324,8 @@ function blockHistoryText(block: MessageBlock): string {
     if (block.expired && isQuestionAskBlock(block)) return `${question}\nNobody answered in time.`;
     if (block.status !== "answered" || !block.answer) return question;
     const choice = block.actions?.find((action) => action.id === block.answer);
-    return `${question}\nAnswer: ${choice?.label ?? block.answer}`;
+    const answer = block.forTask === "allowed" ? ALLOW_FOR_TASK_LABEL : choice?.label;
+    return `${question}\nAnswer: ${answer ?? block.answer}`;
   }
   // The bot needs the outcome of its own call: a missed call is its cue to follow up.
   if (block.kind === "call_request") {

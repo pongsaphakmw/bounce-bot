@@ -7,9 +7,9 @@ import type {
 } from "@rakazo/contracts";
 import {
   ALLOW_ANY_SITE_ANSWER,
+  ALLOW_FOR_TASK_ANSWER,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   BOT_SECRET_VALUE_MAX_LENGTH,
-  connectionToolRuleValue,
   encodeLoginSecret,
   loginAnswerValue,
   normalizeOneTimeCode,
@@ -26,24 +26,14 @@ import {
   isSecretAskBlock,
   messageReaction,
   resolveAskChoice,
-  standingApprovalSite,
-  toolAllowsStandingApproval,
 } from "@rakazo/core";
 import { approvalEffectKey } from "@rakazo/core/node/approval-effect-key";
 import { recordSecurityEvent } from "../account/security-events.js";
-import {
-  currentBatchStandingApproval,
-  saveStandingApproval,
-  storedBatchActions,
-} from "../bots/approval-settings.js";
+import { saveStandingApproval } from "../bots/approval-settings.js";
+import { standingApprovalTargets } from "../bots/task-approvals.js";
 import { expireComputerExecutionLeases } from "../computers/computers.js";
 import type { Prisma, PrismaClient } from "../database/client.js";
-import {
-  JsonColumnMismatchError,
-  JsonObject,
-  readJsonColumn,
-  reportJsonColumnOnce,
-} from "../database/json-column.js";
+import { JsonObject, readJsonColumn } from "../database/json-column.js";
 import { THREAD_LOCK_TRANSACTION_OPTIONS } from "../database/transaction-retry.js";
 import { contentEncryptionOf } from "../encryption/content-encryption.js";
 import { deleteRunSecretsInTransaction } from "../runs/run-secrets.js";
@@ -51,6 +41,7 @@ import {
   RUN_TURN_CHECKPOINT_KIND,
   retireIntroTurnCheckpoint,
 } from "../runs/run-turn-checkpoint.js";
+import { organizationPolicyForSpace } from "../spaces/organization-policy.js";
 import { publishSpaceChange } from "../spaces/space-changes.js";
 import { notifyCommittedEvent, notifyRealtime } from "./event-stream.js";
 import type { FinalizeRunResult } from "./events.js";
@@ -301,14 +292,15 @@ async function commitAnswerRunInput(
       return null;
     }
   }
-  let standingApproval:
-    | { site: string | undefined; tools: NonNullable<ReturnType<typeof storedBatchActions>> }
-    | undefined;
+  let standingApproval: Awaited<ReturnType<typeof standingApprovalTargets>> = [];
+  let allowedForTask = false;
 
   if (approvalAsk) {
     if (pendingAsk.outgoingDraft && input.answer !== "deny") approvalAnswer = "allow";
     // Every site is an Always allow whose site rule covers them all.
     if (approvalAnswer === ALLOW_ANY_SITE_ANSWER && pendingAsk.anySite) approvalAnswer = "always";
+    const forTask = approvalAnswer === ALLOW_FOR_TASK_ANSWER && pendingAsk.forTask === "offered";
+    if (forTask) approvalAnswer = "allow";
     if (!pendingAsk.actions?.some((action) => action.id === approvalAnswer)) return null;
     approvalEffect = await tx.externalEffect.findFirst({
       where: {
@@ -332,29 +324,15 @@ async function commitAnswerRunInput(
       )
         return null;
     }
-    if (input.answer === "always" || input.answer === ALLOW_ANY_SITE_ANSWER) {
-      if (run.userId !== input.answeredByUserId) return null;
-      // A request to a site allows only that site. A batch allows its individual actions.
-      const site = standingApprovalSite(approvalEffect, input.answer);
-      let tools: NonNullable<ReturnType<typeof storedBatchActions>> = [];
-      if (!site && approvalEffect.kind !== "web_fetch") {
-        try {
-          const actions = storedBatchActions(approvalEffect.batchActions, approvalEffect.id) ?? [
-            approvalEffect.kind,
-          ];
-          tools = await currentBatchStandingApproval(
-            tx,
-            actions.filter((tool) => typeof tool !== "string" || toolAllowsStandingApproval(tool)),
-          );
-        } catch (error) {
-          if (!(error instanceof JsonColumnMismatchError)) throw error;
-          reportJsonColumnOnce("Skipping standing approval for invalid batch actions", error.row);
-        }
-      }
-      standingApproval = { site, tools };
+    if (approvalAnswer === "always") {
+      standingApproval = await standingApprovalTargets(tx, approvalEffect, input.answer);
       // A legacy card can still acknowledge one call. Show what was actually approved.
-      if (!site && tools.length === 0) approvalAnswer = "allow";
+      if (!standingApproval.length) approvalAnswer = "allow";
     }
+    allowedForTask =
+      forTask &&
+      (await standingApprovalTargets(tx, approvalEffect)).length > 0 &&
+      (await organizationPolicyForSpace(tx, input.spaceId)).allowPermanentApprovals;
   }
 
   // A composer reply to the creation intro or a daily check-in starts the user's turn.
@@ -455,6 +433,7 @@ async function commitAnswerRunInput(
       // An expired card carries a result, so a later call may ask again: nobody denied it.
       data: {
         status: decided,
+        ...(allowedForTask ? { taskAllowedAt: new Date() } : {}),
         ...(editedDraft ? { request: editedDraft.request as Prisma.InputJsonValue } : {}),
         ...(expired ? { result: APPROVAL_EXPIRED_RESULT } : {}),
       },
@@ -462,24 +441,13 @@ async function commitAnswerRunInput(
     // The run's waiting_input -> queued claim above already serializes answers to this card.
     if (answered.count !== 1)
       throw new ClientError("CONFLICT", "This request was already answered.");
-    if (standingApproval) {
-      const { site, tools } = standingApproval;
-      // Saved where the member's confirmations apply in this Space: the account or its override.
-      for (const tool of site ? [site] : tools) {
-        const target =
-          typeof tool === "string"
-            ? { matchKind: site ? "site" : "tool", matchValue: tool }
-            : {
-                matchKind: "connection_tool",
-                matchValue: connectionToolRuleValue(tool),
-              };
-        await saveStandingApproval(
-          tx,
-          { userId: input.answeredByUserId, spaceId: input.spaceId },
-          target,
-        );
-      }
-    }
+    // Saved where the member's confirmations apply in this Space: the account or its override.
+    for (const target of standingApproval)
+      await saveStandingApproval(
+        tx,
+        { userId: input.answeredByUserId, spaceId: input.spaceId },
+        target,
+      );
   } else if (dismissed) {
     // Nothing is stored. The bot's request_secret call returns the dismissal, and the resumed
     // run is told why.
@@ -560,6 +528,7 @@ async function commitAnswerRunInput(
           ...(dismissed ? { dismissed: true as const } : {}),
           ...(expired ? { expired: true as const } : {}),
           ...(expired && approvalAsk ? { redoUserId: run.userId } : {}),
+          ...(allowedForTask ? { forTask: "allowed" as const } : {}),
           ...(input.remember === false ? { remembered: false as const } : {}),
           ...(editedDraft && pendingAsk.outgoingDraft
             ? { outgoingDraft: { ...pendingAsk.outgoingDraft, values: editedDraft.values } }
@@ -592,8 +561,8 @@ async function commitAnswerRunInput(
     ...(approvalEffect
       ? {
           approval: {
-            // The audit tells an every-site grant from one site's.
-            decision: approvalAnswer === "always" ? input.answer : approvalAnswer,
+            // The audit tells an every-site grant from one site's, and one for the task from one call's.
+            decision: approvalAnswer === "always" || allowedForTask ? input.answer : approvalAnswer,
             effectKind: approvalEffect.kind,
             effectId: approvalEffect.id,
           },

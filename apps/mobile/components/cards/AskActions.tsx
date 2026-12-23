@@ -1,6 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
+import type { MessageBlock } from "@rakazo/contracts";
 import { BOT_INSTRUCTIONS_MAX_LENGTH } from "@rakazo/contracts";
 import {
+  approvalCardActions,
   approvalMenuAnswers,
   askOptionLetter,
   inlineCustomAskAnswer,
@@ -29,6 +31,7 @@ export function AskActions({
   approval,
   instructions,
   routineUpdate,
+  forTask,
   disabled,
   selectedAnswer,
   answerIsSeparate,
@@ -41,6 +44,7 @@ export function AskActions({
   approval: boolean;
   instructions?: string;
   routineUpdate?: boolean;
+  forTask?: Extract<MessageBlock, { kind: "ask" }>["forTask"];
   disabled?: boolean;
   selectedAnswer?: string;
   answerIsSeparate?: boolean;
@@ -69,7 +73,7 @@ export function AskActions({
   const stacked = approval && !routineUpdate && instructions === undefined;
   const row = approval && !stacked;
   // These sit in the menu beside the card's title (AskTitle).
-  const menuAnswers = approvalMenuAnswers({ routineUpdate, actions });
+  const menuAnswers = approvalMenuAnswers({ routineUpdate, forTask, actions });
   const displayActions =
     instructions !== undefined
       ? actions.flatMap((action) =>
@@ -77,7 +81,7 @@ export function AskActions({
             ? [action, { id: "edit", label: editing ? t`Cancel` : t`Edit` }]
             : [action],
         )
-      : actions;
+      : (approvalCardActions({ actions, forTask }) ?? actions);
 
   const inlineActions = displayActions.filter((action) => !menuAnswers.includes(action.id));
 

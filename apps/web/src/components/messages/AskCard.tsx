@@ -6,9 +6,11 @@ import type { AskReceipt, LoginFieldInput, ThreadMessage } from "@rakazo/contrac
 import {
   AGENT_IMPORT_ASK_ACTION_ID,
   ALLOW_ANY_SITE_ANSWER,
+  ALLOW_FOR_TASK_ANSWER,
   BOT_INSTRUCTIONS_MAX_LENGTH,
 } from "@rakazo/contracts";
 import {
+  approvalCardActions,
   approvalMenuAnswers,
   askDetailIsMarkdown,
   askOptionLetter,
@@ -23,7 +25,12 @@ import {
   selectedAskActionLabel,
   settledApprovalTitle,
 } from "@rakazo/core";
-import { allowEverySiteLabel, alwaysAllowActionLabel } from "@rakazo/i18n/approval-action";
+import {
+  allowEverySiteLabel,
+  allowedForTaskLabel,
+  allowForTaskLabel,
+  alwaysAllowActionLabel,
+} from "@rakazo/i18n/approval-action";
 import { routineApprovalActionLabel } from "@rakazo/i18n/routine-approval";
 import {
   Button,
@@ -117,6 +124,7 @@ function formatAnsweredState(
   if (!approval) return answer === "approved" ? t`Sent` : selectedAskActionLabel(answer, actions);
   if (outcome === "created") return t`Created`;
   if (outcome === "cancelled") return t`Cancelled`;
+  if (answer === ALLOW_FOR_TASK_ANSWER) return allowedForTaskLabel();
   if (answer === "allow" && appliesNow(actions)) return t`Approved`;
   if (answer === "allow") return allowsSpace(actions) ? t`Allowed in this space` : t`Allowed once`;
   if (answer === "always" || answer === ALLOW_ANY_SITE_ANSWER) return t`Always allowed`;
@@ -151,6 +159,7 @@ function approvalActionLabel(
   // The server's label when approving makes the change itself, as replacing another bot's instructions.
   if (id === "allow" && fallback === "Apply now") return t`Apply now`;
   if (id === "allow") return t`Allow once`;
+  if (id === ALLOW_FOR_TASK_ANSWER) return allowForTaskLabel();
   if (id === "always") return alwaysAllowActionLabel(fallback, site);
   if (id === ALLOW_ANY_SITE_ANSWER) return allowEverySiteLabel();
   if (id === "deny") return t`Deny`;
@@ -206,10 +215,11 @@ function PromptAskCard({
   const [error, setError] = useState<string | null>(null);
   const submitting = pendingAction !== null;
   const answered = block.status === "answered" || acceptedAnswer !== undefined;
-  const displayedAnswer = block.status === "answered" ? block.answer : acceptedAnswer;
+  const settledAnswer = block.forTask === "allowed" ? ALLOW_FOR_TASK_ANSWER : block.answer;
+  const displayedAnswer = block.status === "answered" ? settledAnswer : acceptedAnswer;
   const approvalActions = isApprovalAskBlock(block) ? block.actions : undefined;
   // The import option opens the importer instead of answering, so it has no place once answered.
-  const askActions = block.actions?.filter(
+  const askActions = approvalCardActions(block)?.filter(
     (action) =>
       action.id !== AGENT_IMPORT_ASK_ACTION_ID ||
       (onOpenAgentImport && block.status !== "answered"),
@@ -469,7 +479,7 @@ function PromptAskCard({
             >
               <MoreHorizontal aria-hidden />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent align="end" className="w-auto">
               {standing.map((action) => (
                 <DropdownMenuItem key={action.id} onClick={() => void submitAnswer(action.id)}>
                   {(routineUpdate && routineApprovalActionLabel(action.id)) ||

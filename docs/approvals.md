@@ -27,16 +27,30 @@ The mode works the same in a routine and in a chat app you linked as in the app 
 **Auto** needs an **Approval model**, set in **Settings → Models**. See [Models](./models.md).
 
 > [!TIP]
-> Start with **Ask** or **Auto**. As you approve the same action again and again, choose
-> **Always allow** on the card and the bot stops asking for that one.
+> Start with **Ask** or **Auto**. When one task needs the same action again and again, choose
+> **Allow for this task** on the card. **Always allow**, in the card's menu, stops the bot asking for
+> that action for good.
 
 ## Approval cards
 
 When a bot needs a yes, it posts a card in the chat showing exactly what it wants to do:
 
 - **Allow once**: just this time.
-- **Always allow this tool**, or **Always allow** a site: stop asking for it.
+- **Allow for this task**: this time, and the same action again until the bot finishes this turn.
+- **Always allow this tool**, or **Always allow** a site: stop asking for it. On a card that offers
+  **Allow for this task**, this is in the menu beside the title.
 - **Deny**: the bot doesn't do it and carries on.
+
+**Allow for this task** covers what **Always allow** would: the same tool on the same connection, the
+same site for a fetch, or each action of a batch. It saves nothing to your lists and ends with the
+turn, also when the turn waited for you in between. The next turn, a helper and another bot ask for
+themselves. A Block or ask-first entry you add meanwhile applies at once, and denying the action
+ends it. Only the person the turn belongs to can choose it.
+
+A card leaves it out when **Always allow** wouldn't skip that card, when an ask-first entry is why
+the card is there, when your organization doesn't allow permanent approvals, and for a routine's
+changes, an email, or a message to someone else that the card can recognize, since those are read
+one at a time.
 
 After you approve one email sent from a connected Gmail account, or one new Google Calendar event,
 Rakazo may look the item up once and add a word to the card: **Checked** if it is there, **Not found

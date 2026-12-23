@@ -10,15 +10,16 @@ test("asks before fetching a site the message did not name", async ({ page }, te
   await composer.fill("show a fetch approval card");
   await page.keyboard.press("Enter");
 
-  const always = page.getByRole("button", { name: "Always allow", exact: true });
-  await expect(always).toBeVisible({ timeout: 60_000 });
+  const forTask = page.getByRole("button", { name: "Allow for this task", exact: true });
+  await expect(forTask).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("https://docs.example.test/page?q=fixture")).toBeVisible();
   await expect(page.getByRole("button", { name: "Allow once", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "More approval options" }).click();
+  await expect(page.getByRole("menuitem", { name: "Always allow", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Allow every site" })).toBeVisible();
   await page.keyboard.press("Escape");
-  const row = page.locator("[data-message-id]").filter({ has: always });
-  const card = always.locator("xpath=../..");
+  const row = page.locator("[data-message-id]").filter({ has: forTask });
+  const card = forTask.locator("xpath=../..");
   const rail = row.getByTestId("message-hover-rail");
   await row.hover();
   await rail.getByRole("button", { name: "React", exact: true }).focus();

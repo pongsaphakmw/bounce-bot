@@ -14,7 +14,6 @@ import {
   ownComputerActionNeedsReview,
   planActionGate,
   repeatsDeniedAction,
-  resolveActionApprovalForTools,
   SITE_SENDING_TOOLS,
   savedContextWriteNeedsReview,
   textEditsGiven,
@@ -50,6 +49,7 @@ import {
   resolveAutoReviewChecker,
 } from "../../approvals/auto-review.js";
 import { checkerFromChoice } from "../../approvals/auto-review-backups.js";
+import { resolveCallApproval } from "../../approvals/call-approval.js";
 import { reviewRefusalError } from "../../approvals/review-refusal.prompt.js";
 import { pagePaymentPrecheck, paysWithWallet } from "../../billing/spending-gate.js";
 import { reportBotMessageWait } from "../../messaging/bot-messages.js";
@@ -400,36 +400,51 @@ export async function gateToolCall(
     !toolRequiresApproval(name, viaConnector);
   // Never ask refuses a capture that outside content could have requested.
   const outsideScreenshot = attachesScreenshot && request.heldForApproval;
-  const resolvedRules = resolveActionApprovalForTools({
-    tools: approvalToolNames.map((toolName) => ({
-      name: toolName,
-      aliases: toolName === approvalName ? approvalAliases : undefined,
-      connectorKind:
-        toolName === approvalName
-          ? connectorKind
-          : connectorKindFromToolName(toolName, connectorProviders),
-      readOnly: declaredReadOnlyFor(toolName),
-      vettedRead: vettedReadFor(toolName),
-      connectionId: approvalScope?.connectionId,
-      connectionRevision: approvalScope?.connectionRevision,
-    })),
-    wrapper: batch
-      ? {
-          name,
-          connectorKind,
-          aliases: approvalName === name ? undefined : [approvalName],
-          forceAsk: Boolean(approvalScope),
-        }
-      : undefined,
-    site: fetchSite,
-    rules: await ctx.trust.loadApprovalRules(),
+  const cardOptions: ApprovalCardOptions = {
+    batch: connectorTool?.batch,
+    // A standing rule from this card would allow attachments without changing screen permissions.
+    onceOnly: asksEveryTime || explicitApproval || attachesScreenshot,
+    outgoingDraft: connectorTool?.outgoingDraft,
+    allowOutgoingDraft:
+      Boolean(connectorTool?.outgoingDraft || connectorTool?.batch?.outgoingDrafts) &&
+      ctx.source.ownerStartedRun &&
+      !ctx.source.messagingChannelRun &&
+      !ctx.thread.groupId,
+  };
+  const { resolved: approvalResolved, offersTask } = await resolveCallApproval(ctx, {
+    name,
+    args,
+    executionId,
+    mode,
+    card: { ...cardOptions, summary: request.fleetSummary },
+    gated,
+    alwaysAsks: mandatoryInAnyRun || redoAsks,
+    ignoresAllowRules,
+    unidentifiedAction,
+    target: {
+      tools: approvalToolNames.map((toolName) => ({
+        name: toolName,
+        aliases: toolName === approvalName ? approvalAliases : undefined,
+        connectorKind:
+          toolName === approvalName
+            ? connectorKind
+            : connectorKindFromToolName(toolName, connectorProviders),
+        readOnly: declaredReadOnlyFor(toolName),
+        vettedRead: vettedReadFor(toolName),
+        connectionId: approvalScope?.connectionId,
+        connectionRevision: approvalScope?.connectionRevision,
+      })),
+      wrapper: batch
+        ? {
+            name,
+            connectorKind,
+            aliases: approvalName === name ? undefined : [approvalName],
+            forceAsk: Boolean(approvalScope),
+          }
+        : undefined,
+      site: fetchSite,
+    },
   });
-  const approvalResolved =
-    unidentifiedAction && resolvedRules.decision === "allow"
-      ? { ...resolvedRules, decision: "ask" as const }
-      : ignoresAllowRules && resolvedRules.source === "always_allow"
-        ? { ...resolvedRules, source: "default" as const }
-        : resolvedRules;
   const reviewable = mode === "auto" && !mandatoryInAnyRun;
   const injectedReview = reviewable ? deps.autoReview : undefined;
   const reviewSettings = !reviewable || injectedReview ? null : await ctx.trust.loadApprovalModel();
@@ -774,19 +789,7 @@ export async function gateToolCall(
     bypassApproval: gateDecision === "allow" && gated,
     spend: spends,
   });
-  const card = {
-    reviewReason,
-    summary: request.fleetSummary,
-    batch: connectorTool?.batch,
-    // A standing rule from this card would allow attachments without changing screen permissions.
-    onceOnly: asksEveryTime || explicitApproval || attachesScreenshot,
-    outgoingDraft: connectorTool?.outgoingDraft,
-    allowOutgoingDraft:
-      Boolean(connectorTool?.outgoingDraft || connectorTool?.batch?.outgoingDrafts) &&
-      ctx.source.ownerStartedRun &&
-      !ctx.source.messagingChannelRun &&
-      !ctx.thread.groupId,
-  };
+  const card = { ...cardOptions, offersTask, reviewReason, summary: request.fleetSummary };
 
   if (applied?.duplicate) {
     const gate = resolveDuplicateEffectGate(applied.effect, name);

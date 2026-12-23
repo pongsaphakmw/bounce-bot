@@ -57,8 +57,11 @@ test("shows the connection and exact path beside a scoped rule", async ({ page }
 test("shows the scope of an approval that saves multiple rules", async ({ page }, testInfo) => {
   await page.goto("/e2e/fixtures/gallery.html?embed&scenario=approvals&theme=light");
   await expect(page.getByTestId("ask-detail").filter({ hasText: "Notes Personal" })).toBeVisible();
-  const always = page.getByRole("button", { name: "Always allow these tools" });
-  await always.scrollIntoViewIfNeeded();
-  await expect(always).toBeEnabled();
+  const card = page
+    .locator("[data-message-id]")
+    .filter({ has: page.getByTestId("ask-detail").filter({ hasText: "Notes Personal" }) });
+  await expect(card.getByRole("button", { name: "Allow for this task" })).toBeEnabled();
+  await card.getByRole("button", { name: "More approval options" }).click();
+  await expect(page.getByRole("menuitem", { name: "Always allow these tools" })).toBeVisible();
   await captureScreenshot(page, testInfo, "scoped-batch-approval");
 });

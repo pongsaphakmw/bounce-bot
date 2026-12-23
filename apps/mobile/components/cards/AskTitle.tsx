@@ -1,9 +1,7 @@
 import { MenuView } from "@expo/ui/community/menu";
 import { useLingui } from "@lingui/react/macro";
 import type { MessageBlock } from "@rakazo/contracts";
-import { ALLOW_ANY_SITE_ANSWER } from "@rakazo/contracts";
 import { approvalMenuAnswers, isApprovalAskBlock } from "@rakazo/core";
-import { allowEverySiteLabel } from "@rakazo/i18n/approval-action";
 import { routineApprovalActionLabel } from "@rakazo/i18n/routine-approval";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { typeScale } from "@rakazo/ui-tokens";
@@ -12,6 +10,7 @@ import type { TextProps } from "react-native";
 import { Alert, Text, View } from "react-native";
 import { selectedSpaceId } from "../../lib/api/api";
 import { errorText } from "../../lib/api/user-error";
+import { askActionLabel } from "../../lib/cards/ask-action-label";
 import { plainAskTitle } from "../../lib/cards/ask-title";
 import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
 import { queryClient, rpcQuery } from "../../lib/query/query";
@@ -33,8 +32,8 @@ async function openApprovalSettings(router: ReturnType<typeof useRouter>) {
 }
 
 /**
- * An ask card's title. A pending approval has a menu beside it with a routine's Always allow,
- * every site on a fetch, and the approval settings.
+ * An ask card's title. A pending approval has a menu beside it with the answers wider than its
+ * buttons (approvalMenuAnswers) and the approval settings.
  */
 export function AskTitle({
   block,
@@ -87,9 +86,11 @@ function ApprovalMenu({
     ...approvalMenuAnswers(block).map((id) => ({
       id,
       title:
-        id === ALLOW_ANY_SITE_ANSWER
-          ? allowEverySiteLabel()
-          : (routineApprovalActionLabel(id) ?? ""),
+        (block.routineUpdate && routineApprovalActionLabel(id)) ||
+        askActionLabel(
+          { id, label: block.actions?.find((action) => action.id === id)?.label ?? "" },
+          { approval: true, site: block.site },
+        ),
     })),
     { id: APPROVAL_SETTINGS, title: t`Approval settings…` },
   ];

@@ -15,6 +15,7 @@ import { toolApproval } from "./tool-approval";
 import "../../src/styles.css";
 import { checkedAsks, emailDraftAsk, postDraftAsk } from "./draft-fixtures";
 import { hotelCards, productCards, restockChat } from "./product-fixtures";
+import { taskApprovals } from "./task-approvals";
 import { BOT, FixtureTranscript } from "./thread-fixture";
 
 // Every chat surface over fake data, so consistency can be checked without a backend.
@@ -294,31 +295,7 @@ const approvals: Scenario = {
         actions: approvalActions,
       },
     ]),
-    bot([
-      {
-        kind: "ask",
-        approvalEffectId: "effect-2",
-        text: "Open a page on example.test?",
-        site: "example.test",
-        status: "pending",
-        actions: approvalActions,
-      },
-    ]),
-    bot([
-      {
-        kind: "ask",
-        approvalEffectId: "scoped-batch",
-        text: "Allow Notes rename note, Notes archive note?",
-        detail:
-          "Notes Personal\ntools.notes.renameNote\ntools.notes.archiveNote\nNotes rename note\nTitle: Trip notes",
-        status: "pending",
-        actions: [
-          { id: "allow", label: "Allow once" },
-          { id: "always", label: "Always allow these tools" },
-          { id: "deny", label: "Deny" },
-        ],
-      },
-    ]),
+    ...taskApprovals.map((ask) => bot([ask])),
     bot([
       {
         // As the adapters' purchase card words a pay click, with the order lines the page lists.
