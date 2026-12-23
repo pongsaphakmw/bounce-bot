@@ -196,6 +196,7 @@ function render(props: Partial<Parameters<typeof RoutineList>[0]> = {}) {
         onOpen={vi.fn()}
         onToggle={vi.fn()}
         onDelete={vi.fn()}
+        onSignIn={vi.fn()}
         {...props}
       />,
     ),

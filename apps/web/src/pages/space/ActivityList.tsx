@@ -34,6 +34,7 @@ import {
 } from "../../lib/activity-list-filters";
 import { formatRelativeTime } from "../../lib/locale/relative-time";
 import { useSpaceQueries } from "../../lib/query/query";
+import { AccountWarningRow, useRoutineAccountWarnings } from "../routines/account-warnings";
 
 export function statusTone(status: RunActivityRow["status"]): string {
   if (status === "failed") return "text-destructive";
@@ -141,6 +142,10 @@ export function ActivityList({
         onOpen={() => onOpenRun(run)}
       />
     ));
+  // Filters narrow runs, so accounts step aside as unread chats do.
+  const accountWarnings = useRoutineAccountWarnings();
+  const warnings = filtersOn || filters.status !== "all" ? [] : accountWarnings;
+  const attentionCount = warnings.length + sections.attention.length;
   const unreadCount = filtersOn ? 0 : sections.unreadGroups.length + sections.unreadBots.length;
   const hasAnyRuns = activeRuns.length > 0 || recentRuns.length > 0;
   const hasVisibleRuns = filteredActive.length > 0 || filteredRecent.length > 0;
@@ -169,16 +174,17 @@ export function ActivityList({
         <p className="px-2.5 py-2 text-body-sm text-muted-foreground/80" role="status">
           <Trans>No runs match these filters.</Trans>
         </p>
-      ) : !error && !hasAnyRuns && unreadCount === 0 ? (
+      ) : !error && !hasAnyRuns && unreadCount === 0 && warnings.length === 0 ? (
         <p className="px-2.5 py-2 text-body-sm text-muted-foreground/80" role="status">
           <Trans>No runs yet</Trans>
         </p>
       ) : null}
 
-      {sections.attention.length > 0 ? (
-        <ActivitySection
-          {...section("attention", t`Needs attention`, sections.attention.length, true)}
-        >
+      {attentionCount > 0 ? (
+        <ActivitySection {...section("attention", t`Needs attention`, attentionCount, true)}>
+          {warnings.map((warning) => (
+            <AccountWarningRow key={warning.accountId} warning={warning} />
+          ))}
           {runRows(sections.attention)}
         </ActivitySection>
       ) : null}

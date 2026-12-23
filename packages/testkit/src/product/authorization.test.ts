@@ -763,6 +763,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["routines/testRun", { routineId: "missing-routine" }],
       ["routines/runFromPage"],
       ["routines/history"],
+      ["routines/accountWarnings"],
       ["scratchpad/list", { botId: "missing-bot" }],
       ["scratchpad/create", { botId: "missing-bot", title: "Nope" }],
       ["scratchpad/update", { itemId: "missing-item", title: "Nope" }],

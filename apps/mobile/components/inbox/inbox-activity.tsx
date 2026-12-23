@@ -1,5 +1,6 @@
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import type { RunActivityRow } from "@rakazo/contracts";
+import type { RoutineAccountWarning, RunActivityRow } from "@rakazo/contracts";
 import { activityRunStatus, activitySections, isRunWaitingOnUser } from "@rakazo/core";
 import {
   activityBrowserRouteLabel,
@@ -8,6 +9,7 @@ import {
   runStatusLabel,
 } from "@rakazo/i18n/activity";
 import type { Href } from "expo-router";
+import { useRouter } from "expo-router";
 import type { ReactElement, ReactNode } from "react";
 import { useMemo } from "react";
 import { Text, View } from "react-native";
@@ -17,8 +19,10 @@ import type { InboxRowAction } from "../../lib/inbox/inbox-swipe";
 import { inboxRowActionList } from "../../lib/inbox/inbox-swipe";
 import type { SpaceActivityStatus } from "../../lib/inbox/use-space-activity";
 import { useThemedStyles } from "../../lib/native/native";
+import { openAccountSignIn, useRoutineAccountWarnings } from "../../lib/routines/account-warnings";
 import { BotAvatar } from "../bots/bot-avatar";
 import { GroupAvatar } from "../bots/group-avatar";
+import { ConnectorIcon } from "../integrations/connector-icon";
 import type { RowMenuProps } from "./inbox-rows";
 import { ChatSwipe, ConversationRow, FALLBACK_COLOR, SectionToggle } from "./inbox-rows";
 import { createInboxStyles } from "./inbox-styles";
@@ -53,6 +57,7 @@ export function ActivitySection({
 }) {
   const styles = useThemedStyles(createInboxStyles);
   const { t } = useLingui();
+  const accountWarnings = useRoutineAccountWarnings();
   const botsById = useMemo(() => new Map(bots.map((bot) => [bot.id, bot])), [bots]);
   const groupsById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
   // Only chats in the inbox, so a chat archived from here leaves at once, like its inbox row.
@@ -126,10 +131,9 @@ export function ActivitySection({
   });
   const unreadCount = sections.unreadGroups.length + sections.unreadBots.length;
 
-  if (
-    sections.attention.length + sections.working.length + unreadCount + sections.recent.length ===
-    0
-  ) {
+  const attentionCount = accountWarnings.length + sections.attention.length;
+
+  if (attentionCount + sections.working.length + unreadCount + sections.recent.length === 0) {
     if (status === "loading") return null;
     return (
       <Text style={styles.empty}>
@@ -139,8 +143,11 @@ export function ActivitySection({
   }
   return (
     <View style={styles.activitySection}>
-      {sections.attention.length > 0 ? (
-        <Fold {...fold("attention", t`Needs attention`, sections.attention.length, true)}>
+      {attentionCount > 0 ? (
+        <Fold {...fold("attention", t`Needs attention`, attentionCount, true)}>
+          {accountWarnings.map((warning) => (
+            <AccountRow key={warning.accountId} warning={warning} />
+          ))}
           {runRows(sections.attention)}
         </Fold>
       ) : null}
@@ -207,6 +214,31 @@ export function ActivitySection({
         </Fold>
       ) : null}
     </View>
+  );
+}
+
+/** One account to sign in again; only its owner or an admin can tap through. */
+function AccountRow({ warning }: { warning: RoutineAccountWarning }) {
+  const router = useRouter();
+  const count = warning.routineIds.length;
+  const preview = warning.canRepair
+    ? plural(count, { one: "Sign in again for # routine", other: "Sign in again for # routines" })
+    : plural(count, {
+        one: "An organization admin can sign it in for # routine",
+        other: "An organization admin can sign it in for # routines",
+      });
+  return (
+    <ConversationRow
+      title={warning.name}
+      unread={false}
+      preview={preview}
+      time=""
+      accessibilityLabel={[warning.name, preview].join(", ")}
+      onPress={() => {
+        if (warning.canRepair) openAccountSignIn(router, warning);
+      }}
+      avatar={<ConnectorIcon name={warning.name} size={54} />}
+    />
   );
 }
 

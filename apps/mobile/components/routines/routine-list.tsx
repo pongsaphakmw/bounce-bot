@@ -1,6 +1,7 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import type { Routine } from "@rakazo/contracts";
+import type { Routine, RoutineAccountWarning } from "@rakazo/contracts";
+import { Fragment } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { native, useThemedStyles } from "../../lib/native/native";
@@ -16,6 +17,9 @@ export type RoutineListProps = {
   onOpen: (routine: Routine) => void;
   onToggle: (routine: Routine, active: boolean) => void;
   onDelete: (routine: Routine) => void;
+  /** Accounts that need a new sign-in while some of these routines wait on them. */
+  accountWarnings?: RoutineAccountWarning[];
+  onSignIn: (warning: RoutineAccountWarning) => void;
 };
 
 /** Settings-style rows; iOS adds the system swipe to delete. Here a long press deletes. */
@@ -26,6 +30,8 @@ export function RoutineList({
   onOpen,
   onToggle,
   onDelete,
+  accountWarnings = [],
+  onSignIn,
 }: RoutineListProps) {
   const { t } = useLingui();
   const styles = useThemedStyles(createStyles);
@@ -41,7 +47,9 @@ export function RoutineList({
         {routines.map((routine) => {
           const deleteLabel = t`Delete ${ph({ name: routine.name })}`;
           const switchLabel = t`Active: ${ph({ name: routine.name })}`;
-          return (
+          const warning = accountWarnings.find((item) => item.routineIds.includes(routine.id));
+          const name = warning?.name;
+          const row = (
             <SettingsRow
               key={routine.id}
               accessibilityRole="button"
@@ -68,6 +76,23 @@ export function RoutineList({
                 />
               }
             />
+          );
+          if (!warning) return row;
+          return (
+            <Fragment key={routine.id}>
+              {row}
+              {warning.canRepair ? (
+                <SettingsRow
+                  accessibilityRole="button"
+                  tinted
+                  title={t`Sign in again`}
+                  detail={t`${name} needs a new sign-in`}
+                  onPress={() => onSignIn(warning)}
+                />
+              ) : (
+                <SettingsRow title={t`An organization admin needs to sign in ${name} again`} />
+              )}
+            </Fragment>
           );
         })}
       </SettingsGroup>

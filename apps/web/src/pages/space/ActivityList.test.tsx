@@ -4,13 +4,15 @@ import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const runs = vi.hoisted(() => ({ list: vi.fn() }));
+const routines = vi.hoisted(() => ({ accountWarnings: vi.fn(async () => ({ warnings: [] })) }));
 vi.mock("../../lib/query/rpc", () => ({
-  rpc: { runs },
-  rpcForSpace: () => ({ runs }),
-  createSpaceRpc: () => ({ runs }),
+  rpc: { runs, routines },
+  rpcForSpace: () => ({ runs, routines }),
+  createSpaceRpc: () => ({ runs, routines }),
   selectedSpaceId: () => null,
 }));
 vi.mock("@rakazo/ui-web", () => {
@@ -265,4 +267,42 @@ it("says how a run ended on its row, and says nothing for an outcome it does not
     await act(async () => root.unmount());
     client.clear();
   }
+});
+
+function Search() {
+  return <output>{useLocation().search}</output>;
+}
+
+it("counts a dropped account under Needs attention and offers its sign-in", async () => {
+  runs.list.mockImplementation(async () => ({ runs: [] }));
+  const warning = {
+    kind: "app",
+    accountId: "server-1",
+    name: "Tracker",
+    canRepair: true,
+    routineIds: ["a", "b"],
+  };
+  routines.accountWarnings.mockResolvedValueOnce({ warnings: [warning] } as never);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={["/app/bot-1"]}>
+        <QueryClientProvider client={client}>
+          <ActivityList {...listProps} />
+          <Search />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    );
+  });
+  await vi.waitFor(() => expect(container.textContent).toContain("Tracker"));
+  expect(container.querySelectorAll('[data-testid="account-warning"]')).toHaveLength(1);
+  expect(container.textContent).toContain("2 routines waiting");
+  expect(container.textContent).not.toContain("No runs yet");
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>('[data-testid="account-warning"] button')!.click();
+  });
+  expect(container.querySelector("output")?.textContent).toBe("?mcp");
+  await act(async () => root.unmount());
 });

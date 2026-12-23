@@ -10,10 +10,11 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 // The test alias for the macro package has no Trans, so it renders its children as the web build does.
 
 const runs = vi.hoisted(() => ({ list: vi.fn() }));
+const routines = vi.hoisted(() => ({ accountWarnings: vi.fn(async () => ({ warnings: [] })) }));
 vi.mock("../../lib/query/rpc", () => ({
-  rpc: { runs },
-  rpcForSpace: () => ({ runs }),
-  createSpaceRpc: () => ({ runs }),
+  rpc: { runs, routines },
+  rpcForSpace: () => ({ runs, routines }),
+  createSpaceRpc: () => ({ runs, routines }),
   selectedSpaceId: () => null,
 }));
 

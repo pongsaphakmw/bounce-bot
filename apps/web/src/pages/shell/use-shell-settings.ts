@@ -2,6 +2,7 @@ import type { Space } from "@rakazo/contracts";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { SetURLSearchParams } from "react-router-dom";
 import { desktopBridge } from "../../lib/platform/desktop";
+import { queryClient, useSpaceQueries } from "../../lib/query/query";
 import type { ImportSetupTarget } from "./bots/import-setup-card";
 import type { SettingsSection, ShellOverlay } from "./shell-overlay-url";
 
@@ -70,6 +71,12 @@ export function useShellSettings({
   const showApprovalSettingsRef = useRef(showApprovalSettings);
   showApprovalSettingsRef.current = showApprovalSettings;
   const openApprovalSettings = useCallback(() => showApprovalSettingsRef.current(), []);
+  // Closing settings or connections is when an account was likely signed in again.
+  const queries = useSpaceQueries();
+  useEffect(() => {
+    if (overlay) return;
+    void queryClient.invalidateQueries({ queryKey: queries.routines.accountWarnings.key() });
+  }, [overlay]);
   // The app menu owns Cmd+, because macOS takes it before the page sees a keydown.
   const openSettingsRef = useRef(openSettings);
   openSettingsRef.current = openSettings;

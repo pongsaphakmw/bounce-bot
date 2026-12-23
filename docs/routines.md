@@ -139,6 +139,10 @@ runs only on items or events it can confirm match.
   not simply finish: it waits for your answer, skipped a step nobody approved in time, got stuck,
   stopped at its tool limit, ended without a reply or paused a goal. A run that skipped a step or
   got stuck stays under **Needs attention** until you read the chat.
+- When an app or model account an active routine uses needs a new sign-in, **Activity** shows it
+  under **Needs attention** and the routine says so, with **Sign in again**. An app counts when the
+  routine watches it or has called it in the last 90 days. Apps connected through an integration
+  provider are not checked.
 - A running routine shows **Running** in the list, with **Stop**.
 
 A recurring timer skips new runs while an earlier run from that timer is still active. If it is

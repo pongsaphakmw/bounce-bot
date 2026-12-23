@@ -18,6 +18,7 @@ import {
   RoutineEventFiltersSchema,
   RoutineSchema,
 } from "./routine.js";
+import { RoutineAccountWarningSchema } from "./routine-account-warning.js";
 import { McpRoutineEventTypeSchema, RoutineWatchSchema } from "./routine-watch.js";
 
 export const routinesRpc = {
@@ -35,6 +36,8 @@ export const routinesRpc = {
     stopRun: oc
       .input(botId.extend({ routineId: Id, runId: Id }))
       .output(z.object({ ok: z.literal(true) })),
+    /** Accounts that need a new sign-in while an active routine waits on them. */
+    accountWarnings: oc.output(z.object({ warnings: z.array(RoutineAccountWarningSchema) })),
     history: oc
       .input(
         z.object({

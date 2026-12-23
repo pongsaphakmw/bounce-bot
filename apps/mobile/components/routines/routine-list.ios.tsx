@@ -44,6 +44,8 @@ export function RoutineList({
   onOpen,
   onToggle,
   onDelete,
+  accountWarnings = [],
+  onSignIn,
 }: RoutineListProps) {
   const { t } = useLingui();
   const edges = useInsetListEdges();
@@ -61,6 +63,8 @@ export function RoutineList({
           {routines.map((routine, index) => {
             const detail = routineRowDetail(routine, timeZone);
             const switchLabel = t`Active: ${ph({ name: routine.name })}`;
+            const warning = accountWarnings.find((item) => item.routineIds.includes(routine.id));
+            const name = warning?.name;
             return (
               <SwipeActions
                 key={routine.id}
@@ -130,6 +134,28 @@ export function RoutineList({
                       ]}
                     />
                   </HStack>
+                  {warning ? (
+                    <HStack spacing={12} modifiers={[padding({ horizontal: 16, bottom: 12 })]}>
+                      <Text
+                        modifiers={[
+                          font({ textStyle: "footnote" }),
+                          foregroundStyle(PlatformColor("systemOrange")),
+                          frame({ maxWidth: Number.POSITIVE_INFINITY, alignment: "leading" }),
+                        ]}
+                      >
+                        {warning.canRepair
+                          ? t`${name} needs a new sign-in`
+                          : t`An organization admin needs to sign in ${name} again`}
+                      </Text>
+                      {warning.canRepair ? (
+                        <Button
+                          label={t`Sign in again`}
+                          onPress={() => onSignIn(warning)}
+                          modifiers={[buttonStyle("borderless"), font({ textStyle: "footnote" })]}
+                        />
+                      ) : null}
+                    </HStack>
+                  ) : null}
                 </VStack>
                 {canDelete ? (
                   <SwipeActions.Actions allowsFullSwipe={false}>
