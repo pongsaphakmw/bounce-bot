@@ -169,6 +169,9 @@ test("a reader's ticks and notes stay on the page after it reopens", async ({ pa
   await expect(card).toHaveCount(1, { timeout: 30_000 });
   await card.getByRole("button", { name: `Open ${title}` }).click();
   const pageId = new URL(page.url()).searchParams.get("page")!;
+  // The card's preview carries the same title and is the only frame until the viewer draws its own.
+  const viewerFrame = page.getByTestId("page-view").locator(`iframe[title="${title}"]`);
+  await expect(viewerFrame).toBeVisible();
   let frame = pageFrame(page, title);
   await frame.getByText("Boarding pass on phone").click();
   await frame.getByLabel("Anything else").fill("Adapter for EU plugs");
@@ -177,6 +180,7 @@ test("a reader's ticks and notes stay on the page after it reopens", async ({ pa
     .toEqual({ documents: { "Boarding pass on phone": true }, notes: "Adapter for EU plugs" });
 
   await page.reload();
+  await expect(viewerFrame).toBeVisible();
   frame = pageFrame(page, title);
   await expect(frame.getByRole("checkbox", { name: "Boarding pass on phone" })).toBeChecked();
   await expect(frame.getByRole("checkbox", { name: "Travel insurance card" })).not.toBeChecked();
@@ -343,6 +347,11 @@ test("a Page preview grows when an absolute item overflows the document body", a
   await expect(openButton).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(view).toBeVisible();
+  // Opened by keyboard, the focused close button shows its tooltip, which takes the first Escape.
+  const tooltip = page.locator('[data-slot="tooltip-content"]').filter({ hasText: "Close page" });
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tooltip).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(view).toBeHidden();
 

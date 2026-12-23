@@ -199,7 +199,16 @@ test("messaging settings show linked chat apps, channels, connections, and team 
   ).toBeVisible();
   await expect(messagingSettings.getByRole("button", { name: "Allow" })).toHaveCount(2);
   await expect(messagingSettings.getByRole("button", { name: "Connect Feishu" })).toBeEnabled();
-  await expect(messagingSettings.getByRole("button", { name: "Connect WhatsApp" })).toHaveCount(0);
+  // The linked app offers no Connect; the row for bringing your own Linq account does.
+  const rows = messagingSettings.locator('[data-slot="settings-row"]');
+  const ownLinq = rows.filter({ hasText: "Bring your own Linq account" });
+  await expect(
+    rows
+      .filter({ hasText: "+15551230001, Chief" })
+      .getByRole("button", { name: "Connect WhatsApp" }),
+  ).toHaveCount(0);
+  await expect(messagingSettings.getByRole("button", { name: "Connect WhatsApp" })).toHaveCount(1);
+  await expect(ownLinq.getByRole("button", { name: "Connect WhatsApp" })).toBeVisible();
   await captureScreenshot(page, testInfo, "messaging-slack-workspace");
   // A connected row keeps its actions in one menu.
   await messagingSettings.getByRole("button", { name: "Options for WhatsApp" }).click();
@@ -214,7 +223,10 @@ test("messaging settings show linked chat apps, channels, connections, and team 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menuitem", { name: "Unlink", exact: true })).toHaveCount(0);
   // With several bots, Connect asks which one the chat app talks to.
-  await messagingSettings.getByRole("button", { name: "Connect iMessage" }).click();
+  await rows
+    .filter({ hasNotText: "Bring your own Linq account" })
+    .getByRole("button", { name: "Connect iMessage" })
+    .click();
   await expect(page.getByRole("menuitem", { name: /^Lead/ })).toContainText("Work");
   await captureScreenshot(page, testInfo, "messaging-connect-bot-menu");
   await page.getByRole("menuitem", { name: /^Lead/ }).click();
@@ -247,7 +259,11 @@ test("messaging settings show linked chat apps, channels, connections, and team 
   ).toBeVisible();
   await expect(messagingSettings.getByRole("button", { name: "허용" })).toHaveCount(2);
 
-  await messagingSettings.getByRole("button", { name: /iMessage/ }).click();
+  // Only the chat app's own Connect opens the bot menu; the Linq one opens a dialog.
+  await messagingSettings
+    .getByRole("button", { name: /iMessage/ })
+    .and(messagingSettings.locator('[aria-haspopup="menu"]'))
+    .click();
   await page.getByRole("menuitem", { name: /^Lead/ }).click();
   await expect(page.getByTestId("messaging-link-code")).toContainText("ABCD-2345");
   await expect(page.getByTestId("messaging-link-code")).toContainText("+15550001111");

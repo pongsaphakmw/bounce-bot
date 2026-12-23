@@ -181,7 +181,11 @@ test("bots can be reordered by drag or keyboard and keep that order", async ({ p
 
   const betaRow = sidebar.locator(`[data-roster-bot-id="${beta.id}"]`);
   await betaRow.focus();
+  const keyboardReorderSaved = page.waitForResponse(
+    (response) => response.url().includes("/rpc/bots/reorder") && response.ok(),
+  );
   await page.keyboard.press("Alt+ArrowDown");
+  await keyboardReorderSaved;
   await expect.poll(order).toEqual([chiefId, beta.id, alpha.id]);
   await page.reload();
   await expect.poll(order).toEqual([chiefId, beta.id, alpha.id]);
@@ -213,12 +217,13 @@ test("bots can be reordered by drag or keyboard and keep that order", async ({ p
   );
   await sidebar
     .locator(`[data-roster-bot-id="${beta.id}"]`)
-    .dragTo(sidebar.locator(`[data-roster-bot-id="${alpha.id}"]`));
+    .dragTo(sidebar.locator(`[data-roster-bot-id="${chiefId}"]`));
   releaseRejectedReorder();
   await queuedReorderSaved;
-  await expect.poll(order).toEqual([beta.id, alpha.id, chiefId]);
+  // Only the later move is applied, to the saved order: the refused one does not come back with it.
+  await expect.poll(order).toEqual([beta.id, chiefId, alpha.id]);
   await page.reload();
-  await expect.poll(order).toEqual([beta.id, alpha.id, chiefId]);
+  await expect.poll(order).toEqual([beta.id, chiefId, alpha.id]);
 });
 
 test("dragging a bot near the sidebar edge scrolls to an off-screen section", async ({ page }) => {
@@ -265,6 +270,8 @@ test("dragging a bot near the sidebar edge scrolls to an off-screen section", as
     )
     .toBe(true);
 
+  // The getting-started card loads late and shortens the list; measure the edge after it is there.
+  await expect(sidebar.getByTestId("onboarding-checklist")).toBeVisible();
   const source = sidebar.locator(`[data-roster-bot-id="${sourceBotId}"]`);
   const listBox = await list.boundingBox();
   const sourceBox = await source.boundingBox();
@@ -273,21 +280,26 @@ test("dragging a bot near the sidebar edge scrolls to an off-screen section", as
 
   await page.mouse.move(sourceBox!.x + sourceBox!.width / 2, sourceBox!.y + sourceBox!.height / 2);
   await page.mouse.down();
-  await page.mouse.move(listBox!.x + 48, listBox!.y + listBox!.height - 6, { steps: 16 });
+  // Inside the sidebar's edge zone, but clear of the thinner band where the browser scrolls a drag
+  // by itself.
+  await page.mouse.move(listBox!.x + 48, listBox!.y + listBox!.height - 40, { steps: 16 });
+  // A held drag keeps sending dragover in a real browser; here only a mouse move sends one.
+  await page.mouse.move(listBox!.x + 49, listBox!.y + listBox!.height - 40, { steps: 2 });
   await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
-  await expect
-    .poll(() =>
-      list.evaluate((node, sectionId) => {
-        const header = node.querySelector(
-          `[data-sidebar-group="section:${sectionId}"] [role="group"]`,
-        );
-        if (!(header instanceof HTMLElement)) return false;
-        const listRect = node.getBoundingClientRect();
-        const headerRect = header.getBoundingClientRect();
-        return headerRect.top >= listRect.top + 56 && headerRect.bottom <= listRect.bottom - 56;
-      }, destinationSectionId),
-    )
-    .toBe(true);
+  // The list keeps scrolling while the pointer stays at the edge, so look on every frame for the
+  // moment the section is well inside it; a slower poll can step past that moment.
+  await page.waitForFunction(
+    ([node, sectionId]) => {
+      const header = node.querySelector(
+        `[data-sidebar-group="section:${sectionId}"] [role="group"]`,
+      );
+      if (!(header instanceof HTMLElement)) return false;
+      const listRect = node.getBoundingClientRect();
+      const headerRect = header.getBoundingClientRect();
+      return headerRect.top >= listRect.top + 56 && headerRect.bottom <= listRect.bottom - 56;
+    },
+    [(await list.elementHandle())!, destinationSectionId] as const,
+  );
 
   // Move into the middle dead zone so scrolling stops before measuring the drop target.
   await page.mouse.move(listBox!.x + 48, listBox!.y + listBox!.height / 2, { steps: 4 });

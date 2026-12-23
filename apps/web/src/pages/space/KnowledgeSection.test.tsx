@@ -603,6 +603,9 @@ it("saves a memory document once, holds the editor meanwhile, then reads the lis
     expect(memory.host.querySelector("textarea")?.disabled).toBe(true);
     expect(memory.button("Cancel").disabled).toBe(true);
     expect(memory.button("notes/plan").disabled).toBe(true);
+    expect(memory.host.querySelector<HTMLButtonElement>('[aria-label="Download"]')?.disabled).toBe(
+      true,
+    );
 
     const reads = [memoryApi.list.mock.calls.length, memoryApi.budget.mock.calls.length];
     const saved = { ...memory.doc, content: "Edited", revision: 2 };

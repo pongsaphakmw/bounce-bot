@@ -87,15 +87,16 @@ for (const theme of ["light", "dark"]) {
       );
       for (const [index, box] of boxes.entries()) {
         expect(box).toMatchObject({
-          width: 24,
-          height: 24,
+          width: 20,
+          height: 20,
           background: "rgb(255, 255, 255)",
-          padding: "4px",
+          padding: "3.33333px",
           zIndex: String(index),
         });
         expect(box.shadow).toContain(background);
         expect(box.y).toBe(boxes[0]!.y);
-        if (index) expect(box.x - boxes[index - 1]!.x).toBe(22);
+        // Each plate laps the one before it by a twelfth of its width.
+        if (index) expect(box.x - boxes[index - 1]!.x).toBeCloseTo(20 - 20 / 12, 1);
       }
       const path = testInfo.outputPath(`app-marks-${theme}${hover ? "-hover" : ""}.png`);
       await footer.screenshot({ path, animations: "disabled" });

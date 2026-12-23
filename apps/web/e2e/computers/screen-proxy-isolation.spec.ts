@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:http";
 import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo, Server as NetServer } from "node:net";
@@ -114,6 +114,8 @@ for (const mode of ["development", "preview"] as const) {
     test.beforeAll(async () => {
       const root = await mkdtemp(path.join(tmpdir(), "rakazo-screen-test-"));
       await mkdir(path.join(root, "dist"));
+      // Preview reads the built page as it starts, as it does after a real build.
+      await writeFile(path.join(root, "dist", "index.html"), "<!doctype html>");
       const upstream = createHttpServer((req, res) => {
         upstreamRequests += 1;
         if (req.headers.cookie !== providerHeaders.cookie) {

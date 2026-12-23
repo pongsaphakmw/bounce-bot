@@ -127,7 +127,12 @@ test(
     await deny.scrollIntoViewIfNeeded();
     await captureScreenshot(page, testInfo, "fleet-model-change-approval-narrow");
     await deny.click();
-    await expect(card.getByText("Denied", { exact: true })).toHaveClass(/text-muted-foreground/);
+    // A settled approval folds to one line, its title without the question mark.
+    const settled = page.getByTestId("settled-approval").filter({
+      hasText: "Change the model of Scout",
+    });
+    await expect(settled.getByText("Denied", { exact: true })).toHaveClass(/text-muted-foreground/);
+    await expect(deny).toHaveCount(0);
   },
 );
 
