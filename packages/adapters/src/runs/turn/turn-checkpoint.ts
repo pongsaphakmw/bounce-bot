@@ -5,7 +5,11 @@ import { containsSecret, redactSecrets } from "@rakazo/core";
 import { redactConnectorPayload } from "../../integrations/connector-safety.js";
 import { TRANSCRIPT_RESULT_OMITTED } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
-import type { KeptToolResult } from "../../runtime/context/tool-result-recovery.js";
+import type { KeptToolResult, ToolResultPage } from "../../runtime/context/tool-result-recovery.js";
+import {
+  findToolResultPage,
+  rebuildToolResultPage,
+} from "../../runtime/context/tool-result-recovery.js";
 import {
   expireToolResultNotice,
   TOOL_RESULT_UNAVAILABLE,
@@ -87,7 +91,21 @@ export function serializeTurnCheckpoint(
   coordinates?: string[],
 ): string {
   const kept = keptResultIds(checkpoint);
-  const sanitized = checkpoint.messages.map((message) => savedMessage(message, kept));
+  // Redaction would rewrite these kept results, so their pages could not be rebuilt as sent.
+  const redacted = new Set(
+    coordinates?.length
+      ? checkpoint.toolResults
+          ?.filter((result) => containsSecret(result.text, coordinates))
+          .map((result) => result.id)
+      : [],
+  );
+  const sanitized = checkpoint.messages.map((message) => {
+    const { keptPage = sentPage(message, checkpoint.toolResults), ...saved } = savedMessage(
+      message,
+      kept,
+    ) as SavedMessage;
+    return keptPage && !redacted.has(keptPage.id) ? { ...saved, keptPage } : saved;
+  });
   if (!coordinates?.length) return JSON.stringify({ ...checkpoint, messages: sanitized });
 
   // Redaction can change both a signed block and the conversation prefix it authenticates.
@@ -129,6 +147,26 @@ export function serializeTurnCheckpoint(
 
 const keptResultIds = (checkpoint: TurnCheckpoint) =>
   new Set(checkpoint.toolResults?.map((result) => result.id));
+
+/** A saved `read_tool_result` answer: the unavailable note, plus where its page can be found. */
+type SavedMessage = Message & { keptPage?: ToolResultPage };
+
+function sentPage(message: Message, results?: KeptToolResult[]): ToolResultPage | undefined {
+  if (message.role !== "toolResult" || message.toolName !== READ_TOOL_RESULT) return;
+  const [part, ...rest] = message.content;
+  if (part?.type === "text" && !rest.length) return findToolResultPage(part.text, results);
+}
+
+function restoredMessage(
+  { keptPage, ...message }: SavedMessage,
+  results: KeptToolResult[] | undefined,
+  kept: ReadonlySet<string>,
+): Message {
+  const text = keptPage && rebuildToolResultPage(keptPage, results);
+  return text && message.role === "toolResult"
+    ? { ...message, content: [{ type: "text", text }] }
+    : savedMessage(message as Message, kept);
+}
 
 /** Keep the wire result paired with its call without saving the evidence the tool read. */
 export function withoutSavedToolEvidence<T extends AgentMessage>(message: T): T {
@@ -193,7 +231,9 @@ export function restoreTurnCheckpoint(
     throw new Error("Unsupported turn checkpoint");
   }
   const kept = keptResultIds(checkpoint);
-  const messages = checkpoint.messages.map((message) => savedMessage(message, kept));
+  const messages = checkpoint.messages.map((message) =>
+    restoredMessage(message, checkpoint.toolResults, kept),
+  );
   while (messages.at(-1)?.role === "assistant") {
     const tail = messages.at(-1)!;
     if (tail.role !== "assistant" || (tail.stopReason !== "aborted" && tail.stopReason !== "error"))

@@ -268,6 +268,31 @@ describePostgres("shortened tool results after a restart (PostgreSQL)", () => {
     expect(await t.rows(runId)).toEqual([]);
   });
 
+  it("sends a page it had already read again, byte for byte", async () => {
+    let stopping: AbortController;
+    const t = await chat([
+      list,
+      readCut(() => noticeId(t.requests[1]!)),
+      () => {
+        stopping.abort();
+        return write([]);
+      },
+      say("Found it."),
+    ]);
+    stopping = t.stop;
+    const runId = await t.run();
+    expect(await t.status(runId)).toBe("queued");
+    const [row] = await t.rows(runId);
+    // The full text is saved once; the page is rebuilt from it.
+    expect(JSON.stringify(row!.result)).not.toContain(SECRET);
+
+    await t.restart(runId);
+    expect(await t.status(runId)).toBe("completed");
+    const page = toolTexts(t.requests[2]!)[1]!;
+    expect(page).toContain(NEEDLE);
+    expect(toolTexts(t.requests[3]!).slice(0, 2)).toEqual(toolTexts(t.requests[2]!));
+  });
+
   it("reads the cut part after an approval", async () => {
     const t = await chat([list, write, readCut(() => noticeId(t.requests[1]!)), say("Done.")]);
     await t.askFirst();
