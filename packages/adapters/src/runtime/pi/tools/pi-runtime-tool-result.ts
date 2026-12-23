@@ -1,4 +1,4 @@
-import type { AgentToolResult } from "@earendil-works/pi-agent-core";
+import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { AgentRunRequest } from "@rakazo/adapter-kit";
 import { DEFAULT_CONTEXT_STRATEGY } from "@rakazo/adapter-kit";
 import { isVerbatimMcpResult } from "../../../mcp/verbatim-mcp-result.js";
@@ -9,6 +9,7 @@ import {
   clipToolResultText,
   TOOL_RESULT_TEXT_LIMIT,
 } from "../pi-runtime-limits.js";
+import type { ToolHost } from "./pi-runtime-tools.js";
 
 type ResultHandling = "script" | ((text: string, shortening: boolean) => string | undefined);
 
@@ -64,4 +65,51 @@ export function boundAgentToolResult<T>(
     notice ? TOOL_RESULT_TEXT_LIMIT - notice.length - 1 : undefined,
   );
   return { ...result, content: notice ? [{ type: "text", text: notice }, ...content] : content };
+}
+
+type NotedCall = Parameters<NonNullable<AgentRunRequest["toolResultNote"]>>[0];
+
+/**
+ * The note for a finished call's result. A script reads its calls' answers as data and the model
+ * only reads what the script returns, so there the note waits for the script's own result.
+ */
+export function toolResultNote(host: ToolHost, call: NotedCall): string | undefined {
+  const note = host.pausePending ? undefined : host.request.toolResultNote?.(call);
+  if (!note || !host.scriptExecution) return note;
+  host.scriptNotes = [...(host.scriptNotes ?? []), note];
+  return undefined;
+}
+
+/** Added after any shortening, so a long result never loses its notes. */
+export function withToolResultNotes<T>(
+  result: AgentToolResult<T>,
+  ...notes: (string | undefined)[]
+): AgentToolResult<T> {
+  const added = notes.flatMap((text) => (text ? [{ type: "text" as const, text }] : []));
+  return added.length ? { ...result, content: [...result.content, ...added] } : result;
+}
+
+export function toolErrorWithNote(error: unknown, note: string | undefined): unknown {
+  if (!note) return error;
+  const message = error instanceof Error ? error.message : String(error);
+  return new Error(`${message}\n${note}`, { cause: error });
+}
+
+/** Puts the notes a script's calls earned on the result the model reads. */
+export function withScriptNotes(tool: AgentTool, host: ToolHost): AgentTool {
+  const take = () => host.scriptNotes?.splice(0) ?? [];
+  return {
+    ...tool,
+    async execute(...args) {
+      try {
+        const result = await tool.execute(...args);
+        const notes = take();
+        return result.terminate || host.pausePending
+          ? result
+          : withToolResultNotes(result, ...notes);
+      } catch (error) {
+        throw toolErrorWithNote(error, take().join("\n") || undefined);
+      }
+    },
+  };
 }

@@ -366,6 +366,10 @@ const LISTING = { name: "list_files", args: { path: "downloads" } };
 const unreadable = () => {
   throw new Error("permission denied");
 };
+/** For two listings taken in turn: each keeps its own failure, so no one-call limit applies. */
+const eachItsOwnFailure = (call: number) => {
+  throw new Error(call % 2 ? "permission denied" : "no such folder");
+};
 
 function expectStoppedAt(calls: number, run: { requests: unknown[]; finalText: string }) {
   // The stop lands while the runtime may already be sending the next request.
@@ -585,5 +589,84 @@ describe("one tool getting the same answer through the run loop", () => {
 
     expect(requests).toHaveLength(REQUEST_CAP + 1);
     expect(isLoopGuardStopText(finalText)).toBe(false);
+  }, 30_000);
+});
+
+const FAILING = [LISTING, { name: "list_files", args: { path: "old/downloads" } }];
+const WARNING = "has now given the same";
+
+/** A request's tool results that carry a warning. */
+function warningsIn(request: { messages: Array<Record<string, unknown>> } | undefined) {
+  return toolResultTexts(request?.messages ?? []).filter((text) => text.includes(WARNING));
+}
+
+describe("the warning before a loop is cut", () => {
+  it("reaches the model once, on the third identical failure, and stays as sent", async () => {
+    const run = await runLoop(() => ({ calls: [LISTING] }), { listing: unreadable });
+
+    // The fourth request is the first to carry the third answer.
+    expect(warningsIn(run.requests[2])).toEqual([]);
+    expect(warningsIn(run.requests[3])).toHaveLength(1);
+    expect(warningsIn(run.requests[3])[0]).toContain("permission denied");
+    expect(warningsIn(run.requests[3])[0]).toContain("the same failure 3 times in a row");
+    for (const request of run.requests.slice(4))
+      expect(warningsIn(request)).toEqual(warningsIn(run.requests[3]));
+    expectStoppedAt(6, run);
+  }, 30_000);
+
+  it("reaches the model at the end of a very long failure", async () => {
+    const run = await runLoop(() => ({ calls: [LISTING] }), {
+      listing: () => {
+        throw new Error("x".repeat(40_000));
+      },
+    });
+
+    expect(warningsIn(run.requests[3])).toHaveLength(1);
+    expect(warningsIn(run.requests[4])).toEqual(warningsIn(run.requests[3]));
+  }, 30_000);
+
+  it("stays away from a poll whose answer changes", async () => {
+    const run = await runLoop((n) => (n > 16 ? {} : { calls: [LISTING] }), {
+      listing: (call) => [{ ...REPORT, size: call }],
+    });
+
+    for (const request of run.requests) expect(warningsIn(request)).toEqual([]);
+    expect(isLoopGuardStopText(run.finalText)).toBe(false);
+  }, 30_000);
+
+  it("is withdrawn from the count when the model writes between calls", async () => {
+    const run = await runLoop((n) => (n > 8 ? {} : { text: "Trying again.", calls: [LISTING] }), {
+      listing: unreadable,
+    });
+
+    for (const request of run.requests) expect(warningsIn(request)).toEqual([]);
+    expect(isLoopGuardStopText(run.finalText)).toBe(false);
+  }, 30_000);
+});
+
+describe("two calls that fail in turn", () => {
+  const inTurn = (n: number) => ({ calls: [FAILING[n % 2]!] });
+
+  it("are warned once and end the run on the third pass", async () => {
+    const run = await runLoop(inTurn, { listing: eachItsOwnFailure });
+
+    expect(warningsIn(run.requests[3])).toEqual([]);
+    expect(warningsIn(run.requests[4])).toHaveLength(1);
+    expect(warningsIn(run.requests[4])[0]).toContain("sequence of 2 calls");
+    expect(run.requests.length).toBeLessThanOrEqual(7);
+    expect(run.finalText).toMatch(
+      /^I got stuck calling List files in different ways in turn with the same failures 3 times in a row/,
+    );
+    expect(run.finalizeRun).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: "completed", endReason: "stuck" }),
+    );
+  }, 30_000);
+
+  it("count toward pausing a routine", async () => {
+    pauseRoutineAfterRepeatedFailures.mockClear();
+    const run = await runLoop(inTurn, { listing: eachItsOwnFailure, routine: true });
+
+    expect(run.requests.length).toBeLessThanOrEqual(7);
+    expect(pauseRoutineAfterRepeatedFailures).toHaveBeenCalledTimes(1);
   }, 30_000);
 });

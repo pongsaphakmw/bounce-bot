@@ -301,6 +301,18 @@ export interface AgentRunRequest {
   /** Called after a tool returns; implementations must not persist raw result contents. */
   onToolCompleted?: (completion: AgentToolCompletion) => Promise<void> | void;
   /**
+   * Asked as each call finishes, before the model reads its answer: text to add to that result,
+   * such as a warning that the call keeps repeating.
+   */
+  toolResultNote?: (call: {
+    name: string;
+    args: Record<string, unknown>;
+    /** The model response that made the call. */
+    response?: number;
+    result?: unknown;
+    error?: unknown;
+  }) => string | undefined;
+  /**
    * Called before `done` with an opaque record of the turn as the model was sent it and answered.
    * Stored with the reply and handed back as that reply's history `transcript`, never shown.
    */

@@ -1,12 +1,19 @@
 import { createHash } from "node:crypto";
 import type { ToolCallStreak } from "@rakazo/core";
-import { trackToolCallStreak } from "@rakazo/core";
+import { humanizeToolName, trackToolCallStreak } from "@rakazo/core";
 import { stableJsonValue } from "@rakazo/core/node/approval-effect-key";
+import type { LoopStep } from "./tool-loop-cycle.js";
+import {
+  CYCLE_STOP_PASSES,
+  FAILED_RESULT,
+  failingCycle,
+  LOOP_STEPS_KEPT,
+} from "./tool-loop-cycle.js";
 import { toolResultError } from "./tool-result-error.js";
 
 const LOOP_GUARD_STOP_PREFIX = "I got stuck calling ";
 const LOOP_GUARD_STOP_COUNT_PATTERN =
-  " with (?:(?:nearly )?the same input|the same result|too many actions) ";
+  " with (?:(?:nearly )?the same input|the same result|the same failures|too many actions) ";
 const LOOP_GUARD_STOP_SUFFIX =
   " times in a row without making progress, so I stopped early. Try rephrasing this, or ask me to try a different approach.";
 const LOOP_GUARD_STOP_PATTERN = new RegExp(
@@ -14,13 +21,24 @@ const LOOP_GUARD_STOP_PATTERN = new RegExp(
 );
 
 /**
- * Which run stopped the loop and the count its stop message gives: one call repeated exactly,
- * calls that differ only by digits, or one tool whose answer stayed the same whatever its input.
+ * Which run stopped the loop and the count its stop message gives: a sequence of calls that kept
+ * failing, one call repeated exactly, calls that differ only by digits, or one tool whose answer
+ * stayed the same whatever its input.
  */
 export function loopGuardStop(streak: LoopGuardStreak): {
-  kind: "identical" | "similar" | "same_result";
+  kind: "identical" | "similar" | "same_result" | "cycle";
   count: number;
+  /** Set for a sequence, whose failures the single-call count does not hold. */
+  failures?: number;
 } {
+  const cycle = stoppedCycle(streak);
+  if (cycle)
+    return {
+      kind: "cycle",
+      count: Math.floor(cycle.steps / cycle.length),
+      // The call that stops the run has no answer yet.
+      failures: cycle.steps - 1,
+    };
   const shapeCount = streak.shapeCount ?? 0;
   const failed = (streak.failures ?? 0) >= MAX_CONSECUTIVE_IDENTICAL_TOOL_CALLS - 1;
   if (!failed && shapeCount < MAX_CONSECUTIVE_SIMILAR_TOOL_CALLS)
@@ -36,11 +54,25 @@ const LOOP_GUARD_STOP_REPEATS = {
   identical: "the same input",
   similar: "nearly the same input",
   same_result: "the same result",
+  cycle: "the same failures",
 };
 
 export function loopGuardStopText(toolName: string, streak: LoopGuardStreak): string {
   const { kind, count } = loopGuardStop(streak);
-  return `${LOOP_GUARD_STOP_PREFIX}${toolName} with ${LOOP_GUARD_STOP_REPEATS[kind]} ${count}${LOOP_GUARD_STOP_SUFFIX}`;
+  const cycle = kind === "cycle" ? stoppedCycle(streak) : undefined;
+  const called = cycle ? cycleToolNames(cycle.calls) : toolName;
+  return `${LOOP_GUARD_STOP_PREFIX}${called} with ${LOOP_GUARD_STOP_REPEATS[kind]} ${count}${LOOP_GUARD_STOP_SUFFIX}`;
+}
+
+function stoppedCycle(streak: LoopGuardStreak) {
+  const cycle = failingCycle(streak.trail ?? []);
+  return cycle && cycle.steps >= cycle.length * CYCLE_STOP_PASSES ? cycle : undefined;
+}
+
+function cycleToolNames(calls: readonly LoopStep[]): string {
+  const names = [...new Set(calls.map((call) => humanizeToolName(call.name)))];
+  if (names.length === 1) return `${names[0]} in different ways in turn`;
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)} in turn`;
 }
 
 export function overLimitStopText(toolName: string, count: number): string {
@@ -58,7 +90,11 @@ const MAX_CONSECUTIVE_IDENTICAL_TOOL_CALLS = 6;
 // does an identical call that keeps succeeding with the same answer: it may be waiting on a page,
 // and one tool that keeps getting the same answer whatever its input.
 const MAX_CONSECUTIVE_SIMILAR_TOOL_CALLS = 25;
-const FAILED_RESULT = "failed:";
+/** Where the bot is told, about half way to each limit above. */
+export const TOOL_LOOP_WARNING_AT = {
+  identicalFailure: MAX_CONSECUTIVE_IDENTICAL_TOOL_CALLS / 2,
+  sameAnswer: Math.ceil(MAX_CONSECUTIVE_SIMILAR_TOOL_CALLS / 2),
+};
 
 // A batch over the action limit is refused unrun. Sending another one is a loop the model rarely
 // leaves on its own, so it is told on the repeat and the run ends on this one.
@@ -104,6 +140,8 @@ export type LoopGuardStreak = ToolCallStreak & {
   failures?: number;
   sameResult?: string;
   sameResultCount?: number;
+  /** The newest steps, for calls that fail in turn. */
+  trail?: LoopStep[];
 };
 
 /**
@@ -145,10 +183,7 @@ export function advanceToolCallLoopGuard(
   previousResult?: string,
   response?: number,
 ): { streak: LoopGuardStreak; stuck: boolean } {
-  // Preserve JSON's optional-field handling, then compare objects independently of field order.
-  const serialized = JSON.stringify(args);
-  const canonicalArgs =
-    serialized === undefined ? undefined : JSON.parse(stableJsonValue(JSON.parse(serialized)));
+  const canonicalArgs = canonicalToolArgs(args);
   let next = trackToolCallStreak(streak, name, canonicalArgs);
   if (response !== undefined && response === streak.response && next.shape === streak.shape)
     return { streak, stuck: false };
@@ -169,14 +204,40 @@ export function advanceToolCallLoopGuard(
   const sameResult = sameStep
     ? { sameResult: streak.sameResult, sameResultCount: streak.sameResultCount }
     : sameResultRun(streak, name, previousResult, response);
+  const answered = (streak.trail ?? []).map((step, index, steps) =>
+    index === steps.length - 1 && previousResult !== undefined
+      ? { ...step, result: previousResult }
+      : step,
+  );
+  const step = { key: canonicalToolCallKey(name, args), name, response };
+  const trail = [...answered, step].slice(-LOOP_STEPS_KEPT);
+  const cycle = failingCycle(trail);
   return {
-    streak: { ...next, name, response, ...(same ? { results, failures } : {}), ...sameResult },
+    streak: {
+      ...next,
+      name,
+      response,
+      trail,
+      ...(same ? { results, failures } : {}),
+      ...sameResult,
+    },
     // The first call has no answer yet, so six identical failing calls have five failures.
     stuck:
       failures >= MAX_CONSECUTIVE_IDENTICAL_TOOL_CALLS - 1 ||
       (next.shapeCount ?? 0) >= MAX_CONSECUTIVE_SIMILAR_TOOL_CALLS ||
-      (sameResult.sameResultCount ?? 0) >= MAX_CONSECUTIVE_SIMILAR_TOOL_CALLS,
+      (sameResult.sameResultCount ?? 0) >= MAX_CONSECUTIVE_SIMILAR_TOOL_CALLS ||
+      (cycle !== undefined && cycle.steps >= cycle.length * CYCLE_STOP_PASSES),
   };
+}
+
+/** JSON's optional-field handling, with objects compared independently of field order. */
+function canonicalToolArgs(args: unknown): unknown {
+  const serialized = JSON.stringify(args);
+  return serialized === undefined ? undefined : JSON.parse(stableJsonValue(JSON.parse(serialized)));
+}
+
+export function canonicalToolCallKey(name: string, args: unknown): string {
+  return `${name}:${JSON.stringify(canonicalToolArgs(args))}`;
 }
 
 /**
