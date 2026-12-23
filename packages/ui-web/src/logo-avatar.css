@@ -130,7 +130,7 @@
     [data-activity="thinking"]
   )
   .logo-avatar-orb {
-  animation: logo-avatar-orb-bounce 2.2s ease-in-out infinite;
+  animation: logo-avatar-orb-bounce 2.4s ease-in-out infinite;
 }
 
 @keyframes logo-avatar-orb-bounce {
