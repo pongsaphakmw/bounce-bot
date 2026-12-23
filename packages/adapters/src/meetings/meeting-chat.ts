@@ -120,7 +120,7 @@ export async function readChatMeeting(
 ) {
   const meeting = await prisma.meetingSession.findFirst({
     where: { ...completedMeetings(chat), id, status: "ready" },
-    select: { id: true, transcript: true, attendees: true },
+    select: { id: true, transcript: true, attendees: true, error: true },
   });
   if (meeting?.transcript == null) return null;
   const transcript = meetingTranscriptText(readMeetingTurns(meeting.id, meeting.transcript));
@@ -131,6 +131,8 @@ export async function readChatMeeting(
   return {
     transcript: chunk,
     next_offset: end < transcript.length ? end : null,
+    // A ready meeting has an error only when parts of it are missing from the transcript.
+    ...(meeting.error && { note: meeting.error }),
     ...(attendance && meetingAttendeesForModel(attendance)),
   };
 }
