@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { JobPublisher } from "@rakazo/adapter-kit";
 import { createDb, runAsSystem, runAsTenant } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
-import type { ScheduledMeetingBots } from "../../providers/meeting/caldav/caldav-calendar-provider.js";
 import { CalDavCalendarProvider } from "../../providers/meeting/caldav/caldav-calendar-provider.js";
 import { PrismaMeetingCalendarAccounts } from "./calendar-accounts.js";
 import { MeetingCalendarService } from "./calendar-service.js";
+import type { ScheduledMeetingBots } from "./scheduled-meeting-bots.js";
 
 const postgres =
   process.env.VERIFY_DATABASE === "1" && process.env.DATABASE_URL ? describe : describe.skip;

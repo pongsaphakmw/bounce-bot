@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MeetingCalendarEvent } from "@rakazo/adapter-kit";
 import { MeetingCalendarConnectRejected } from "@rakazo/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
-import type { ScheduledMeetingBots } from "./caldav-calendar-provider.js";
+import type { ScheduledMeetingBots } from "../../../meetings/calendar/scheduled-meeting-bots.js";
 import { CalDavCalendarProvider } from "./caldav-calendar-provider.js";
 
 const signal = new AbortController().signal;

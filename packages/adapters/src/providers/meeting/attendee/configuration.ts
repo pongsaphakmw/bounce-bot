@@ -16,16 +16,23 @@ export async function configuredAttendeeMeeting(
   }
   const connection = { origin, apiKey, transcription: transcriptionSettings(source) };
   const meeting = new AttendeeMeetingProvider({ ...connection, webhookKey });
-  if (!useIntegratedCalendar) {
-    const { AttendeeScheduledBots } = await import("./attendee-scheduled-bots.js");
-    return { meeting, scheduledBots: new AttendeeScheduledBots({ ...connection, meeting }) };
+  const clientId = source.MEETING_CALENDAR_CLIENT_ID?.trim();
+  const clientSecret = source.MEETING_CALENDAR_CLIENT_SECRET?.trim();
+  if (useIntegratedCalendar) {
+    if (!clientId && !clientSecret) return { meeting };
+    if (!clientId || !clientSecret) {
+      const missing = clientId ? "MEETING_CALENDAR_CLIENT_SECRET" : "MEETING_CALENDAR_CLIENT_ID";
+      throw new Error(`Google Calendar with Attendee also needs ${missing}`);
+    }
   }
-  if (source.MEETING_CALENDAR_CLIENT_ID?.trim() || source.MEETING_CALENDAR_CLIENT_SECRET?.trim()) {
-    throw new Error(
-      "Google Calendar is not available with Attendee yet: set MEETING_CALENDAR_PROVIDER=caldav, or remove MEETING_CALENDAR_CLIENT_ID and MEETING_CALENDAR_CLIENT_SECRET",
-    );
-  }
-  return { meeting };
+  const { AttendeeScheduledBots } = await import("./attendee-scheduled-bots.js");
+  return {
+    meeting,
+    scheduledBots: new AttendeeScheduledBots({ ...connection, meeting }),
+    // Rakazo reads Google Calendar itself; CalDAV signs in per member.
+    googleClient:
+      useIntegratedCalendar && clientId && clientSecret ? { clientId, clientSecret } : undefined,
+  };
 }
 
 /** The API key travels to this address, so plain HTTP needs loopback or the operator's say-so. */

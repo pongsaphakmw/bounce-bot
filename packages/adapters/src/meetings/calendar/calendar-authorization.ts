@@ -212,7 +212,7 @@ export class CalendarAuthorization {
           await this.options.jobs.enqueueIn(tx, backup);
         });
 
-        const { calendarId } = await provider
+        const { calendarId, account } = await provider
           .connect(
             {
               connectionRef: signCalendarConnectionRef(this.options.oauthStateKey, connectionId),
@@ -254,13 +254,17 @@ export class CalendarAuthorization {
             throw new ClientError("BAD_REQUEST", error.message);
           });
 
+        const accountCiphertext =
+          account === undefined
+            ? undefined
+            : await this.accountVault().seal(connectionId, account, scope);
         // A disconnect can mark the row during the exchange. Preserve that intent
         // while recording which provider calendar recovery must remove.
         await prisma.$transaction(async (tx) => {
           await assertLeaseHeld(tx, lease);
           await tx.meetingCalendarConnection.update({
             where: { id: connectionId },
-            data: { externalCalendarId: calendarId },
+            data: { externalCalendarId: calendarId, accountCiphertext },
           });
         });
       },
@@ -311,6 +315,11 @@ export class CalendarAuthorization {
       await this.options.jobs.enqueueIn(tx, backup);
     });
     await bestEffort("reconcile newly connected calendar", this.scheduler.run(backup));
+  }
+
+  private accountVault() {
+    if (!this.options.accounts) throw new Error("This calendar needs account storage");
+    return this.options.accounts;
   }
 
   private providerAuthorizationUrl(state: string) {

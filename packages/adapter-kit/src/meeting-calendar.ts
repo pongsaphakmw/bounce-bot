@@ -44,7 +44,12 @@ export class MeetingCalendarScheduleRejected extends Error {
 
 /** Reads the account sealed for a connected calendar, by its provider calendar ID. */
 export interface MeetingCalendarAccountStore {
-  load(calendarId: string, signal: AbortSignal): Promise<string | null>;
+  load(
+    calendarId: string,
+    signal: AbortSignal,
+    /** Also read a calendar that is being disconnected, to revoke its access. */
+    options?: { includeDisconnecting?: boolean },
+  ): Promise<string | null>;
 }
 
 /** The booking a calendar event releases, for providers that schedule one participant per session. */
@@ -92,7 +97,11 @@ export interface MeetingCalendarProvider {
       redirectUri: string;
     },
     signal: AbortSignal,
-  ): Promise<{ calendarId: string }>;
+  ): Promise<{
+    calendarId: string;
+    /** Sign-in details Rakazo keeps, sealed in the same write that saves `calendarId`. */
+    account?: string;
+  }>;
   getConnection(
     calendarId: string,
     signal: AbortSignal,

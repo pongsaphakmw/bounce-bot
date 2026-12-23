@@ -40,11 +40,18 @@ export class PrismaMeetingCalendarAccounts implements MeetingCalendarAccountVaul
     return sealed.ciphertext;
   }
 
-  async load(calendarId: string, signal: AbortSignal) {
+  async load(
+    calendarId: string,
+    signal: AbortSignal,
+    { includeDisconnecting = false }: { includeDisconnecting?: boolean } = {},
+  ) {
     signal.throwIfAborted();
     const row = await runAsSystem("read a connected calendar's sealed account", () =>
       this.prisma.meetingCalendarConnection.findFirst({
-        where: { externalCalendarId: calendarId, disconnecting: false },
+        where: {
+          externalCalendarId: calendarId,
+          ...(!includeDisconnecting && { disconnecting: false }),
+        },
         select: { id: true, accountCiphertext: true },
       }),
     );

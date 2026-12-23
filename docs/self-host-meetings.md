@@ -56,7 +56,7 @@ For the [branded camera and live voice](#add-the-branded-camera-and-live-voice),
 
 Zoom needs your own Zoom app configured in Attendee. Joining meetings hosted by other Zoom accounts also needs Zoom's approval of that app.
 
-Calendar scheduling works with [CalDAV](#use-a-caldav-calendar-instead). Google Calendar is not available with Attendee.
+Calendar scheduling works with [Google Calendar](#google-calendar-with-attendee) or [CalDAV](#use-a-caldav-calendar-instead).
 
 The bot waits three minutes to be admitted and stays at most two hours. It leaves soon after everyone else has left. If nobody ever joins, it leaves after about 13 minutes of silence, which also applies to a meeting that stays silent that long.
 
@@ -86,9 +86,28 @@ First [enable meeting links](#configure-a-deployment) for the Space. Then choose
 
 On desktop, calendar sign-in opens the system browser and returns to Rakazo. Desktop sign-in requires a public HTTPS web origin.
 
+### Google Calendar with Recall.ai
+
 Set `MEETING_CALENDAR_CLIENT_ID` and `MEETING_CALENDAR_CLIENT_SECRET` on the API and worker to enable calendar scheduling. Both also need the same dedicated `MEETING_SIGNING_KEY` even if the branded camera is disabled. Create a Google OAuth web application for the deployment, enable the Google Calendar API, and register `/api/meetings/calendar/oauth/callback` on the web origin as its redirect URI. Request the read-only calendar-events and email scopes. The meeting provider receives the OAuth refresh token to keep the primary calendar in sync. Rakazo stores the provider's connection ID and your event selections. See the [Google Calendar setup guide](https://docs.recall.ai/docs/calendar-v2-google-calendar).
 
 Send `calendar.update` and `calendar.sync_events` webhooks to `/api/meetings/calendar/webhook` on the public API origin. Use the workspace signing secret. If your workspace uses legacy per-endpoint Svix secrets, set `MEETING_CALENDAR_WEBHOOK_SECRET` to the calendar endpoint's signing secret.
+
+### Google Calendar with Attendee
+
+With `MEETING_PROVIDER=attendee`, Rakazo reads Google Calendar itself; Attendee's own calendar feature is not used. Set `MEETING_CALENDAR_CLIENT_ID`, `MEETING_CALENDAR_CLIENT_SECRET` and `MEETING_SIGNING_KEY` on the API and worker. Leave `MEETING_CALENDAR_PROVIDER` empty. With only one of the two client settings, startup stops and names the missing one. No calendar webhook or webhook secret is needed.
+
+In Google Cloud:
+
+1. Enable the Google Calendar API.
+2. Create an OAuth client of type web application. Add your web origin followed by `/api/meetings/calendar/oauth/callback`, such as `https://app.example.com/api/meetings/calendar/oauth/callback`, as an authorized redirect URI.
+3. On the consent screen, add the scopes `https://www.googleapis.com/auth/calendar.events.readonly` and `https://www.googleapis.com/auth/userinfo.email`. Rakazo cannot change a calendar with these.
+4. For an external app, set the publishing status to **In production** before members rely on it. While it is **Testing**, Google [expires each member's sign-in after seven days](https://developers.google.com/identity/protocols/oauth2#expiration), and the calendar shows as disconnected.
+
+Rakazo stores each member's refresh token on the calendar connection, sealed with `ENCRYPTION_KEY`, and reads the primary calendar every 5 minutes. A meeting booked less than that before it starts can be missed. Each connected member costs about 290 event requests a day, more for calendars with over 100 events in the next 14 days, plus token renewals and reads when someone opens **Meetings**.
+
+Disconnecting asks Google to revoke the sign-in, on a best-effort basis. Google can revoke everything the member granted to that Google Cloud project, so use a project dedicated to calendar access. A member who connected the same Google account in another Space may need to connect it again there.
+
+### Join calendar meetings
 
 In a bot's **Meetings** view, open **Auto-join calendar meetings**, connect Google Calendar, and choose a single meeting or its recurring series. **Skip this meeting** overrides a series for that occurrence. **Stop joining this series** also clears individually selected occurrences for that bot in the series. The **Scheduled** label confirms the provider has reserved a bot. Guest admission and capture permissions still apply. Rakazo reserves meetings within the next 14 days and extends a recurring series as that window moves. Each Space can use or reserve up to 20 meetings per UTC day. A manual join also counts meetings in the past 24 hours. **Space limit reached** marks a selected event that still needs a reservation. Linked calendars with the same selected bot share one scheduled participant per occurrence. The session owner's selection controls whether the final transcript appears in the Space's Artifacts. If they withdraw before the bot starts joining, Rakazo can pass the reservation to an active member who still has that occurrence booked.
 
@@ -104,7 +123,7 @@ Give timed events a timezone or set a default timezone on the calendar. Rakazo s
 
 Use a public HTTPS address. Rakazo sends credentials only to that origin or, for iCloud, its assigned calendar server. Private network addresses and HTTP redirects are blocked.
 
-Before changing `MEETING_CALENDAR_PROVIDER` or removing calendar credentials, have members disconnect their calendars and wait for cleanup to finish. If you switched too early, restore the previous provider and credentials on the API and worker, finish disconnecting, then switch again. Only the previous provider can cancel its reservations. Account, organization, and Space deletion require confirmed calendar cleanup before cancelling billing or removing content. If billing cancellation fails and you keep the account or organization, reconnect the calendar and select its meetings again.
+Before changing `MEETING_CALENDAR_PROVIDER`, changing `MEETING_PROVIDER`, or removing calendar credentials, have members disconnect their calendars and wait for cleanup to finish. If you switched too early, restore the previous provider and credentials on the API and worker, finish disconnecting, then switch again. Only the previous provider can cancel its reservations. Account, organization, and Space deletion require confirmed calendar cleanup before cancelling billing or removing content. If billing cancellation fails and you keep the account or organization, reconnect the calendar and select its meetings again.
 
 To exercise connection and scheduling with the local emulator, run:
 

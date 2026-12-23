@@ -304,9 +304,21 @@ describe("selecting Attendee", () => {
     const { meeting, calendar } = await configuredMeetingProviders(env);
     expect(meeting?.describe().id).toBe("attendee");
     expect(calendar).toBeUndefined();
-    await expect(
-      configuredMeetingProviders({ ...env, MEETING_CALENDAR_CLIENT_ID: "fake" }),
-    ).rejects.toThrow("MEETING_CALENDAR_PROVIDER=caldav");
+  });
+
+  it.each([
+    ["MEETING_CALENDAR_CLIENT_ID", "MEETING_CALENDAR_CLIENT_SECRET"],
+    ["MEETING_CALENDAR_CLIENT_SECRET", "MEETING_CALENDAR_CLIENT_ID"],
+  ])("stops startup with only %s, naming %s", async (set, missing) => {
+    await expect(configuredMeetingProviders({ ...env, [set]: "fake" })).rejects.toThrow(missing);
+  });
+
+  it("reads Google Calendar itself with both sign-in settings", async () => {
+    const { calendar } = await configuredMeetingProviders(
+      { ...env, MEETING_CALENDAR_CLIENT_ID: "fake", MEETING_CALENDAR_CLIENT_SECRET: "fake" },
+      { load: async () => null },
+    );
+    expect(calendar).toMatchObject({ id: "google-calendar", participantProvider: "attendee" });
   });
 
   it("uses CalDAV with Attendee's scheduled bots", async () => {

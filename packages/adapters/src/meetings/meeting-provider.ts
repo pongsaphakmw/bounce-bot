@@ -7,7 +7,7 @@ import type {
 /** Select transports here; meeting and calendar services receive only their interfaces. */
 export async function configuredMeetingProviders(
   source = process.env,
-  /** Sealed accounts of password sign-in calendars, required by `MEETING_CALENDAR_PROVIDER=caldav`. */
+  /** Sealed accounts of the calendars Rakazo reads itself (CalDAV, and Google with Attendee). */
   calendarAccounts?: MeetingCalendarAccountStore,
 ): Promise<{
   meeting?: MeetingProvider;
@@ -30,7 +30,19 @@ export async function configuredMeetingProviders(
   }
   const configured = await configuredMeeting(provider, source, calendarProvider === "google");
   if (!("scheduledBots" in configured) || !configured.scheduledBots) return configured;
-  if (!calendarAccounts) throw new Error("The CalDAV calendar needs account storage");
+  if (!calendarAccounts) throw new Error("The meeting calendar needs account storage");
+  if ("googleClient" in configured && configured.googleClient) {
+    const { GoogleCalendarProvider } = await import(
+      "../providers/meeting/google-calendar/google-calendar-provider.js"
+    );
+    const calendar = new GoogleCalendarProvider({
+      ...configured.googleClient,
+      accounts: calendarAccounts,
+      bots: configured.scheduledBots,
+      participantProvider: configured.meeting.describe().id,
+    });
+    return { meeting: configured.meeting, calendar };
+  }
   const [{ CalDavCalendarProvider }, { createSafeRemoteFetch }] = await Promise.all([
     import("../providers/meeting/caldav/caldav-calendar-provider.js"),
     import("../mcp/remote-mcp.js"),

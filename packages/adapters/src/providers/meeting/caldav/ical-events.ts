@@ -1,5 +1,6 @@
 import { getLogger } from "@rakazo/logging";
 import ICAL from "ical.js";
+import { findMeetingLink } from "../../../meetings/meeting-link.js";
 
 /** One occurrence of a calendar object, before it is given a provider event ID. */
 export interface ICalOccurrence {
@@ -32,7 +33,6 @@ export function recurrenceBudget() {
   return { remaining: 20_000 };
 }
 const MAX_CALENDAR_OBJECT_CHARS = 1024 * 1024;
-const URL_PATTERN = /https:\/\/[^\s<>"'\\]+/giu;
 // Calendars often move a single occurrence of a series by up to a few days.
 const MOVED_OCCURRENCE_MARGIN_MS = 7 * 24 * 60 * 60_000;
 
@@ -94,17 +94,11 @@ function findMeetingUrl(component: ICAL.Component, matches: MeetingLinkMatcher) 
     }),
     textValue(component, "x-google-conference"),
   ];
-  for (const field of fields) {
-    const url = field.trim();
-    if (/^https:\/\/\S+$/iu.test(url) && matches(url)) return url;
-  }
-  for (const field of [textValue(component, "location"), textValue(component, "description")]) {
-    for (const [raw] of field.matchAll(URL_PATTERN)) {
-      const candidate = raw.replace(/[).,;:!?\]}>]+$/u, "");
-      if (matches(candidate)) return candidate;
-    }
-  }
-  return null;
+  return findMeetingLink(
+    fields,
+    [textValue(component, "location"), textValue(component, "description")],
+    matches,
+  );
 }
 
 function declinedBy(component: ICAL.Component, emails: ReadonlySet<string>) {

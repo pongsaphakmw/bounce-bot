@@ -17,6 +17,10 @@ import {
   sliceWellFormed,
 } from "@rakazo/core";
 import { z } from "zod";
+import {
+  googleAuthorizationUrl,
+  redeemGoogleCode,
+} from "../../../meetings/calendar/google-sign-in.js";
 import { buildRecallBotConfig } from "./recall-meeting.js";
 
 const calendarSchema = z.object({
@@ -145,20 +149,12 @@ export class RecallCalendarProvider implements MeetingCalendarProvider {
     challenge: string;
     redirectUri: string;
   }): string {
-    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-    url.search = new URLSearchParams({
-      client_id: this.options.oauthClientId,
-      redirect_uri: redirectUri,
-      response_type: "code",
-      scope:
-        "https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/userinfo.email",
-      access_type: "offline",
-      prompt: "consent",
+    return googleAuthorizationUrl({
+      clientId: this.options.oauthClientId,
       state,
-      code_challenge: challenge,
-      code_challenge_method: "S256",
-    }).toString();
-    return url.href;
+      challenge,
+      redirectUri,
+    });
   }
 
   async connect(
@@ -175,7 +171,15 @@ export class RecallCalendarProvider implements MeetingCalendarProvider {
     },
     signal: AbortSignal,
   ): Promise<{ calendarId: string }> {
-    const refreshToken = await this.redeem(code, verifier, redirectUri, signal);
+    const { refreshToken } = await redeemGoogleCode(
+      {
+        clientId: this.options.oauthClientId,
+        clientSecret: this.options.oauthClientSecret,
+        fetch: this.options.fetch,
+      },
+      { code, verifier, redirectUri },
+      signal,
+    );
     const calendar = await this.request("/api/v2/calendars/", signal, {
       method: "POST",
       body: {
@@ -232,49 +236,6 @@ export class RecallCalendarProvider implements MeetingCalendarProvider {
       next = page.next ? new URL(page.next, url) : null;
     }
     return null;
-  }
-
-  private async redeem(code: string, verifier: string, redirectUri: string, signal: AbortSignal) {
-    try {
-      const response = await (this.options.fetch ?? fetch)("https://oauth2.googleapis.com/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          code,
-          code_verifier: verifier,
-          client_id: this.options.oauthClientId,
-          client_secret: this.options.oauthClientSecret,
-          redirect_uri: redirectUri,
-          grant_type: "authorization_code",
-        }),
-        redirect: "error",
-        signal,
-      });
-      if (response.status === 400) {
-        const refused = z
-          .object({ error: z.string() })
-          .parse(await readBoundedJsonResponse<unknown>(response, 64 * 1024, signal));
-        if (refused.error === "invalid_grant" || refused.error === "access_denied") {
-          throw new MeetingCalendarConnectRejected(
-            "Could not authorize the calendar. Start sign-in again.",
-          );
-        }
-        throw new Error("Calendar OAuth token exchange was rejected by the authorization server.");
-      }
-      if (!response.ok) {
-        cancelResponseBody(response);
-        throw new Error(`Calendar OAuth token exchange returned HTTP ${response.status}.`);
-      }
-      return z
-        .object({ refresh_token: z.string().min(1) })
-        .parse(await readBoundedJsonResponse<unknown>(response, 64 * 1024, signal)).refresh_token;
-    } catch (error) {
-      if (error instanceof MeetingCalendarConnectRejected) throw error;
-      // No provider calendar mutation can have happened during this exchange.
-      throw new MeetingCalendarConnectUnavailable("Calendar OAuth token exchange failed.", {
-        cause: error,
-      });
-    }
   }
 
   async disconnect(calendarId: string, signal: AbortSignal): Promise<void> {

@@ -18,27 +18,12 @@ import { ClientError, sliceWellFormed } from "@rakazo/core";
 import { getLogger } from "@rakazo/logging";
 import { z } from "zod";
 import { ConnectorRedirectError } from "../../../mcp/remote-mcp.js";
-import { parseMeetingUrl } from "../../../meetings/meeting-link.js";
+import type { ScheduledMeetingBots } from "../../../meetings/calendar/scheduled-meeting-bots.js";
+import { isMeetingLink } from "../../../meetings/meeting-link.js";
 import type { CalDavAccount } from "./caldav-client.js";
 import { CalDavAuthError, CalDavClient, CalDavProtocolError } from "./caldav-client.js";
 import type { ICalOccurrence } from "./ical-events.js";
 import { expandCalendarObject, recurrenceBudget } from "./ical-events.js";
-
-/** Reserves and releases the meeting participant for a Rakazo session. */
-export interface ScheduledMeetingBots {
-  schedule(
-    request: MeetingJoinRequest,
-    joinAt: Date,
-    signal: AbortSignal,
-    createOnce?: CreateMeetingReservation,
-  ): Promise<string>;
-  cancel(
-    sessionId: string,
-    externalId: string | null,
-    signal: AbortSignal,
-    pendingUntil?: Date,
-  ): Promise<void>;
-}
 
 type CalDavFetch = (input: URL, init: RequestInit) => Promise<Response>;
 
@@ -65,16 +50,6 @@ const encodedEvent = z.tuple([z.string().min(1), z.string().nullable()]);
 
 function digest(...parts: string[]) {
   return createHash("sha256").update(JSON.stringify(parts)).digest("base64url");
-}
-
-function isMeetingLink(candidate: string) {
-  try {
-    parseMeetingUrl(candidate);
-    return true;
-  } catch (error) {
-    if (error instanceof ClientError) return false;
-    throw error;
-  }
 }
 
 /**
