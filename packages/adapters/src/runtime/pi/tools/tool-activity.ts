@@ -1,5 +1,6 @@
 import type { ConnectorTool } from "@rakazo/adapter-kit";
 import { batchActions, humanizeToolName } from "@rakazo/core";
+import { SUGGEST_NEXT_STEPS } from "../../../meetings/next-steps.tool-definition.js";
 import { saveWorkPlan, WORK_PLAN_TOOL } from "../../../tasks/work-plan.js";
 import { FIND_TOOL, USE_TOOL } from "../../../tools/builtin.tool-definition.js";
 import { sanitizeSensitiveText } from "../pi-runtime-errors.js";
@@ -101,6 +102,7 @@ function builtinToolActivity(toolName: string, record: Record<string, unknown>):
   if (toolName === "open_path") return "Opening a file";
   if (toolName === "render_plot") return "Rendering a chart";
   if (toolName === "show_products") return "Showing products";
+  if (toolName === SUGGEST_NEXT_STEPS) return "Listing next steps";
   if (toolName === WORK_PLAN_TOOL) {
     const plan = saveWorkPlan(record);
     return "error" in plan ? "Planning" : `Plan: ${plan.done} of ${plan.total} done`;

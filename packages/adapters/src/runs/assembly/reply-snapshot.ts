@@ -42,6 +42,7 @@ const ReplySnapshotSchema = z.object({
   requestCheck: z
     .object({ open: z.number(), missed: z.number().optional(), continued: z.boolean() })
     .optional(),
+  nextSteps: z.array(z.string()).optional(),
 });
 export type ReplySnapshot = z.infer<typeof ReplySnapshotSchema>;
 
@@ -87,6 +88,7 @@ export function snapshotReply(reply: ReplyState): ReplySnapshot {
     }),
     turnStartedAtMs: reply.turnStartedAtMs,
     ...(reply.requestCheck && { requestCheck: reply.requestCheck }),
+    ...(reply.nextSteps && { nextSteps: reply.nextSteps }),
   };
 }
 

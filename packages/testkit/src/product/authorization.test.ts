@@ -678,6 +678,10 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["threads/stopHelper", { botId: "missing-bot", messageId: "missing-message" }],
       ["threads/retry", { botId: "missing-bot", runId: "missing-run" }],
       ["threads/redoSkipped", { botId: "missing-bot", messageId: "missing-message", text: "Nope" }],
+      [
+        "threads/startNextStep",
+        { botId: "missing-bot", messageId: "missing-message", index: 0, text: "Nope" },
+      ],
       ["threads/clear", { botId: "missing-bot" }],
       ["threads/followUp", { botId: "missing-bot", text: "Nope" }],
       [
@@ -1313,6 +1317,10 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["threads/stopHelper", { botId: ownerBot.id, messageId: "missing-message" }],
       ["threads/retry", { botId: ownerBot.id, runId: ownerRun.id }],
       ["threads/redoSkipped", { botId: ownerBot.id, messageId: "missing-message", text: "Nope" }],
+      [
+        "threads/startNextStep",
+        { botId: ownerBot.id, messageId: "missing-message", index: 0, text: "Nope" },
+      ],
       ["threads/clear", { botId: ownerBot.id }],
       ["threads/followUp", { botId: ownerBot.id, text: "intruder follow-up" }],
       [

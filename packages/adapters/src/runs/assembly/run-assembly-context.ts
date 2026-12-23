@@ -16,6 +16,8 @@ import { skippedStepPrompt } from "../../approvals/approval-redo.prompt.js";
 import { loadBotGroupDirectory } from "../../bots/group-handoff.js";
 import { parsePlaybook } from "../../bots/teaching-session.js";
 import type { RunMediaSources } from "../../media/media-sources.js";
+import { meetingSummaryWithNextStepsInstruction } from "../../meetings/next-steps.prompt.js";
+import { SUGGEST_NEXT_STEPS } from "../../meetings/next-steps.tool-definition.js";
 import { shownRecalledMemory } from "../../memory/recalled-memory.js";
 import { firstRoutineOfferOpen } from "../../routines/first-routine-offer.js";
 import { FIRST_ROUTINE_OFFER_NOTE } from "../../routines/first-routine-offer.prompt.js";
@@ -383,7 +385,9 @@ export async function buildTurnPrompt(
   const { routinePrompt } = parts.turnContext;
   const input = [
     routinePrompt === undefined && recordedSpeech(task.prompt) !== undefined
-      ? meetingSummaryInstruction
+      ? parts.tools.tools.some(({ name }) => name === SUGGEST_NEXT_STEPS)
+        ? meetingSummaryWithNextStepsInstruction
+        : meetingSummaryInstruction
       : undefined,
     routinePrompt ?? task.prompt,
     attachedFilesPrompt,

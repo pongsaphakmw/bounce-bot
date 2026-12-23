@@ -19,5 +19,5 @@
   "packages/auth/src/index.ts": 266,
   "packages/core/src/node/desktop-runtime.ts": 192,
   "packages/core/src/runs/action-approval.ts": 3,
-  "packages/db/src/threads/events.ts": 102
+  "packages/db/src/threads/events.ts": 90
 }

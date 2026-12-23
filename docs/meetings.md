@@ -32,6 +32,14 @@ When the call ends, the bot can acknowledge it in chat while it waits for the tr
 
 Everyone in the Space can open the shared text file in **Artifacts**, filtered by the bot. The person who sent the bot can also open **Meetings** → **View transcript** or delete the original transcript and its file there. To publish an older private transcript, open it and select **Share transcript with Space**.
 
+## Start the next steps
+
+If people in a meeting named follow-ups, the bot can list up to eight of them on a **Next steps** card under its summary. After an online meeting, ask the bot about it in the same chat and it can show the same card. **(?)** marks a name, number or date the bot was not sure of.
+
+Nothing on the card runs until someone selects **Start**. That sends the step to the bot as your own message, exactly as the card shows it. To change it first, select the pencil. From there it is an ordinary request, with your usual approvals. If the bot is busy, the step waits for a turn of its own.
+
+A step starts once, and the card then shows it as **Started** for everyone in the chat. Anyone who can write in the chat can start one. Apps that need an update show the steps as a plain list.
+
 ## Schedule a bot from your calendar
 
 Open **Meetings → Auto-join calendar meetings** if available and connect Google Calendar. Choose a meeting or recurring series, or turn on **Join all eligible meetings** to cover current and future events with supported links. Connecting alone leaves automatic selection off.

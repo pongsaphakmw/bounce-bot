@@ -12,6 +12,7 @@ import type {
 import { consecutiveImageRun } from "@rakazo/contracts";
 import type { ChildBotBlock, PeerExchange } from "@rakazo/core";
 import {
+  blockNextSteps,
   blocksWithoutQuoteComments,
   canRedoSkippedStep,
   isPeerReceiptBlocks,
@@ -23,7 +24,7 @@ import {
 import { skippedImageLabel } from "@rakazo/i18n/image-skip";
 import { BotAvatar, cn, resolvePersonaColorDef } from "@rakazo/ui-web";
 import { UserRound } from "lucide-react";
-import { memo, Suspense, use, useCallback, useMemo } from "react";
+import { Fragment, memo, Suspense, use, useCallback, useMemo } from "react";
 import { CollaborationMarker } from "../../../components/ai/CollaborationMarker";
 import { BuiCard } from "../../../components/ai/primitives";
 import { ComputerCard } from "../../../components/computers/ComputerCard";
@@ -32,6 +33,7 @@ import { ArtifactFileCard } from "../../../components/messages/ArtifactFileCard"
 import { AskCard } from "../../../components/messages/AskCard";
 import { ChatBubble } from "../../../components/messages/ChatBubble";
 import { CloudAgentCard } from "../../../components/messages/CloudAgentCard";
+import { NextStepsCard } from "../../../components/messages/NextStepsCard";
 import { OutgoingDraftCard } from "../../../components/messages/OutgoingDraftCard";
 import { SubagentCard } from "../../../components/messages/SubagentCard";
 import {
@@ -232,7 +234,19 @@ export const MessageView = memo(function MessageView({
       ))}
     </div>
   ) : null;
-  const visibleNarrationBlocks = renderableMessageBlocks(blocks, showToolActivity);
+  const nextSteps = blocks.flatMap((block) => blockNextSteps(block) ?? []);
+  const nextStepsCard = nextSteps.length ? (
+    <NextStepsCard
+      steps={nextSteps}
+      onStart={(step, client) =>
+        client.threads.startNextStep({ ...artifactTarget, messageId: message.id, ...step })
+      }
+    />
+  ) : null;
+  const visibleNarrationBlocks = renderableMessageBlocks(
+    blocks.filter((block) => !blockNextSteps(block)),
+    showToolActivity,
+  );
   const renderMention = useCallback(
     (id: string) => {
       const block = mentions?.find((bot) => bot.botId === id);
@@ -348,7 +362,13 @@ export const MessageView = memo(function MessageView({
     </>
   );
   if (isNarration) {
-    if (visibleNarrationBlocks.length === 0) return null;
+    if (visibleNarrationBlocks.length === 0)
+      return nextStepsCard ? (
+        <>
+          {messageContext}
+          {nextStepsCard}
+        </>
+      ) : null;
     if (isToolOnlyNarration(message.blocks, showToolActivity)) {
       return (
         <>
@@ -414,6 +434,7 @@ export const MessageView = memo(function MessageView({
           </div>
           {hoverActions}
         </div>
+        {nextStepsCard ? <div className="mt-3">{nextStepsCard}</div> : null}
         {pageCards}
       </>
     );
@@ -753,6 +774,7 @@ export const MessageView = memo(function MessageView({
               </div>
             );
           }
+          if (blockNextSteps(block)) return <Fragment key={i}>{nextStepsCard}</Fragment>;
           if (block.kind === "text" && message.role === "user") {
             // User bubbles stay literal text on web and mobile. Only explicit URLs,
             // email addresses and page links are links, so a sent address is tappable

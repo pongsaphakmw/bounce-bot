@@ -191,6 +191,8 @@ export interface ReplyState {
   transcript?: string;
   /** The latest look for a passed-over request before the run ends (`request-gate.ts`). */
   requestCheck?: RequestCheck;
+  /** The steps the reply ends with as a card, already as the person will see them. */
+  nextSteps?: string[];
 }
 
 export interface ApprovalState {

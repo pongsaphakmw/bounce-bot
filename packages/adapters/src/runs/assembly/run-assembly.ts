@@ -5,6 +5,7 @@ import { hostedMediaWithinAllowance } from "../../media/media-usage.js";
 import { isMeetingChat, recentChatMeetings } from "../../meetings/meeting-chat.js";
 import { recentMeetingContext } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
+import { SUGGEST_NEXT_STEPS } from "../../meetings/next-steps.tool-definition.js";
 import type { RunExecutorServices, RunHold } from "../lifecycle/run-attempt.js";
 import { mayOpenModelStream, requeueComputerRun } from "../lifecycle/run-lifecycle.js";
 import { takeoverCheckpointOf } from "../turn/takeover-resume.js";
@@ -62,6 +63,7 @@ export async function assembleRunTurn(services: RunExecutorServices, hold: RunHo
     turnContext,
     capabilities,
     meetingTranscriptsAvailable: meetings.some(({ status }) => status === "ready"),
+    meetingChat,
   });
   const computerInstructions = await loadComputerInstructions(hold, {
     records,
@@ -98,6 +100,7 @@ export async function assembleRunTurn(services: RunExecutorServices, hold: RunHo
     meetingContext: recentMeetingContext(
       meetings,
       tools.tools.some(({ name }) => name === READ_MEETING_TRANSCRIPT),
+      tools.tools.some(({ name }) => name === SUGGEST_NEXT_STEPS),
     ),
   });
   if (!(await turnMayStillStart(hold, { connected }))) return;

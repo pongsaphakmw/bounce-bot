@@ -133,6 +133,7 @@ export * from "./messages/message-reactions.js";
 export * from "./messages/message-replies.js";
 export * from "./messages/message-text.js";
 export * from "./messages/message-visibility.js";
+export * from "./messages/next-steps.js";
 export * from "./messages/page-links.js";
 export * from "./messages/point-sources.js";
 export * from "./messages/product-card.js";

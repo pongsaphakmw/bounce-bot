@@ -131,6 +131,7 @@ export * from "./threads/external-conversations.js";
 export * from "./threads/history.js";
 export * from "./threads/history-limits.js";
 export * from "./threads/message-blocks.js";
+export * from "./threads/next-steps.js";
 export * from "./threads/point-sources.js";
 export * from "./threads/reactions.js";
 export * from "./threads/search.js";

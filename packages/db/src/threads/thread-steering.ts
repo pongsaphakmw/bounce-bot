@@ -17,9 +17,16 @@ import {
 } from "../database/transaction-retry.js";
 import { HOLDS_CHAT } from "../runs/chat-holding-runs.js";
 import { spacePaused } from "../spaces/space-pause.js";
+import type { SendUserMessageInput } from "./events.js";
 import { appendEventInTransaction } from "./events.js";
 import { mayBeChannelMessage, readMessageBlocks, storedMessageBlocks } from "./message-blocks.js";
 import { createThreadMessageInTransaction, findNewerReplyInput } from "./messages.js";
+
+/**
+ * The origin of a message that waits for a run of its own. No working run claims it, and it is
+ * never answered together with another, so what those runs read stays out of its run.
+ */
+const OWN_RUN_ORIGIN = "own_run";
 
 export interface ClaimSteeringInput {
   threadId: string;
@@ -346,6 +353,31 @@ export async function settleFailedRunSteering(
   return !newer;
 }
 
+/** The row a message sent to a busy bot waits in, for the run at work or, without one, the next. */
+export function sentSteering(
+  input: Pick<SendUserMessageInput, "botId" | "userId" | "trigger" | "ownRun" | "modelPin">,
+  messageId: string,
+  runId: string | null,
+): Prisma.SteeringMessageUncheckedCreateInput {
+  // External deliveries retain their origin and never become app follow-ups.
+  const external = input.trigger === "messaging" || input.trigger === "webhook";
+  const originTrigger = input.ownRun ? OWN_RUN_ORIGIN : external ? input.trigger : undefined;
+  return {
+    messageId,
+    botId: input.botId,
+    userId: input.userId,
+    runId,
+    ...(originTrigger ? { originTrigger } : {}),
+    ...(input.modelPin
+      ? {
+          modelProvider: input.modelPin.modelProvider,
+          modelId: input.modelPin.modelId,
+          thinkingLevel: input.modelPin.thinkingLevel,
+        }
+      : {}),
+  };
+}
+
 /**
  * Under the thread lock, queue one follow-up when this bot has unclaimed steering and no live run.
  * A Space being deleted gets it too: its messages were accepted, and the executor holds the run
@@ -406,6 +438,7 @@ export async function createPendingSteeringRun(
   const userId = pending.find((item) => steeringOrigin(item) === origin)!.userId;
   const batch = pending.filter((item) => steeringOrigin(item) === origin && item.userId === userId);
   const source = batch.at(-1)!;
+  const ownRun = source.originTrigger === OWN_RUN_ORIGIN;
   const modelPin = continuationModelPin(batch);
   const task = await tx.task.create({
     data: {
@@ -432,8 +465,11 @@ export async function createPendingSteeringRun(
       // Rows queued before origins were recorded are recognized by their channel message.
       trigger: automatic
         ? origin
-        : origin === "private" &&
-            batch.every((item) => item.originTrigger === null && !mayBeChannelMessage(item.message))
+        : ownRun ||
+            (origin === "private" &&
+              batch.every(
+                (item) => item.originTrigger === null && !mayBeChannelMessage(item.message),
+              ))
           ? "follow_up"
           : "messaging",
       sourceMessageId: source.message.id,
@@ -442,7 +478,8 @@ export async function createPendingSteeringRun(
   });
   await tx.steeringMessage.updateMany({
     where: { id: { in: batch.map((item) => item.id) }, runId: null },
-    data: { runId: run.id, claimedAt: null },
+    // With a run of its own it is an ordinary message from that person.
+    data: { runId: run.id, claimedAt: null, ...(ownRun ? { originTrigger: null } : {}) },
   });
   return run.id;
 }
@@ -481,6 +518,7 @@ function steeringOrigin(item: {
 }): string {
   if (item.originTrigger === "webhook" || item.originTrigger === "routine")
     return item.originTrigger;
+  if (item.originTrigger === OWN_RUN_ORIGIN) return `${OWN_RUN_ORIGIN}:${item.message.id}`;
   if (item.originTrigger !== "messaging") return "private";
   const { blocks, intact } = readMessageBlocks(item.message);
   const channelId = messagingChannelId(blocks);

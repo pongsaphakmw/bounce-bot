@@ -2,7 +2,7 @@
 
 import { i18n } from "@lingui/core";
 import type { MessageBlock } from "@rakazo/contracts";
-import { separateAskAnswers } from "@rakazo/core";
+import { nextStepsBlock, separateAskAnswers } from "@rakazo/core";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { act, createContext } from "react";
 import type { Root } from "react-dom/client";
@@ -110,7 +110,17 @@ vi.mock("react-native", async () => {
     Pressable: element("button"),
     StyleSheet: { create: <T,>(styles: T) => styles },
     Text: element("span"),
-    TextInput: element("input"),
+    TextInput: ({
+      value,
+      onChangeText,
+    }: {
+      value: string;
+      onChangeText: (value: string) => void;
+    }) =>
+      createElement("input", {
+        value,
+        onChange: (event: { target: HTMLInputElement }) => onChangeText(event.target.value),
+      }),
     View: element("div"),
     useWindowDimensions: () => ({ width: 393, height: 852, scale: 1, fontScale: 1 }),
   };
@@ -175,22 +185,26 @@ vi.mock("../native/native-symbol", () => ({
 vi.mock("../native/native-action-button", () => ({
   NativeActionButton: ({
     label,
+    accessibilityLabel,
     onPress,
     disabled,
+    busy,
     selected,
   }: {
-    label: string;
+    label?: string;
+    accessibilityLabel?: string;
     onPress?: () => void;
     disabled?: boolean;
+    busy?: boolean;
     selected?: boolean;
   }) => (
     <button
       type="button"
       onClick={onPress}
-      disabled={disabled}
+      disabled={disabled || busy}
       aria-pressed={selected || undefined}
     >
-      {label}
+      {label ?? accessibilityLabel}
     </button>
   ),
 }));
@@ -718,6 +732,64 @@ describe("thread cards", () => {
       expect(vi.mocked(rpc).mock.calls.at(-1)?.slice(0, 2)).toEqual([
         "threads/redoSkipped",
         { botId: "bot-1", messageId: "message-1", text: "Do it now" },
+      ]),
+    );
+  });
+
+  it("draws a meeting's next steps as a card in place of their text", () => {
+    renderBlocks([text("You agreed on a launch."), nextStepsBlock(["Email Sam"])]);
+    const shown = [...container.querySelectorAll("span")].map((item) => item.textContent);
+    expect(shown).toEqual(["You agreed on a launch.", "Next steps", "Email Sam"]);
+  });
+
+  it("sends each next step once, as shown or as edited, where the reader can write", async () => {
+    i18n.load("en", {});
+    i18n.activate("en");
+    vi.mocked(rpc).mockClear();
+    const steps = {
+      ...nextStepsBlock(["Email Sam", "Book a room"]),
+      nextSteps: [{ text: "Email Sam" }, { text: "Book a room" }, { text: "Done", started: true }],
+    } as MessageBlock;
+    const show = (readOnly: boolean) =>
+      act(() =>
+        root.render(
+          <ThreadReadOnlyContext.Provider value={readOnly}>
+            <RedoSkippedContext value={{ userId: "user-1", target: { botId: "bot-1" } }}>
+              <Bubble message={{ id: "message-1", role: "bot", blocks: [steps] }} />
+            </RedoSkippedContext>
+          </ThreadReadOnlyContext.Provider>,
+        ),
+      );
+    const buttons = (name: string) =>
+      [...container.querySelectorAll("button")].filter((item) => item.textContent === name);
+
+    show(true);
+    expect(container.textContent).toContain("Email Sam");
+    expect(container.querySelector("button")).toBeNull();
+
+    show(false);
+    expect(buttons("Start")).toHaveLength(2);
+    await act(async () => {
+      buttons("Start")[0]!.click();
+      buttons("Start")[0]!.click();
+    });
+    await act(async () => buttons("Start")[0]!.click());
+    act(() => buttons("Edit")[1]!.click());
+    const input = container.querySelector("input")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        input,
+        "Book two rooms",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => buttons("Start")[1]!.click());
+
+    const target = { botId: "bot-1", messageId: "message-1" };
+    await vi.waitFor(() =>
+      expect(vi.mocked(rpc).mock.calls.map((call) => call.slice(0, 2))).toEqual([
+        ["threads/startNextStep", { ...target, index: 0, text: "Email Sam" }],
+        ["threads/startNextStep", { ...target, index: 1, text: "Book two rooms" }],
       ]),
     );
   });

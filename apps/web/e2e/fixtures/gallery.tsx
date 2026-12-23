@@ -14,6 +14,7 @@ import { queryClient } from "../../src/lib/query/query";
 import { toolApproval } from "./tool-approval";
 import "../../src/styles.css";
 import { checkedAsks, emailDraftAsk, postDraftAsk } from "./draft-fixtures";
+import { nextStepsReply } from "./next-steps-fixture";
 import { hotelCards, productCards, restockChat } from "./product-fixtures";
 import { BOT, FixtureTranscript } from "./thread-fixture";
 
@@ -849,6 +850,7 @@ const SCENARIOS: Scenario[] = [
   approvals,
   { id: "post-draft", label: "Post draft", messages: [bot([postDraftAsk], { runId: "post-run" })] },
   { id: "checked-writes", label: "Checked writes", messages: checkedAsks.map((ask) => bot([ask])) },
+  { id: "next-steps", label: "Next steps", messages: [bot(nextStepsReply())] },
   batchedAppAction,
   secrets,
   working,

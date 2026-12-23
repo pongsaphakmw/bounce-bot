@@ -11,6 +11,7 @@ import {
   foldedPeerUpdateBlocks,
   isBackgroundRunTrigger,
   isQuietPeerUpdate,
+  nextStepsBlock,
   quietDelegatedReplyBlocks,
   redactSecrets,
   withoutLastToolStepNotes,
@@ -495,6 +496,9 @@ async function finalReply(ctx: RunContext) {
     fallbackAdded: completionBlocks.length > silentReply.blocks.length,
     usedTools: silentReply.blocks.some((block) => block.kind === "steps"),
   });
+  // Last, so the card follows the reply it belongs to.
+  if (reply.nextSteps && !ctx.state.handedOff)
+    blocks.push(nextStepsBlock(reply.nextSteps.map((step) => redactSecrets(step, ctx.secrets))));
   return { blocks, text, silentEnd, endReason };
 }
 
