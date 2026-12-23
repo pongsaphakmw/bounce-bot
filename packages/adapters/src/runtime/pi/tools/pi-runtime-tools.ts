@@ -40,6 +40,7 @@ import { findTools, partitionTools } from "../../../tools/builtin-tool-bridge.js
 import { CATALOG_EXECUTE } from "../../../tools/lazy-tool-catalog.js";
 import { positiveIntegerArg } from "../../../tools/workspace-file-tools.js";
 import { VERBATIM_TOOL_RESULTS } from "../../context/replayed-tool-results.js";
+import type { KeptToolResult } from "../../context/tool-result-recovery.js";
 import { ToolResultRecovery } from "../../context/tool-result-recovery.js";
 import {
   READ_TOOL_RESULT,
@@ -107,8 +108,9 @@ function supportsResultRecovery(tool: ConnectorTool) {
 
 export function toAgentTools(toolDefs: readonly ConnectorTool[], host: ToolHost): AgentTool[] {
   const { listed, deferred } = partitionTools(toolDefs);
-  if (toolDefs.some(supportsResultRecovery))
-    host.toolResultRecovery = new ToolResultRecovery(host.request.secrets);
+  const restored = host.restoredToolResults;
+  if (restored?.length || toolDefs.some(supportsResultRecovery))
+    host.toolResultRecovery = new ToolResultRecovery(host.request.secrets, restored);
   const named = namedAgentTools(listed, deferred, host.request.botId);
   const listedByExposedName = named.map(({ tool, name }) => ({ ...tool, name }));
   const tools = named.map(({ tool, name }) =>
@@ -771,6 +773,8 @@ export interface ToolHost {
   /** Shell commands that returned output and are still running. */
   pendingShells: Array<Promise<FinishedShellCommand>>;
   toolResultRecovery?: ToolResultRecovery;
+  /** What the turn being resumed kept of its shortened results. */
+  restoredToolResults?: readonly KeptToolResult[];
   /** Model responses started by the main agent. Helpers reset it, so each of their calls counts. */
   modelResponses?: number;
   hasNarrated?: () => boolean;

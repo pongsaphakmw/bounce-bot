@@ -67,14 +67,40 @@ export function shortenToolResultPage(source: string, size: number): string | un
   }
 }
 
-/** One store per runtime invocation, shared by neither other agents nor resumed attempts. */
+/** A shortened result's full text, redacted, as the turn checkpoint carries it. */
+export interface KeptToolResult {
+  callId: string;
+  id: string;
+  text: string;
+}
+
+/**
+ * One store per runtime invocation, shared with no other agent. A resumed attempt of the same
+ * run starts from what its turn checkpoint kept, so the notices already sent stay readable.
+ */
 export class ToolResultRecovery {
   private readonly results = new Map<string, string>();
   private readonly ids = new Map<string, string>();
   private readonly candidates = new Set<string>();
   private bytes = 0;
+  /** The live list a turn checkpoint holds, so results kept after a capture are saved too. */
+  readonly kept: KeptToolResult[] = [];
 
-  constructor(private readonly secrets: readonly string[] = []) {}
+  constructor(
+    private readonly secrets: readonly string[] = [],
+    restored: readonly KeptToolResult[] = [],
+  ) {
+    for (const result of restored) {
+      this.add(result);
+      this.bytes += Buffer.byteLength(result.text, "utf8");
+    }
+  }
+
+  private add(result: KeptToolResult): void {
+    this.results.set(result.id, result.text);
+    this.ids.set(result.callId, result.id);
+    this.kept.push(result);
+  }
 
   offer(callId: string, text: string): void {
     if (callId && text.length > 128 && text.length <= RESULT_MAX_BYTES) this.candidates.add(callId);
@@ -90,8 +116,7 @@ export class ToolResultRecovery {
     const safeBytes = Buffer.byteLength(safe, "utf8");
     if (safeBytes > RESULT_MAX_BYTES || this.bytes + safeBytes > ATTEMPT_MAX_BYTES) return;
     const id = randomBytes(9).toString("base64url");
-    this.results.set(id, safe);
-    this.ids.set(callId, id);
+    this.add({ callId, id, text: safe });
     this.bytes += Math.max(bytes, safeBytes);
   }
 

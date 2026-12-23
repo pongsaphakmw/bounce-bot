@@ -5,6 +5,7 @@ import { containsSecret, redactSecrets } from "@rakazo/core";
 import { redactConnectorPayload } from "../../integrations/connector-safety.js";
 import { TRANSCRIPT_RESULT_OMITTED } from "../../meetings/meeting-chat.prompt.js";
 import { READ_MEETING_TRANSCRIPT } from "../../meetings/meeting-chat.tool-definition.js";
+import type { KeptToolResult } from "../../runtime/context/tool-result-recovery.js";
 import {
   expireToolResultNotice,
   TOOL_RESULT_UNAVAILABLE,
@@ -60,6 +61,11 @@ export interface TurnCheckpoint {
   turnMessageIds?: string[];
   /** Connector tool IDs shown by find_tool and the connector that owns each one. */
   foundConnectorTools?: [id: string, connectorId: string][];
+  /**
+   * Full text of the results shortened for the model, so a resumed attempt can still read them.
+   * It is part of the checkpoint: encrypted, read and deleted with it.
+   */
+  toolResults?: KeptToolResult[];
   /** The instructions the saved system prompt was built from; own writes resume guarding on it. */
   ownInstructionsBaseline?: string;
   /** Executor-assigned occurrences include canonical arguments and the paused call. */
@@ -80,7 +86,8 @@ export function serializeTurnCheckpoint(
   checkpoint: TurnCheckpoint,
   coordinates?: string[],
 ): string {
-  const sanitized = checkpoint.messages.map(withoutSavedToolEvidence);
+  const kept = keptResultIds(checkpoint);
+  const sanitized = checkpoint.messages.map((message) => savedMessage(message, kept));
   if (!coordinates?.length) return JSON.stringify({ ...checkpoint, messages: sanitized });
 
   // Redaction can change both a signed block and the conversation prefix it authenticates.
@@ -120,8 +127,15 @@ export function serializeTurnCheckpoint(
   });
 }
 
+const keptResultIds = (checkpoint: TurnCheckpoint) =>
+  new Set(checkpoint.toolResults?.map((result) => result.id));
+
 /** Keep the wire result paired with its call without saving the evidence the tool read. */
 export function withoutSavedToolEvidence<T extends AgentMessage>(message: T): T {
+  return savedMessage(message);
+}
+
+function savedMessage<T extends AgentMessage>(message: T, kept?: ReadonlySet<string>): T {
   if (message.role !== "toolResult") return message;
   const note =
     message.toolName === READ_MEETING_TRANSCRIPT
@@ -132,7 +146,7 @@ export function withoutSavedToolEvidence<T extends AgentMessage>(message: T): T 
   if (!note) {
     const content = message.content.map((part) => {
       if (part.type !== "text") return part;
-      const text = expireToolResultNotice(part.text);
+      const text = expireToolResultNotice(part.text, kept);
       return text === part.text ? part : { ...part, text };
     });
     return content.some((part, index) => part !== message.content[index])
@@ -166,11 +180,20 @@ export function restoreTurnCheckpoint(
             entry.length === 2 &&
             typeof entry[0] === "string" &&
             typeof entry[1] === "string",
+        ))) ||
+    (checkpoint.toolResults !== undefined &&
+      (!Array.isArray(checkpoint.toolResults) ||
+        !checkpoint.toolResults.every(
+          (entry) =>
+            typeof entry?.callId === "string" &&
+            typeof entry.id === "string" &&
+            typeof entry.text === "string",
         )))
   ) {
     throw new Error("Unsupported turn checkpoint");
   }
-  const messages = checkpoint.messages.map(withoutSavedToolEvidence);
+  const kept = keptResultIds(checkpoint);
+  const messages = checkpoint.messages.map((message) => savedMessage(message, kept));
   while (messages.at(-1)?.role === "assistant") {
     const tail = messages.at(-1)!;
     if (tail.role !== "assistant" || (tail.stopReason !== "aborted" && tail.stopReason !== "error"))

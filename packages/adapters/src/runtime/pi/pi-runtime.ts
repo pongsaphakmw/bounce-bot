@@ -260,6 +260,7 @@ export class PiAgentRuntime implements AgentRuntime {
           onContextDecision: this.onContextDecision,
           modelCallObserver: this.modelCallObserver,
           request,
+          restoredToolResults: saved?.toolResults,
           activeModel: mode === "computer" ? computer! : initialModelTarget,
           computerModeAllowed: computer ? () => mode === "computer" : undefined,
           models,
@@ -734,6 +735,7 @@ export class PiAgentRuntime implements AgentRuntime {
             representedHistoryIds,
             turnMessageIds: prepared.turnMessageIds,
             foundConnectorTools: host.foundConnectorTools,
+            toolResults: host.toolResultRecovery?.kept,
           });
         };
         host.captureCheckpoint = async (toolCallId, executionId) => {
