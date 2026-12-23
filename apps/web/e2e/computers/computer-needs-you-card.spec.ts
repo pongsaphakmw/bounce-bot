@@ -20,7 +20,10 @@ test("needs-you computer card opens a group member bot computer", async ({ page 
     botIds: [chiefId, writerId],
   });
 
-  await mockGroupComputerCard(page, group.id, writerId);
+  // Only the member whose run waits is told it needs them; everyone else reads "Waiting".
+  const session = await page.request.get("/api/auth/get-session");
+  const { user } = (await session.json()) as { user: { id: string } };
+  await mockGroupComputerCard(page, group.id, writerId, user.id);
   await mockMemberComputerRpcs(page, writerId);
 
   await page.goto(`/app/g/${group.id}`);
@@ -60,7 +63,7 @@ async function expectSidebarEdgeClickReachesComputer(page: Page) {
   await expect(sidebar).not.toHaveAttribute("data-collapsed", "true");
 }
 
-async function mockGroupComputerCard(page: Page, groupId: string, botId: string) {
+async function mockGroupComputerCard(page: Page, groupId: string, botId: string, userId: string) {
   await page.route("**/rpc/threads/get", async (route) => {
     const post = route.request().postData() ?? "";
     if (!post.includes(groupId)) {
@@ -89,6 +92,24 @@ async function mockGroupComputerCard(page: Page, groupId: string, botId: string)
       body: JSON.stringify({
         json: {
           ...snap,
+          activeRuns: [
+            {
+              id: "run-needs-you",
+              userId,
+              botId,
+              threadId: snap.threadId,
+              taskId: "task-needs-you",
+              status: "waiting_takeover",
+              trigger: "user",
+              routineId: null,
+              modelProvider: null,
+              modelId: null,
+              error: null,
+              startedAt: new Date().toISOString(),
+              completedAt: null,
+              createdAt: new Date().toISOString(),
+            },
+          ],
           messages: [
             ...messages,
             {
@@ -97,6 +118,7 @@ async function mockGroupComputerCard(page: Page, groupId: string, botId: string)
               seq: Math.max(snap.cursor, 0) + 1,
               role: "bot",
               botId,
+              runId: "run-needs-you",
               blocks: [{ kind: "computer", state: "Needs you", text: "Sign in to continue." }],
               createdAt: new Date().toISOString(),
             },
@@ -144,6 +166,9 @@ async function mockMemberComputerRpcs(page: Page, botId: string) {
         },
       }),
     );
+  });
+  await page.route("**/rpc/computer/preview", async (route) => {
+    await fulfillForBot(route, JSON.stringify({ json: { image: null } }));
   });
   await page.route("**/rpc/computer/screenUrl", async (route) => {
     await fulfillForBot(route, JSON.stringify({ json: { url: null } }));
