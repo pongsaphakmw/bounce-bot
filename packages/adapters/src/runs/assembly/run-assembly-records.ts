@@ -9,6 +9,7 @@ import {
 import {
   BACKGROUND_HELPER_TRIGGER,
   expandSkillReferencesInPrompt,
+  followsRoutine,
   isMessagingChannelRun,
   messagingChannelId,
 } from "@rakazo/core";
@@ -175,7 +176,7 @@ export function runHistoryReach(run: {
   routine?: { inChat: boolean } | null;
 }): HistoryReach {
   if (run.trigger === "created") return "none";
-  if (run.trigger !== "routine") return "all";
+  if (!followsRoutine(run.trigger)) return "all";
   if (!run.routine) return "none";
   return run.routine.inChat ? "all" : "recent";
 }
@@ -290,7 +291,7 @@ export async function loadRunRecords(
           : unknownChannelSourceId
             ? { sourceMessageId: unknownChannelSourceId }
             : undefined,
-      run.trigger === "routine" && run.routineId
+      followsRoutine(run.trigger) && run.routineId
         ? {
             routineId: run.routineId,
             // Keep recent owner decisions visible even when scheduled reports fill the window.
@@ -341,15 +342,14 @@ export async function loadRunRecords(
     resolveUserWebProvider({ prisma: deps.prisma, secretStore: deps.secretStore }, run.userId, web),
   ]);
   // Timer ticks and manual snapshots never append watch data, even when they quote its marker.
-  const routineInstructions =
-    run.trigger !== "routine"
-      ? undefined
-      : task.routinePromptLength != null
-        ? task.prompt.slice(0, task.routinePromptLength)
-        : task.routinePromptSnapshot ||
-            (run.routineId && routineTimerScheduledFor(run.routineId, run.clientNonce))
-          ? task.prompt
-          : routineTaskInstructions(task.prompt);
+  const routineInstructions = !followsRoutine(run.trigger)
+    ? undefined
+    : task.routinePromptLength != null
+      ? task.prompt.slice(0, task.routinePromptLength)
+      : task.routinePromptSnapshot ||
+          (run.routineId && routineTimerScheduledFor(run.routineId, run.clientNonce))
+        ? task.prompt
+        : routineTaskInstructions(task.prompt);
   // A manual snapshot can contain a personal plugin that has since been disabled.
   if (
     routineInstructions !== undefined &&
@@ -385,7 +385,7 @@ export async function loadRunRecords(
         }))
       : false);
   const routineItems =
-    run.trigger === "routine" &&
+    followsRoutine(run.trigger) &&
     run.routineId &&
     run.routine?.rememberItems &&
     !run.routine.computerPromptHash &&

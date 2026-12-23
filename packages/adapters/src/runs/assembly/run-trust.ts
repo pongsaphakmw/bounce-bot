@@ -4,6 +4,7 @@ import {
   BACKGROUND_HELPER_TRIGGER,
   connectorKindFromToolName,
   containsMeetingTranscript,
+  followsRoutine,
   HELPER_RESULT_TRIGGER,
   inboundRoutinePrompts,
   isQuestionAskBlock,
@@ -177,7 +178,7 @@ export function createRunTrustLoaders(
       return ownerText(ownerBlocks);
     }
     // Saved when the routine fired, so a later edit cannot change what this run judges.
-    if (run.trigger === "routine") return routineTaskInstructions(taskPrompt);
+    if (followsRoutine(run.trigger)) return routineTaskInstructions(taskPrompt);
     if (run.trigger === "webhook") {
       const routines = await deps.prisma.routine.findMany({
         where: { botId: botId, spaceId: run.spaceId, userId: run.userId },

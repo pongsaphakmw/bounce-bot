@@ -1,6 +1,6 @@
 import type { MessageAuthor, MessageBlock, ReplyQuote, ToolHistory } from "@rakazo/contracts";
 import { CHAT_MOVED_ERROR_CODE, ReplyQuotesSchema } from "@rakazo/contracts";
-import { ClientError, splitToolHistory } from "@rakazo/core";
+import { ClientError, REHEARSAL_RUN_TRIGGER, splitToolHistory } from "@rakazo/core";
 import type { PrismaClient } from "../database/client.js";
 import { Prisma } from "../database/client.js";
 import { readJsonColumn } from "../database/json-column.js";
@@ -206,6 +206,7 @@ export async function loadRunHistoryMessages(
 
 /**
  * The last reply of each of the routine's latest completed runs, by its owner, that posted one.
+ * A rehearsal reported work it did not do, so the routine never takes it for an earlier result.
  * Each run costs one index lookup, so a long history of quiet runs stays cheap.
  */
 async function earlierRoutineResults(
@@ -224,6 +225,7 @@ async function earlierRoutineResults(
     ) last_reply
     WHERE r."routineId" = ${earlier.routineId} AND r."threadId" = ${run.threadId}
       AND r.id <> ${run.id} AND r.status = 'completed' AND r."userId" = ${run.userId}
+      AND r.trigger <> ${REHEARSAL_RUN_TRIGGER}
     ORDER BY r."createdAt" DESC
     LIMIT ${earlier.limit}`;
   if (!latest.length) return [];

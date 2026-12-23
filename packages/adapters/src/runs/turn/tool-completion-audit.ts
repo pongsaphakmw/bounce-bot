@@ -6,7 +6,7 @@ import { getLogger } from "@rakazo/logging";
 import { isToolPauseResult } from "../../approvals/approval-effect.js";
 import { sanitizeConnectorError } from "../../integrations/connector-safety.js";
 import type { ToolRefusal } from "./tool-refusal.js";
-import { refusalCode } from "./tool-refusal.js";
+import { isHeldBackResult, refusalCode } from "./tool-refusal.js";
 import { isFailedToolResult, toolResultError } from "./tool-result-error.js";
 
 /** Tools whose results or errors may carry secret values or their names are not kept or logged. */
@@ -47,12 +47,14 @@ function exitCode(result: unknown): number | undefined {
 
 /**
  * How a call ended, or undefined while it waits on an approval or answer. A command that ran but
- * exited non-zero failed, though the tool itself returned normally.
+ * exited non-zero failed, though the tool itself returned normally. A step a rehearsal held back
+ * was stopped before it ran.
  */
 export function toolCompletionOutcome(
   completion: Pick<AgentToolCompletion, "paused" | "error" | "result">,
-): "succeeded" | "failed" | undefined {
+): "succeeded" | "failed" | "stopped" | undefined {
   if (completion.paused) return undefined;
+  if (isHeldBackResult(completion.result)) return "stopped";
   const error =
     completion.error === undefined ? toolResultError(completion.result) : completion.error;
   if (error !== undefined) return "failed";

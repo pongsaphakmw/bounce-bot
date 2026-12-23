@@ -43,6 +43,7 @@ import {
   ClientError,
   hasMixedOneShotSchedule,
   isOneShotRoutineCrons,
+  REHEARSAL_RUN_TRIGGER,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import {
@@ -184,8 +185,15 @@ export function routinesRoutes(ctx: RouterContext) {
   async function runNow(
     actor: Actor,
     routineId: string,
-    clientNonce: string | undefined,
-    pageAction?: PageRoutineAction & { revision: string },
+    {
+      clientNonce,
+      pageAction,
+      trigger = "routine",
+    }: {
+      clientNonce?: string;
+      pageAction?: PageRoutineAction & { revision: string };
+      trigger?: "routine" | "rehearsal";
+    } = {},
   ) {
     const nonce = clientNonce ? routineTestRunNonce(actor, clientNonce) : undefined;
     // Access is checked first, so a retry can't return a run for a bot the caller lost.
@@ -235,7 +243,7 @@ export function routinesRoutes(ctx: RouterContext) {
                 { ...target, prompt },
               );
             }
-            return createRoutineTestRun(tx, actor, target, instructions, nonce);
+            return createRoutineTestRun(tx, actor, target, instructions, nonce, trigger);
           },
           pageAction ? THREAD_LOCK_TRANSACTION_OPTIONS : undefined,
         ),
@@ -814,10 +822,17 @@ export function routinesRoutes(ctx: RouterContext) {
         return { ok: true as const };
       }),
       testRun: authed.routines.testRun.handler(({ context, input }) =>
-        runNow(context.actor, input.routineId, input.clientNonce),
+        runNow(context.actor, input.routineId, { clientNonce: input.clientNonce }),
+      ),
+      // Its own procedure: a server that knows no rehearsals refuses it instead of running for real.
+      rehearse: authed.routines.rehearse.handler(({ context, input }) =>
+        runNow(context.actor, input.routineId, { trigger: REHEARSAL_RUN_TRIGGER }),
       ),
       runFromPage: authed.routines.runFromPage.handler(({ context, input }) =>
-        runNow(context.actor, input.routineId, `page-action:${input.clientNonce}`, input),
+        runNow(context.actor, input.routineId, {
+          clientNonce: `page-action:${input.clientNonce}`,
+          pageAction: input,
+        }),
       ),
     },
   };

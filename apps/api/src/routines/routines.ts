@@ -471,13 +471,17 @@ export async function manualRoutineInstructions(
   return { ...snapshot, prompt: `${instructions}\n\n${snapshot.prompt}` };
 }
 
-/** Task + run commit together; a run already saved under the nonce fails the insert. */
+/**
+ * Task + run commit together; a run already saved under the nonce fails the insert. `trigger` is
+ * all that makes a rehearsal of it, and nothing changes it afterwards.
+ */
 export async function createRoutineTestRun(
   tx: Prisma.TransactionClient,
   actor: Actor,
   target: Awaited<ReturnType<typeof routineTestTarget>>,
   instructions: ReturnType<typeof routineSkillSnapshot>,
   nonce: string | undefined,
+  trigger: "routine" | "rehearsal" = "routine",
 ) {
   const { routine, botId, threadId } = target;
   const task = await tx.task.create({
@@ -506,7 +510,7 @@ export async function createRoutineTestRun(
       taskId: task.id,
       userId: actor.userId,
       status: "queued",
-      trigger: "routine",
+      trigger,
       routineId: routine.id,
       ...routineRunModelPin(currentModel),
       clientNonce: nonce,

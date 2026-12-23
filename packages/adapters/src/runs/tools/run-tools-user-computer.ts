@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { AgentToolExecutionResult, ProcessEvent } from "@rakazo/adapter-kit";
 import type { ApprovalMode } from "@rakazo/core";
-import { redactSecrets } from "@rakazo/core";
+import { followsRoutine, redactSecrets } from "@rakazo/core";
 import { sandboxCommandTimeoutMs } from "@rakazo/core/node/sandbox-command";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import { internalAgentToolResult } from "../../approvals/approval-effect.js";
@@ -67,10 +67,9 @@ export function userComputerOwner(input: {
   ownerComputerRoutine: boolean;
 }): string | undefined {
   if (input.messagingChannelRun || input.runUserId !== input.botUserId) return undefined;
-  const allowed =
-    input.trigger === "routine"
-      ? input.ownerComputerRoutine
-      : (input.trigger === "user" || input.trigger === "follow_up") && input.sourceRole === "user";
+  const allowed = followsRoutine(input.trigger)
+    ? input.ownerComputerRoutine
+    : (input.trigger === "user" || input.trigger === "follow_up") && input.sourceRole === "user";
   return allowed ? input.runUserId : undefined;
 }
 
@@ -91,7 +90,7 @@ export async function userComputerGate(
   mode: ApprovalMode,
 ): Promise<"deny" | "allow" | "ask"> {
   if (blocked) return "deny";
-  if (ctx.run.trigger === "routine" && (await isRunTaintedBeyondOwnComputer(ctx))) return "ask";
+  if (followsRoutine(ctx.run.trigger) && (await isRunTaintedBeyondOwnComputer(ctx))) return "ask";
   // Pairing the desktop was the owner's consent; Never ask does not ask again.
   if (mode === "never") return "allow";
   const { deps, run } = ctx;

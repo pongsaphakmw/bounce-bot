@@ -1,3 +1,4 @@
+import { REHEARSAL_RUN_TRIGGER } from "@rakazo/core";
 import type { PrismaClient } from "../database/client.js";
 import { Prisma } from "../database/client.js";
 import { runAsSystem } from "../database/row-security.js";
@@ -12,7 +13,7 @@ type RoutineRunHealth = {
 };
 
 /**
- * How a member's own saved routines ran in one Space since `since`: runs, failures (cancelled ones included)
+ * How a member's own saved routines ran in one Space since `since`, rehearsals aside: runs, failures (cancelled ones included)
  * and the slowest run that ended on its own, most failures first, at most `limit` of them. Names only, never a run's input or output.
  */
 export async function readRoutineRunHealth(
@@ -34,6 +35,7 @@ export async function readRoutineRunHealth(
       JOIN routines ro ON ro.id = r."routineId" AND ro."spaceId" = ${scope.spaceId}
         AND ro."userId" = ${scope.userId}
       WHERE r."spaceId" = ${scope.spaceId} AND r."userId" = ${scope.userId}
+        AND r.trigger <> ${REHEARSAL_RUN_TRIGGER}
         AND COALESCE(r."startedAt", r."createdAt") >= ${since}::timestamp(3)
         ${scope.botId ? Prisma.sql`AND r."botId" = ${scope.botId}` : Prisma.empty}
       GROUP BY ro.id, ro.name

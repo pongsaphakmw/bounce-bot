@@ -8,6 +8,7 @@ import {
   connectorReadRequiresApproval,
   connectorToolApprovalIdentity,
   connectorToolRequiresApproval,
+  isRehearsalRun,
   outboundSiteGate,
   outsideRunToolRequiresApproval,
   ownComputerActionNeedsReview,
@@ -64,6 +65,7 @@ import {
   recordEffect,
   uncertainEffectError,
 } from "../lifecycle/run-effects.js";
+import { builtinCallReads, holdBack } from "../rehearsal/held-back.js";
 import { locationInputRefusal, REVIEW_REFUSED, refusal } from "../turn/tool-refusal.js";
 import { requestApproval } from "./approval/run-tool-approval-card.js";
 import { loadCallChecker } from "./approval/run-tool-checker.js";
@@ -258,6 +260,15 @@ export async function gateToolCall(
         )
       ? connectorTrusts
       : undefined;
+  // All a rehearsal carries out. A connected tool must also be declared a read, as a watch asks:
+  // its name alone passes the check above.
+  const knownRead = viaConnector
+    ? toolDiscoveryRead ||
+      (readTrusts !== undefined &&
+        approvalToolNames.every(
+          (toolName) => declaredReadOnlyFor(toolName) === true || vettedReadFor(toolName),
+        ))
+    : builtinCallReads(name, args);
   const connectorReadGated =
     readTrusts !== undefined &&
     connectorReadRequiresApproval({
@@ -476,6 +487,10 @@ export async function gateToolCall(
       ),
     };
   }
+  const heldCard = { ...cardOptions, summary: request.fleetSummary };
+  const rehearsing = isRehearsalRun(run.trigger);
+  if (rehearsing && (plan === "ask" || !knownRead))
+    return { result: await holdBack(ctx, name, args, heldCard) };
   // Refused before its card and before any effect, which a later call would count as approval.
   // A resumed approval skips this; the call checks again when it runs.
   if (
@@ -753,6 +768,15 @@ export async function gateToolCall(
     gateDecision = "ask";
   }
   if (context.signal.aborted) return { result: pauseForApproval(ctx) };
+  // A read the review does not let through is held back too, for good: nobody is asked.
+  if (rehearsing && (refusedByReview || gateDecision === "ask")) {
+    if (applied)
+      await deps.prisma.externalEffect.updateMany({
+        where: { id: applied.effect.id, status: "intended" },
+        data: { status: "denied", result: { refused: "rehearsal" } },
+      });
+    return { result: await holdBack(ctx, name, args, heldCard) };
+  }
   if (applied && refusedByReview) {
     const error = reviewRefusalError(reviewReason);
     const result: ReviewRefusalResult = { refused: "review", error };

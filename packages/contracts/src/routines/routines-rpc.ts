@@ -121,6 +121,10 @@ export const routinesRpc = {
       )
       // groupId is the group chat the run went to, null when it ran in the bot's own chat.
       .output(z.object({ runId: Id, groupId: Id.nullable() })),
+    /** The routine works as usual, but nothing it would change is carried out, only listed. */
+    rehearse: oc
+      .input(z.object({ routineId: Id }))
+      .output(z.object({ runId: Id, groupId: Id.nullable() })),
     runFromPage: oc
       .input(
         PageRoutineActionInput.extend({

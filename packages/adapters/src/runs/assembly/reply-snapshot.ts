@@ -1,4 +1,9 @@
-import { MessageBlock, storedImageMimeType, ToolStepCallSchema } from "@rakazo/contracts";
+import {
+  MessageBlock,
+  RehearsalListSchema,
+  storedImageMimeType,
+  ToolStepCallSchema,
+} from "@rakazo/contracts";
 import { reportJsonColumnOnce, runTurnCheckpointRow } from "@rakazo/db";
 import { z } from "zod";
 import type { ReplyState } from "./run-context.js";
@@ -43,6 +48,7 @@ const ReplySnapshotSchema = z.object({
     .object({ open: z.number(), missed: z.number().optional(), continued: z.boolean() })
     .optional(),
   nextSteps: z.array(z.string()).optional(),
+  heldBack: RehearsalListSchema.optional(),
 });
 export type ReplySnapshot = z.infer<typeof ReplySnapshotSchema>;
 
@@ -89,6 +95,7 @@ export function snapshotReply(reply: ReplyState): ReplySnapshot {
     turnStartedAtMs: reply.turnStartedAtMs,
     ...(reply.requestCheck && { requestCheck: reply.requestCheck }),
     ...(reply.nextSteps && { nextSteps: reply.nextSteps }),
+    ...(reply.heldBack && { heldBack: reply.heldBack }),
   };
 }
 

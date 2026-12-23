@@ -89,11 +89,12 @@ function RunRow({
   const dateLocale = useDateLocale();
   const failure = useRunError(error);
   const title = formatRoutineRunAt(run, dateLocale);
+  const note = failure?.summary ?? routineRunLateLabel(run);
   return (
     <SettingsRow
       accessibilityRole={onPress ? "button" : undefined}
       title={title}
-      detail={failure?.summary ?? routineRunLateLabel(run)}
+      detail={[run.rehearsal && t`Rehearsal`, note].filter(Boolean).join("\n") || undefined}
       value={
         runOutcomeLabel(run.outcome) ??
         (run.status !== "completed"

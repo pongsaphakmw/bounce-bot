@@ -3,6 +3,7 @@ import type { Actor, MessageBlock } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
+  followsRoutine,
   parseMessagingCommand,
   runStatusSources,
 } from "@rakazo/core";
@@ -171,7 +172,7 @@ export function cancelThreadRuns(
       eventSeq = event.seq;
     }
     const named = (run: (typeof cancelled)[number]) =>
-      run.trigger === "routine" && run.routine && run.routineId ? run.routine.name : undefined;
+      followsRoutine(run.trigger) && run.routine && run.routineId ? run.routine.name : undefined;
     const routineNotes = [
       ...new Map(
         cancelled.flatMap((run) => {

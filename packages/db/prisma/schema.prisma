@@ -1878,6 +1878,9 @@ model Run {
   leaseOwner           String?
   leaseFence           Int               @default(0)
   leaseExpiresAt       DateTime?
+  // The lease fence a worker that holds a rehearsal's changes back claimed it under. A check
+  // constraint refuses to lease or run a rehearsal without it.
+  rehearsalFence       Int?
   // Set when the current worker claims the computer; reset on a new attempt.
   computerUseStartedAt DateTime?
   browserEgressRoute   String?

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { SkillRecord } from "@rakazo/core";
-import { expandSkillReferencesInPrompt } from "@rakazo/core";
+import { expandSkillReferencesInPrompt, followsRoutine } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "@rakazo/db";
 import { runAsSystem } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
@@ -130,7 +130,7 @@ export async function routineRunUsesOwnerComputer(
     threadId: string;
   },
 ): Promise<boolean> {
-  if (run.trigger !== "routine" || !run.routineId) return false;
+  if (!followsRoutine(run.trigger) || !run.routineId) return false;
   const routine = await prisma.routine.findUnique({
     where: { id: run.routineId },
     select: {

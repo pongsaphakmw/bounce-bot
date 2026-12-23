@@ -16,6 +16,7 @@ const messages = {
   requestWithText: /* i18n */ { id: "hQPzc7", message: "{name} asked: {text}" },
   desktopRoute: /* i18n */ { id: "FrKJfi", message: "Browsing through paired computer" },
   cloudRoute: /* i18n */ { id: "x0qTMJ", message: "Browsing through cloud" },
+  rehearsal: /* i18n */ { id: "k4aPkn", message: "Rehearsal" },
 };
 
 type PreviewMessage = { id: string; message: string };
@@ -25,9 +26,15 @@ type TranslatePreview = (message: PreviewMessage, values: PreviewValues) => stri
 const englishPreview: TranslatePreview = ({ message }, values) =>
   message.replace(/\{(name|text)\}/g, (_, key: keyof PreviewValues) => values[key] ?? "");
 
-export function activityBrowserRouteMessage(route: RunActivityRow["browserEgressRoute"]) {
-  if (!route) return undefined;
-  return route === "desktop" ? messages.desktopRoute : messages.cloudRoute;
+/** What sets a run's work apart, said before what it is about. */
+export function activityNoteMessages({
+  browserEgressRoute: route,
+  trigger,
+}: Pick<RunActivityRow, "trigger" | "browserEgressRoute">): PreviewMessage[] {
+  return [
+    ...(trigger === "rehearsal" ? [messages.rehearsal] : []),
+    ...(route ? [route === "desktop" ? messages.desktopRoute : messages.cloudRoute] : []),
+  ];
 }
 
 /** The same preview feeds the run row and its text filter on every client. */
@@ -35,11 +42,8 @@ export function activityPreviewText(
   run: Pick<RunActivityRow, "trigger" | "promptSnippet" | "agentMessage" | "browserEgressRoute">,
   translate = englishPreview,
 ): string {
-  const prompt = promptPreview(run, translate);
-  const message = activityBrowserRouteMessage(run.browserEgressRoute);
-  if (!message) return prompt;
-  const route = translate(message, {});
-  return prompt ? `${route} · ${prompt}` : route;
+  const notes = activityNoteMessages(run).map((message) => translate(message, {}));
+  return [...notes, promptPreview(run, translate)].filter(Boolean).join(" · ");
 }
 
 function promptPreview(

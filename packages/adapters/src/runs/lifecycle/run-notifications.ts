@@ -6,6 +6,7 @@ import {
   BACKGROUND_HELPER_TRIGGER,
   displayName,
   isBackgroundRunTrigger,
+  isRehearsalRun,
   plainTextFromMarkdown,
   redactSecrets,
   truncatedPlainText,
@@ -157,10 +158,11 @@ export async function notifyRun(
   });
   if (!notice?.enabled) return;
   // A reply is news to everyone in the Space. Only the person whose run it is can answer its
-  // questions, take its screen, or fix what made it fail, and a reply to another bot is theirs.
+  // questions, take its screen, or fix what made it fail, and a reply to another bot is theirs,
+  // as is a rehearsal.
   const rawRecipients = notice.privateTo
     ? [notice.privateTo]
-    : message.kind === "completion" && run.trigger !== "bot_message"
+    : message.kind === "completion" && run.trigger !== "bot_message" && !isRehearsalRun(run.trigger)
       ? await spaceMemberIds(deps.prisma, run.spaceId).catch((error) => {
           if (options.retryOnFailure) throw error;
           getLogger().error("notification recipients", error);

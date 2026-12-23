@@ -140,6 +140,7 @@ export * from "./threads/message-blocks.js";
 export * from "./threads/next-steps.js";
 export * from "./threads/point-sources.js";
 export * from "./threads/reactions.js";
+export * from "./threads/rehearsal.js";
 export * from "./threads/search.js";
 export * from "./threads/thread.js";
 export * from "./threads/thread-message.js";

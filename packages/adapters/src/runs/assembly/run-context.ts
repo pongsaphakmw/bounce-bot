@@ -19,6 +19,7 @@ import type {
   AttachmentImageMimeType,
   ComputerMode,
   MessageBlock,
+  RehearsalList,
   ReplyMode,
   ToolStepCall,
 } from "@rakazo/contracts";
@@ -194,6 +195,8 @@ export interface ReplyState {
   requestCheck?: RequestCheck;
   /** The steps the reply ends with as a card, already as the person will see them. */
   nextSteps?: string[];
+  /** What a rehearsal did not carry out, already as the person will see it. */
+  heldBack?: RehearsalList;
 }
 
 export interface ApprovalState {

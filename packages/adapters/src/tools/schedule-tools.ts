@@ -9,6 +9,7 @@ import type { RoutineWatch } from "@rakazo/contracts";
 import { RoutineWatchSchema, TimeZoneSchema } from "@rakazo/contracts";
 import {
   ClientError,
+  followsRoutine,
   isOneShotRoutineCron,
   isOneShotRoutineCrons,
   ONCE_ROUTINE_CRON,
@@ -77,7 +78,7 @@ export function filterBuiltinToolsForRun<T extends { name: string }>(
   tools: T[],
   runTrigger: string,
 ): T[] {
-  return runTrigger === "routine"
+  return followsRoutine(runTrigger)
     ? tools.filter((tool) => !ROUTINE_RUN_HIDDEN_TOOLS.has(tool.name))
     : tools;
 }

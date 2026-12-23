@@ -2,6 +2,7 @@ import type { AgentRunRequest, RunSpendLimit } from "@rakazo/adapter-kit";
 import { meetingSummaryInstruction, recordedSpeech } from "@rakazo/contracts";
 import {
   expandSkillReferencesInPrompt,
+  followsRoutine,
   formatSkillRunPrompt,
   formatSkillsCatalogInstruction,
   HELPER_RESULT_TRIGGER,
@@ -409,7 +410,7 @@ export async function buildTurnPrompt(
       (skill) =>
         // Taught skills are the space's. Only a person's own message may pull in one someone
         // else taught; any other run, a routine included, follows only those its own person taught.
-        ((ownerStartedRun && run.trigger !== "routine") || skill.userId === run.userId) &&
+        ((ownerStartedRun && !followsRoutine(run.trigger)) || skill.userId === run.userId) &&
         promptInvokesSkill(
           parts.records.routineInstructions ?? taskPrompt,
           skill.name || skill.goal,
@@ -484,7 +485,7 @@ export async function buildTurnPrompt(
           () => undefined,
         ),
       // Daily check-ins share the routine trigger but belong to no routine.
-      run.trigger === "routine" && run.routineId
+      followsRoutine(run.trigger) && run.routineId
         ? bestEffort(
             "load the routine for its run's prompt",
             deps.prisma.routine.findUnique({
@@ -526,7 +527,7 @@ export async function buildTurnPrompt(
   const replyContext = replyContextRow?.note;
   let routineNote: string | undefined;
   let lateRoutineNote: string | undefined;
-  if (run.trigger === "routine" && run.routineId) {
+  if (followsRoutine(run.trigger) && run.routineId) {
     // The name is not part of what the owner approved, and any of their runs can rename it.
     routineNote = routineRunInstruction(
       ownerComputerRoutine ? undefined : routine?.name,
@@ -574,7 +575,7 @@ export async function buildTurnPrompt(
         userTimeZone,
         previousMessageAt(historyMessages, currentTurnMessage?.id),
       ),
-      ownerStartedRun && run.trigger !== "routine" && run.trigger !== "helper"
+      ownerStartedRun && !followsRoutine(run.trigger) && run.trigger !== "helper"
         ? unknownTimeZoneInstruction(userTimeZone)
         : undefined,
     ]
@@ -623,7 +624,7 @@ export async function buildTurnPrompt(
     chatLimitsOn(deps.experiments, thread.userId)
       ? readHistoryLimits(thread.historyLimits, thread.historyCompactionGeneration).filter(
           // A routine takes no other member's words.
-          (limit) => run.trigger !== "routine" || !(limit.by || limit.lifted?.by),
+          (limit) => !followsRoutine(run.trigger) || !(limit.by || limit.lifted?.by),
         )
       : [];
   if (limits.length) {

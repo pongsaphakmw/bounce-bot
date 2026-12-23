@@ -4,6 +4,7 @@ import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
   displayName,
+  followsRoutine,
   isBackgroundRunTrigger,
   isRunWaitingOnUser,
 } from "@rakazo/core";
@@ -568,7 +569,7 @@ export class WorkActivities {
       // A continuation is part of the stretch of work its chat began, so the oldest run counts.
       // A routine starts no card by push: it is no one getting to work from another device, and
       // one that runs every hour would light up each phone every hour. A card showing still lists it.
-      if (run.trigger !== "routine") started.push(run.createdAt.getTime());
+      if (!followsRoutine(run.trigger)) started.push(run.createdAt.getTime());
       const key = `${run.threadId}:${run.botId}`;
       const newest = byChat.get(key);
       if (!newest) byChat.set(key, run);

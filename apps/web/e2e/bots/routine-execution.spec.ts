@@ -118,6 +118,36 @@ test("routine test-run completes and survives reload", async ({ page }, testInfo
   await captureScreenshot(page, testInfo, "35-routine-run-persisted");
 });
 
+test("a rehearsed routine writes nothing and lists the step it held back", async ({
+  page,
+}, testInfo) => {
+  const stamp = Date.now();
+  await signup(page, `rehearsal-${stamp}@rakazo.test`, "password12", "Rehearsal");
+  await completeOnboarding(page);
+  const botId = activeBotId(page);
+  await rpc(page, "routines/create", {
+    botId,
+    name: "Friday notes",
+    prompt: "write a file in your home called rehearsed.txt that says not yet",
+    crons: ["0 9 * * 5"],
+    timezone: "UTC",
+  });
+  await page.reload();
+  await openBotPanel(page);
+  await page.getByRole("button", { name: /Friday notes/ }).click();
+  await page.getByRole("button", { name: "Rehearse", exact: true }).click();
+
+  const card = page.getByTestId("transcript").getByTestId("rehearsal-card");
+  await expect(card).toContainText("These steps were not carried out.");
+  await expect(card.getByRole("listitem")).toHaveCount(1);
+  await card.getByRole("button").click();
+  await expect(card).toContainText("rehearsed.txt");
+  await expect(page.getByTestId("routine-run-row")).toContainText("Rehearsal");
+  await captureScreenshot(page, testInfo, "routine-rehearsal");
+  const [routine] = await rpc<Routine[]>(page, "routines/list", { botId });
+  expect(routine?.lastRunAt).toBeNull();
+});
+
 test("a routine run that failed to start shows the error in Details", async ({
   page,
 }, testInfo) => {

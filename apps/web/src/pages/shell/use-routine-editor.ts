@@ -34,7 +34,7 @@ import {
   routineNeedsOneShotArm,
   watchFromDraft,
 } from "../../lib/routines/routine-draft";
-import type { RoutineEditor } from "../routines/RoutineEditor";
+import type { RoutineEditor, RoutineStart } from "../routines/RoutineEditor";
 import type { Panel } from "./right-panel-state";
 
 export function useRoutineEditor({
@@ -96,7 +96,7 @@ export function useRoutineEditor({
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [deleteRoutineTarget, setDeleteRoutineTarget] = useState<Routine | null>(null);
   const [savingRoutine, setSavingRoutine] = useState(false);
-  const [runningRoutine, setRunningRoutine] = useState(false);
+  const [runningRoutine, setRunningRoutine] = useState<RoutineStart | null>(null);
   const [routineError, setRoutineError] = useState<string | null>(null);
   const routineSavePending = useRef(false);
   const webhookSecretProvisionRef = useRef(new Map<string, Promise<void>>());
@@ -186,12 +186,16 @@ export function useRoutineEditor({
     routineSaveRequest.current += 1;
     setRoutineError(null);
   }
-  async function runRoutine(routine: Routine, onError: (message: string) => void) {
+  async function runRoutine(
+    routine: Routine,
+    onError: (message: string) => void,
+    start: RoutineStart = "testRun",
+  ) {
     if (routineRunPending.current) return;
     routineRunPending.current = true;
-    setRunningRoutine(true);
+    setRunningRoutine(start);
     try {
-      const { groupId } = await rpc.routines.testRun({ routineId: routine.id });
+      const { groupId } = await rpc.routines[start]({ routineId: routine.id });
       // A group routine runs in its group; follow it there unless they've moved on.
       if (groupId) {
         if (activeBotId.current === routine.botId) openGroup(groupId);
@@ -202,7 +206,7 @@ export function useRoutineEditor({
       onError(errorText(error, t`Could not run routine`));
     } finally {
       routineRunPending.current = false;
-      setRunningRoutine(false);
+      setRunningRoutine(null);
     }
   }
   const editorProps = active
@@ -455,12 +459,16 @@ export function useRoutineEditor({
           setEditingRoutine(null);
           setRoutineError(null);
         },
-        onTestRun: () => {
+        onStart: (start) => {
           if (!editingRoutine) return;
           setRoutineError(null);
-          return runRoutine(editingRoutine, (message) => {
-            if (activeBotId.current === editingRoutine.botId) setRoutineError(message);
-          });
+          return runRoutine(
+            editingRoutine,
+            (message) => {
+              if (activeBotId.current === editingRoutine.botId) setRoutineError(message);
+            },
+            start,
+          );
         },
         onDelete: () => {
           if (editingRoutine) {

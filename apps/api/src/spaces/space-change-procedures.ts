@@ -14,6 +14,7 @@ const SPACE_CHANGE_PROCEDURES: Record<string, readonly SpaceChangeKind[]> = {
   "routines.update": ["routines"],
   "routines.remove": ["routines"],
   "routines.testRun": ["runs"],
+  "routines.rehearse": ["runs"],
   "routines.runFromPage": ["runs"],
   "goals.resume": ["goals"],
   "goals.clear": ["goals"],

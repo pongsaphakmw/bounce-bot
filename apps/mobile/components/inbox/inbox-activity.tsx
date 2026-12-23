@@ -3,7 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { RoutineAccountWarning, RunActivityRow } from "@rakazo/contracts";
 import { activityRunStatus, activitySections, isRunWaitingOnUser } from "@rakazo/core";
 import {
-  activityBrowserRouteLabel,
+  activityNoteLabels,
   activityPreview,
   runOutcomeLabel,
   runStatusLabel,
@@ -293,12 +293,7 @@ function ActivityRow({
   const preview = line ? (snippet ? `${line}: ${snippet}` : line) : snippet;
   // Compact rows hide tags, so the group stays in the title.
   const title = [run.botName, run.groupName].filter(Boolean).join(", ");
-  const label = [
-    title,
-    unread ? t`unread` : null,
-    status,
-    activityBrowserRouteLabel(run.browserEgressRoute),
-  ]
+  const label = [title, unread ? t`unread` : null, status, ...activityNoteLabels(run)]
     .filter(Boolean)
     .join(", ");
   return (

@@ -8,6 +8,7 @@ import {
 import {
   approvalCardExpires,
   BACKGROUND_HELPER_TRIGGER,
+  followsRoutine,
   isBackgroundRunTrigger,
   isOwnerStartedRun,
   PERSON_RUN_TRIGGERS,
@@ -66,7 +67,11 @@ import {
 } from "./run-tool-selection.prompt.js";
 import { USER_COMPUTER_SCREEN_TOOLS, USER_COMPUTER_TOOLS } from "./run-tools-user-computer.js";
 
-export const READ_ONLY_AGENT_TOOLS = new Set([
+/**
+ * Tools whose handlers only read, whatever their arguments. A rehearsal runs these and holds back
+ * every other built-in tool, so a new tool belongs here only if no call of it can change anything.
+ */
+export const READING_AGENT_TOOLS: ReadonlySet<string> = new Set([
   "computer_observe",
   "list_files",
   "list_fleet",
@@ -75,7 +80,6 @@ export const READ_ONLY_AGENT_TOOLS = new Set([
   READ_MEETING_TRANSCRIPT,
   GET_TEAM_CHAT_MESSAGE_LINK,
   READ_USAGE,
-  ROUTINE_ITEMS_TOOL,
   "read_email",
   "list_calendars",
   "list_calendar_events",
@@ -88,9 +92,6 @@ export const READ_ONLY_AGENT_TOOLS = new Set([
   "read_mac_mail",
   "get_current_location",
   "search_history",
-  "request_takeover",
-  "run_subagent",
-  "stop_subagent",
   "task_catalog",
   "recall_memory",
   "reflect_memory",
@@ -107,9 +108,19 @@ export const READ_ONLY_AGENT_TOOLS = new Set([
   "browser_snapshot",
   "list_secrets",
   "cloud_agent_status",
-  "purchase_status",
   // Changes nothing outside the turn: the checklist is the call itself.
   "work_plan",
+]);
+
+/** Tools that run without a recorded effect: the reads, and the few that leave their own trace. */
+export const READ_ONLY_AGENT_TOOLS: ReadonlySet<string> = new Set([
+  ...READING_AGENT_TOOLS,
+  ROUTINE_ITEMS_TOOL,
+  "request_takeover",
+  "run_subagent",
+  "stop_subagent",
+  // Settles what a purchase waiting on it is told next.
+  "purchase_status",
   SUGGEST_NEXT_STEPS,
 ]);
 
@@ -417,7 +428,7 @@ export function selectBuiltinToolsForRun(options: {
       (options.paidServicesEnabled || tool.name !== "service_call") &&
       // Whoever approves the sign-up picks where this bot's calls go, so only the owner sees its
       // code, in a chat they are in: a routine's narration is not shown while it waits.
-      ((Boolean(options.credentialProxy) && ownChatRun && options.trigger !== "routine") ||
+      ((Boolean(options.credentialProxy) && ownChatRun && !followsRoutine(options.trigger)) ||
         tool.name !== CONNECT_CREDENTIAL_PROXY) &&
       // Alone in its Space a bot has nobody to message. A bot it creates gets its first task
       // from spawn_bot, and its reply starts a run that offers message_bot.
@@ -563,7 +574,7 @@ export function unavailableBuiltinToolReasons(
       reasons[name] = groupMessageBotUnavailableReason(offeredNames.has("handoff_to_bot"));
     } else if (isBackgroundRunTrigger(options.trigger) && BACKGROUND_DROPPED_TOOL_NAMES.has(name)) {
       reasons[name] = backgroundRunToolUnavailableReason(name, offeredNames.has("ticket_comment"));
-    } else if (options.trigger === "routine" && ROUTINE_RUN_HIDDEN_TOOLS.has(name)) {
+    } else if (followsRoutine(options.trigger) && ROUTINE_RUN_HIDDEN_TOOLS.has(name)) {
       reasons[name] = routineRunToolUnavailableReason(name);
     }
   }
@@ -627,7 +638,7 @@ export function followUpsOffered(
 ): boolean {
   return (
     ownerStartedRun &&
-    trigger !== "routine" &&
+    !followsRoutine(trigger) &&
     FOLLOW_UP_TOOL_NAMES.every((name) => tools.some((tool) => tool.name === name))
   );
 }

@@ -1,6 +1,7 @@
 import {
   BACKGROUND_HELPER_TRIGGER,
   containsMeetingTranscript,
+  followsRoutine,
   HELPER_RESULT_TRIGGER,
 } from "@rakazo/core";
 import { sitesInText, urlSite } from "@rakazo/core/egress";
@@ -174,7 +175,7 @@ export function taskPromptIsOutside(
   return (
     containsMeetingTranscript(prompt) ||
     !ownerStartedRun ||
-    run.trigger === "routine" ||
+    followsRoutine(run.trigger) ||
     run.trigger === BACKGROUND_HELPER_TRIGGER ||
     run.trigger === HELPER_RESULT_TRIGGER
   );

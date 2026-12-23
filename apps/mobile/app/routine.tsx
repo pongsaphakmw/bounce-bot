@@ -192,6 +192,10 @@ function RoutineView({
     save: (_, send) => send("routines/testRun", { routineId: routine.id }),
     onFailed: (cause) => Alert.alert(t`Could not run routine`, errorText(cause, t`Try again.`)),
   });
+  const rehearse = useSave({
+    save: (_, send) => send("routines/rehearse", { routineId: routine.id }),
+    onFailed: (cause) => Alert.alert(t`Could not run routine`, errorText(cause, t`Try again.`)),
+  });
   const triggers = routineTriggerRows(routine, deviceTimeZone());
   const webhookLabel = routineWebTriggers(routine).find(
     (trigger) => trigger.key === "webhookEnabled",
@@ -330,8 +334,18 @@ function RoutineView({
           />
         ) : null}
       </SettingsGroup>
-      {editable ? (
-        <SettingsGroup>
+      <SettingsGroup>
+        <SettingsRow
+          key="rehearse"
+          accessibilityRole="button"
+          tinted
+          title={t`Rehearse`}
+          detail={t`Lists what it would change, without doing it`}
+          disabled={rehearse.pending}
+          dimmed={rehearse.pending}
+          onPress={() => rehearse.run()}
+        />
+        {editable ? (
           <SettingsRow
             key="edit"
             accessibilityRole="button"
@@ -339,10 +353,8 @@ function RoutineView({
             title={t`Edit routine`}
             onPress={onEdit}
           />
-        </SettingsGroup>
-      ) : isOneShotRoutineCrons(routine.crons) ? null : (
-        // A one-time routine is set up from chat, so it has no copy here.
-        <SettingsGroup>
+        ) : isOneShotRoutineCrons(routine.crons) ? null : (
+          // A one-time routine is set up from chat, so it has no copy here.
           <SettingsRow
             key="copy"
             accessibilityRole="button"
@@ -350,8 +362,8 @@ function RoutineView({
             title={t`Make a copy`}
             onPress={onCopy}
           />
-        </SettingsGroup>
-      )}
+        )}
+      </SettingsGroup>
     </>
   );
 }

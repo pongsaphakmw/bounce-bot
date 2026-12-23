@@ -20,6 +20,7 @@ import { ChevronLeft, X } from "lucide-react";
 import { useId, useState } from "react";
 import { useIdentityConfirmation } from "../../components/account/ConfirmIdentityDialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { IconTooltip } from "../../components/IconTooltip";
 import { useSpaceQueries } from "../../lib/query/query";
 import type { RoutineDraftState } from "../../lib/routines/routine-draft";
 import {
@@ -44,6 +45,9 @@ import {
   WatchTriggerCard,
 } from "./routine-editor/trigger-cards";
 
+/** A run now that does everything for real, or one that only lists what it would change. */
+export type RoutineStart = "testRun" | "rehearse";
+
 export function RoutineEditor({
   bot,
   draft,
@@ -62,7 +66,7 @@ export function RoutineEditor({
   onSave,
   onSetActive,
   onCopy,
-  onTestRun,
+  onStart,
   onDelete,
   onEnsureWebhook,
   onRotateWebhook,
@@ -79,7 +83,8 @@ export function RoutineEditor({
   messagingApp?: string;
   messageProviders: string[];
   saving: boolean;
-  running: boolean;
+  /** The start being sent. */
+  running: RoutineStart | null;
   error: string | null;
   onBack: () => void;
   onClose: () => void;
@@ -88,7 +93,7 @@ export function RoutineEditor({
   onSetActive: (active: boolean) => void;
   /** Opens a new routine like another member's, which runs as the viewer once saved. */
   onCopy: () => void;
-  onTestRun: () => void;
+  onStart: (start: RoutineStart) => void;
   onDelete: () => void;
   onEnsureWebhook: () => Promise<void>;
   onRotateWebhook: () => Promise<void>;
@@ -163,6 +168,7 @@ export function RoutineEditor({
     );
   };
   const canTest = Boolean(editing) && !saving && !running;
+  const rehearseHint = t`Lists what it would change, without doing it`;
   // Only the owner changes another member's routine; anyone may still turn it on or off.
   const readOnly = editing?.editable === false;
   const draftCrons = draft.schedules.map(cronFromPreset);
@@ -219,12 +225,22 @@ export function RoutineEditor({
         <div className="flex items-center gap-2">
           {/* A draft is discarded by going back; only a saved routine can be deleted. */}
           {editing ? (
-            <Button variant="secondary" disabled={saving || running} onClick={onDelete}>
+            <Button variant="secondary" disabled={saving || running !== null} onClick={onDelete}>
               <Trans>Delete</Trans>
             </Button>
           ) : null}
-          <Button variant="secondary" disabled={!canTest} onClick={onTestRun}>
-            {running ? t`Running…` : t`Run now`}
+          <IconTooltip label={rehearseHint}>
+            <Button
+              variant="secondary"
+              disabled={!canTest}
+              aria-description={rehearseHint}
+              onClick={() => onStart("rehearse")}
+            >
+              <Trans>Rehearse</Trans>
+            </Button>
+          </IconTooltip>
+          <Button variant="secondary" disabled={!canTest} onClick={() => onStart("testRun")}>
+            {running === "testRun" ? t`Running…` : t`Run now`}
           </Button>
         </div>
       </div>
@@ -431,12 +447,12 @@ export function RoutineEditor({
         {readOnly ? (
           // A one-time routine is set up from chat, so it has no copy here.
           isOneShotRoutineCrons(editing.crons) ? null : (
-            <Button variant="secondary" disabled={saving || running} onClick={onCopy}>
+            <Button variant="secondary" disabled={saving || running !== null} onClick={onCopy}>
               <Trans>Make a copy</Trans>
             </Button>
           )
         ) : (
-          <Button disabled={saving || running || !hasTriggers} onClick={onSave}>
+          <Button disabled={saving || running !== null || !hasTriggers} onClick={onSave}>
             {saving ? t`Saving…` : t`Save`}
           </Button>
         )}

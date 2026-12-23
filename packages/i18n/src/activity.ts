@@ -8,7 +8,7 @@ import type {
   RunOutcomeKind,
 } from "@rakazo/contracts";
 import { formatShortHistoryDate, routineRunLateness } from "@rakazo/core";
-import { activityBrowserRouteMessage, activityPreviewText } from "./activity-preview.js";
+import { activityNoteMessages, activityPreviewText } from "./activity-preview.js";
 import { runStatusMessages } from "./run-status.js";
 
 /** "5m ago" for the last week, then a short date in `locale`. */
@@ -90,10 +90,11 @@ export function runOutcomeLabel(outcome: RunOutcome | undefined): string | undef
   }
 }
 
-export function activityBrowserRouteLabel(route: RunActivityRow["browserEgressRoute"]) {
-  const message = activityBrowserRouteMessage(route);
-  if (!message) return undefined;
-  return i18n.locale ? i18n._(message) : message.message;
+/** The preview's notes on a run, for a row whose own label hides the preview. */
+export function activityNoteLabels(run: RunActivityRow): string[] {
+  return activityNoteMessages(run).map((message) =>
+    i18n.locale ? i18n._(message) : message.message,
+  );
 }
 
 /** What a run is about: its prompt, or who sent the agent message that started it. */

@@ -1,4 +1,5 @@
 import type { UsageBreakdown, UsageFigure } from "@rakazo/contracts";
+import { followsRoutine } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { readRoutineRunHealth, readUsageBreakdown, usageWindowStart } from "@rakazo/db";
 import type { RunSource } from "../runs/assembly/run-context.js";
@@ -66,7 +67,7 @@ export async function isOwnUsageChat(
     !(thread.memberUserId == null && bot.userId === run.userId)
   )
     return false;
-  if (run.trigger !== "routine") return true;
+  if (!followsRoutine(run.trigger)) return true;
   if (!run.routineId) return false;
   const routine = await prisma.routine.findUnique({
     where: { id: run.routineId },

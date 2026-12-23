@@ -237,10 +237,11 @@ async function runAcpTurn(
     connection.notify("session/cancel", { sessionId });
   };
   // Two turns of one chat at once (a group chat can run several) must not share a session: the
-  // second gets one of its own from the chat history, removed afterwards like a helper's.
+  // second gets one of its own from the chat history, removed afterwards like a helper's. So does a
+  // rehearsal, whose held-back steps no later turn should take for done.
   const owner: SessionOwner = oneShot
     ? "helper"
-    : !claimSession(key)
+    : request.rehearsal || !claimSession(key)
       ? "parallel"
       : besideChat
         ? "routine"

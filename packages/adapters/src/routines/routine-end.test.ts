@@ -204,6 +204,7 @@ describe("deleteStrandedEndedRoutines", () => {
           nextRunAt: null,
           runs: {
             none: {
+              trigger: { not: "rehearsal" },
               OR: [
                 { status: { in: expect.any(Array) } },
                 { updatedAt: { gt: new Date("2026-11-23T11:00:00.000Z") } },

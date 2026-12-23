@@ -2,7 +2,7 @@
 
 import { i18n } from "@lingui/core";
 import type { MessageBlock } from "@rakazo/contracts";
-import { nextStepsBlock, separateAskAnswers } from "@rakazo/core";
+import { nextStepsBlock, rehearsalBlock, separateAskAnswers } from "@rakazo/core";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { act, createContext } from "react";
 import type { Root } from "react-dom/client";
@@ -740,6 +740,25 @@ describe("thread cards", () => {
     renderBlocks([text("You agreed on a launch."), nextStepsBlock(["Email Sam"])]);
     const shown = [...container.querySelectorAll("span")].map((item) => item.textContent);
     expect(shown).toEqual(["You agreed on a launch.", "Next steps", "Email Sam"]);
+  });
+
+  it("draws a rehearsal's list as a card in place of its text, with details on a press", () => {
+    const held = [{ title: "Shell", detail: "touch ordered" }, { title: "Place order" }];
+    renderBlocks([text("I would order tea."), rehearsalBlock({ held })]);
+    const shown = () => [...container.querySelectorAll("span")].map((item) => item.textContent);
+    const before = [
+      "I would order tea.",
+      "Rehearsal",
+      "These steps were not carried out.",
+      "Shell",
+      "Place order",
+    ];
+    expect(shown()).toEqual(before);
+    const row = [...container.querySelectorAll("button")].find(
+      (item) => item.textContent === "Shell",
+    );
+    act(() => row!.click());
+    expect(shown()).toContain("touch ordered");
   });
 
   it("sends each next step once, as shown or as edited, where the reader can write", async () => {

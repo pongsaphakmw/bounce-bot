@@ -1,5 +1,5 @@
 import type { AgentToolExecutionObserver } from "@rakazo/adapter-kit";
-import { BACKGROUND_HELPER_TRIGGER, toolResultTaintsRun } from "@rakazo/core";
+import { BACKGROUND_HELPER_TRIGGER, isRehearsalRun, toolResultTaintsRun } from "@rakazo/core";
 import {
   isInternalTermination,
   isTerminatingReplyResult,
@@ -262,7 +262,8 @@ async function applyOwnUpdateWithInstructions(
     executionId,
     observer,
   );
-  if (isInternalTermination(set)) return set;
+  // A rehearsal held both parts back, so there is nothing to say was saved.
+  if (isInternalTermination(set) || isRehearsalRun(ctx.run.trigger)) return set;
   // A profile part that only repeated current values was answered as a read; it saved nothing.
   // When resuming, it was saved before the instructions were held.
   const changed =
@@ -403,8 +404,10 @@ async function dispatchTool(
     );
   }
   // A claim can finish in this run. Check before asking the owner to approve a send.
+  // A rehearsal claims none, so its send is held back like any other.
   if (
     name === "send_email" &&
+    !isRehearsalRun(ctx.run.trigger) &&
     ctx.tools.builtins.some((tool) => tool.name === "claim_email_address") &&
     !(await ctx.deps.prisma.botEmailAddress.findUnique({
       where: { botId: ctx.bot.id },

@@ -6,8 +6,10 @@ import type { ChildBotBlock, PeerExchange } from "@rakazo/core";
 import {
   askDetailIsMarkdown,
   blockNextSteps,
+  blockRehearsal,
   isApprovalAskBlock,
   isQuestionAskBlock,
+  isTextCardBlock,
   messagingProviderLabel,
   productOffset,
 } from "@rakazo/core";
@@ -50,6 +52,7 @@ import { ImportSetupCard } from "../cards/ImportSetupCard";
 import { McpApprovalCard } from "../cards/McpApprovalCard";
 import { NextStepsCard } from "../cards/NextStepsCard";
 import { OutgoingDraftCard } from "../cards/OutgoingDraftCard";
+import { RehearsalCard } from "../cards/RehearsalCard";
 import { RedoSkippedAction } from "../cards/redo-skipped-action";
 import { RoutineApprovalDetail } from "../cards/routine-approval-detail";
 import {
@@ -145,7 +148,7 @@ function isOwnCardBlock(block: MessageBlock): boolean {
     block.kind === "app" ||
     block.kind === "feedback_receipt" ||
     block.kind === "tool_question" ||
-    Boolean(blockNextSteps(block))
+    isTextCardBlock(block)
   );
 }
 
@@ -168,6 +171,8 @@ function MessageBubbleBody(props: ComponentProps<typeof MessageBubbleContent>) {
     const nextSteps = blockNextSteps(first);
     if (nextSteps)
       return <NextStepsCard key="next-steps" steps={nextSteps} messageId={message.id} />;
+    const rehearsal = blockRehearsal(first);
+    if (rehearsal) return <RehearsalCard key="rehearsal" rehearsal={rehearsal} />;
     if (first.kind === "page")
       return <PageCard key={`page-${index}`} block={first} messageId={message.id} />;
     if (first.kind === "feedback_receipt")

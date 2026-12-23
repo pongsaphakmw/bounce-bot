@@ -140,6 +140,7 @@ export * from "./messages/page-links.js";
 export * from "./messages/point-sources.js";
 export * from "./messages/product-card.js";
 export * from "./messages/product-text.js";
+export * from "./messages/rehearsal.js";
 export * from "./messages/remote-images.js";
 export * from "./messages/restock-notify.js";
 export * from "./messages/text-safety.js";

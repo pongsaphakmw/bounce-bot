@@ -54,6 +54,7 @@ export const RUN_TRIGGERS = [
   "tickets",
   "helper",
   "helper_result",
+  "rehearsal",
 ] as const;
 export const RunTriggerSchema = z.enum(RUN_TRIGGERS);
 export type RunTrigger = z.infer<typeof RunTriggerSchema>;
@@ -145,6 +146,7 @@ export const RoutineRunSchema = z.object({
   completedAt: IsoDate.nullable(),
   messageId: Id.nullable(),
   outcome: RunOutcomeSchema.optional(),
+  rehearsal: z.literal(true).optional(),
 });
 export type RoutineRun = z.infer<typeof RoutineRunSchema>;
 

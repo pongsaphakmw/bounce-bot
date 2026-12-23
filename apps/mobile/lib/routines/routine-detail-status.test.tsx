@@ -6,6 +6,7 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import RoutineDetail from "../../app/routine";
+import { rpc } from "../api/api";
 import { WebhookKeyForbiddenError } from "./routine-draft";
 
 const state = vi.hoisted(() => ({
@@ -32,6 +33,11 @@ vi.mock("./routine-store", () => ({
 vi.mock("../native/native-controls", () => ({ iosAtLeast: () => false }));
 vi.mock("../api/api", () => ({
   rpc: vi.fn(),
+  captureApiRequestContext: async () => ({
+    apiBase: "http://api.test",
+    sessionGeneration: 1,
+    headers: { "x-rakazo-space-id": "space-1" },
+  }),
   currentApiBase: () => "http://api.test",
   selectedSpaceId: () => "space-1",
 }));
@@ -230,6 +236,14 @@ async function press(label: string) {
   expect(button).toBeDefined();
   await act(async () => button?.click());
 }
+
+it("rehearses the routine without running it", async () => {
+  vi.mocked(rpc).mockClear();
+  await press("Rehearse");
+  expect(vi.mocked(rpc).mock.calls.map(([procedure, input]) => [procedure, input])).toEqual([
+    ["routines/rehearse", { routineId: "routine-1" }],
+  ]);
+});
 
 it("adds a webhook, makes the bot's key on save, then saves the trigger", async () => {
   await press("Edit routine");
