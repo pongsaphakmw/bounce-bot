@@ -16,10 +16,12 @@ import {
   findAutoReviewPreference,
   JsonColumnMismatchError,
   listApprovalRules,
+  organizationPolicyForSpace,
   readMessageBlocks,
   reportJsonColumnOnce,
   storedBatchActions,
   storedMessageBlocks,
+  taskApprovalRules,
 } from "@rakazo/db";
 import { approvalRequestRoute } from "../../approvals/approval-effect.js";
 import {
@@ -106,13 +108,27 @@ export function createRunTrustLoaders(
     ownerChatMessageBlocks,
     connectedPlugins,
   } = input;
+  // A card is answered while its run waits, and the run goes on in a new attempt, so an attempt
+  // reads what was allowed for the rest of the run once.
+  let taskAnswersPromise: ReturnType<typeof taskApprovalRules> | undefined;
+  const taskAnswers = () => (taskAnswersPromise ??= taskApprovalRules(deps.prisma, runId));
+  /** What "Allow for this task" allows this run, kept apart from the rules the person saved. */
+  const loadTaskRules = async (): Promise<ActionApprovalRule[]> => {
+    const rules = await taskAnswers();
+    return rules.length &&
+      (await organizationPolicyForSpace(deps.prisma, run.spaceId)).allowPermanentApprovals
+      ? rules
+      : [];
+  };
   let approvalRulesPromise: Promise<ActionApprovalRule[]> | undefined;
   const loadApprovalRules = () => {
     approvalRulesPromise ??= listApprovalRules(deps.prisma, {
       userId: run.userId,
       spaceId: run.spaceId,
-    }).then((rules) => {
-      if (rules.some((rule) => rule.effect === "always_allow")) approvalRulesPromise = undefined;
+    }).then(async (rules) => {
+      // While anything is allowed ahead of its call, a block saved since must still stop it.
+      if (rules.some((rule) => rule.effect === "always_allow") || (await taskAnswers()).length)
+        approvalRulesPromise = undefined;
       return rules as ActionApprovalRule[];
     });
     return approvalRulesPromise;
@@ -363,6 +379,7 @@ export function createRunTrustLoaders(
   return {
     loadApprovalRules,
     forgetApprovalRules,
+    loadTaskRules,
     loadApprovalModel,
     loadAutoReviewPreference,
     loadOwnerWords,

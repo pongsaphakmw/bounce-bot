@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { MenuComponentProps } from "@expo/ui/community/menu";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
 import type { Root } from "react-dom/client";
@@ -53,7 +54,27 @@ vi.mock("react-native", () => ({
     }),
   View: ({ children }: { children?: ReactNode }) => createElement("div", null, children),
 }));
-vi.mock("../../lib/native/native", () => ({ native: {}, useMobileTokens: () => ({}) }));
+vi.mock("@expo/ui/community/menu", () => ({
+  MenuView: ({ actions, onPressAction }: MenuComponentProps) =>
+    actions.map(({ id, title }) =>
+      createElement(
+        "button",
+        {
+          key: id,
+          type: "button",
+          onClick: () => onPressAction?.({ nativeEvent: { event: id! } }),
+        },
+        title,
+      ),
+    ),
+}));
+vi.mock("../../lib/api/api", () => ({ selectedSpaceId: () => undefined }));
+vi.mock("../../lib/query/query", () => ({ queryClient: {}, rpcQuery: vi.fn() }));
+vi.mock("../../lib/native/native", () => ({
+  native: {},
+  useMobileTokens: () => ({}),
+  useResolvedAppearance: () => "light",
+}));
 vi.mock("../native/native-symbol", () => ({ NativeSymbol: () => null }));
 vi.mock("../native/native-action-button", () => ({
   NativeActionButton: ({ label }: { label: string }) =>
@@ -61,6 +82,8 @@ vi.mock("../native/native-action-button", () => ({
 }));
 
 import { AskActions } from "./AskActions";
+import { AskTitle } from "./AskTitle";
+import { formatApprovalAnswer } from "./SettledApprovalRow";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -91,6 +114,43 @@ it("offers Always allow only when the approval card does", async () => {
   expect(labels()).toEqual(["Allow once", "Always allow this tool", "Deny"]);
   await show(actions.filter((action) => action.id !== "always"));
   expect(labels()).toEqual(["Allow once", "Deny"]);
+});
+
+it("puts the wider Always allow in the title's menu when the card also offers this task", async () => {
+  const block = {
+    kind: "ask" as const,
+    approvalEffectId: "effect-1",
+    text: "Allow Notes add page?",
+    status: "pending" as const,
+    forTask: "offered" as const,
+    actions: [
+      { id: "allow", label: "Allow once" },
+      { id: "always", label: "Always allow this tool" },
+      { id: "deny", label: "Deny" },
+    ],
+  };
+  const onAnswer = vi.fn(async () => undefined);
+  await act(async () =>
+    root.render(
+      <>
+        <AskTitle block={block} muted={false} textProps={{}} onAnswer={onAnswer} />
+        <AskActions actions={block.actions} approval forTask="offered" onAnswer={onAnswer} />
+      </>,
+    ),
+  );
+  const buttons = [...container.querySelectorAll("button")];
+  expect(buttons.map((item) => item.textContent)).toEqual([
+    "Always allow this tool",
+    "Approval settings…",
+    "Allow once",
+    "Allow for this task",
+    "Deny",
+  ]);
+  await act(async () => buttons[0]!.click());
+  expect(onAnswer).toHaveBeenCalledWith("always");
+  expect(formatApprovalAnswer("allow", block.actions, true, "allowed")).toBe(
+    "Allowed for this task",
+  );
 });
 
 it("lists a question's options as rows and marks the chosen one", async () => {

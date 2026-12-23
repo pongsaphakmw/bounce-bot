@@ -2165,6 +2165,8 @@ model ExternalEffect {
   /// The actions a batch tool call runs, which approval rules and read trust judge instead of
   /// `kind`. Empty when an entry names no action; null for any other tool.
   batchActions   Json?
+  /// When a person allowed this action for the rest of its run; null for any other answer.
+  taskAllowedAt  DateTime?
   result         Json?
   reviewDecision String?
   reviewReason   String?

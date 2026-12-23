@@ -1,6 +1,10 @@
 import { t } from "@lingui/core/macro";
-import { ALLOW_ANY_SITE_ANSWER } from "@rakazo/contracts";
-import { allowEverySiteLabel, alwaysAllowActionLabel } from "@rakazo/i18n/approval-action";
+import { ALLOW_ANY_SITE_ANSWER, ALLOW_FOR_TASK_ANSWER } from "@rakazo/contracts";
+import {
+  allowEverySiteLabel,
+  allowForTaskLabel,
+  alwaysAllowActionLabel,
+} from "@rakazo/i18n/approval-action";
 
 export type AskAction = { id: string; label: string; outcome?: "created" | "cancelled" };
 
@@ -25,6 +29,7 @@ export function askActionLabel(
   // The server's label when approving makes the change itself, as replacing another bot's instructions.
   if (action.id === "allow" && action.label === "Apply now") return t`Apply now`;
   if (action.id === "allow") return t`Allow once`;
+  if (action.id === ALLOW_FOR_TASK_ANSWER) return allowForTaskLabel();
   if (action.id === "always") return alwaysAllowActionLabel(action.label, site);
   if (action.id === ALLOW_ANY_SITE_ANSWER) return allowEverySiteLabel();
   if (action.id === "deny") return t`Deny`;

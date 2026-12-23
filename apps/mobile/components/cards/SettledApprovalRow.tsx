@@ -6,6 +6,7 @@ import {
   selectedAskActionLabel,
   settledApprovalTitle,
 } from "@rakazo/core";
+import { allowedForTaskLabel } from "@rakazo/i18n/approval-action";
 import { fontWeight, typeScale } from "@rakazo/ui-tokens";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -23,8 +24,10 @@ export function formatApprovalAnswer(
   answer: string | undefined,
   actions: AskAction[] | undefined,
   approval: boolean,
+  forTask?: AskMessageBlock["forTask"],
 ): string {
   if (!answer) return t`Answered`;
+  if (forTask === "allowed") return allowedForTaskLabel();
   const selectedAction = actions?.find((action) => action.id === answer);
   const outcome = selectedAction?.outcome;
   if (approval && outcome === "created") return t`Created`;

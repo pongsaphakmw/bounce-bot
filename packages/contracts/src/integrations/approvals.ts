@@ -20,6 +20,9 @@ export const ALWAYS_ALLOW_BATCH_LABEL = "Always allow these tools";
 export const ANY_SITE_RULE_VALUE = "*";
 /** The approval answer that saves an Always allow rule for every site. */
 export const ALLOW_ANY_SITE_ANSWER = "always_any_site";
+/** The approval answer that allows the same action for the rest of the run, and saves no rule. */
+export const ALLOW_FOR_TASK_ANSWER = "allow_for_task";
+export const ALLOW_FOR_TASK_LABEL = "Allow for this task";
 
 export const ConnectionToolPath = z
   .string()

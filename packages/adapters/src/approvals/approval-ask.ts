@@ -72,6 +72,8 @@ export type ApprovalCardOptions = {
   batch?: ToolBatch;
   /** The approval asks every time, so the card never offers Always allow. */
   onceOnly?: boolean;
+  /** The card also offers "Allow for this task", wherever it offers Always allow. */
+  offersTask?: boolean;
   outgoingDraft?: ConnectorTool["outgoingDraft"];
   allowOutgoingDraft?: boolean;
 };
@@ -82,7 +84,21 @@ export function buildApprovalAskBlock(
   args: Record<string, unknown>,
   secrets: string[],
   options?: ApprovalCardOptions,
-): MessageBlock {
+): Extract<MessageBlock, { kind: "ask" }> {
+  const block = approvalAskBlock(effectId, toolName, args, secrets, options);
+  // A flag rather than an action, as `anySite` is.
+  return options?.offersTask && block.actions?.some((action) => action.id === "always")
+    ? { ...block, forTask: "offered" }
+    : block;
+}
+
+function approvalAskBlock(
+  effectId: string,
+  toolName: string,
+  args: Record<string, unknown>,
+  secrets: string[],
+  options?: ApprovalCardOptions,
+): Extract<MessageBlock, { kind: "ask" }> {
   const onceOnly = !toolAllowsStandingApproval(toolName) || Boolean(options?.onceOnly);
   const draft = options?.allowOutgoingDraft
     ? outgoingDraftForApproval(options, args, secrets)

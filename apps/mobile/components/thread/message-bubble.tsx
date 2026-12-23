@@ -482,7 +482,12 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
         {isSettledApproval(askBlock) ? (
           <SettledApprovalRow
             askBlock={askBlock}
-            statusLabel={formatApprovalAnswer(askBlock.answer, askBlock.actions, true)}
+            statusLabel={formatApprovalAnswer(
+              askBlock.answer,
+              askBlock.actions,
+              true,
+              askBlock.forTask,
+            )}
             tokens={tokens}
             actionProps={actionProps}
             messageId={message.id}
@@ -587,6 +592,7 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
                               askBlock.answer,
                               askBlock.actions,
                               isApprovalAskBlock(askBlock),
+                              askBlock.forTask,
                             )}
                   </Text>
                 ) : question && canAnswer ? null : canAnswer && onAnswer ? (
@@ -596,6 +602,7 @@ const MessageBubbleContent = memo(function MessageBubbleContent({
                     approval={isApprovalAskBlock(askBlock)}
                     instructions={askBlock.instructionUpdate?.after}
                     routineUpdate={Boolean(askBlock.routineUpdate)}
+                    forTask={askBlock.forTask}
                     accessibilityActions={actionProps.accessibilityActions}
                     onAccessibilityAction={actionProps.onAccessibilityAction}
                     onAnswer={(answer) => onAnswer(message, answer)}

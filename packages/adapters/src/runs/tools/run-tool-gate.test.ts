@@ -1,4 +1,5 @@
 import type * as Core from "@rakazo/core";
+import type { ActionApprovalRule } from "@rakazo/core";
 import { locationSecrets } from "@rakazo/core";
 import type * as Db from "@rakazo/db";
 import { recordAuditEvent } from "@rakazo/db";
@@ -102,6 +103,7 @@ function gate(options: {
         options.rule
           ? [{ effect: options.rule, matchKind: "tool", matchValue: "browser_act" }]
           : [],
+      loadTaskRules: async () => [],
       loadAutoReviewPreference: async () => ({
         enabled: false,
         skipApprovals: Boolean(options.neverAsk),
@@ -189,6 +191,7 @@ describe("gateToolCall: typing into a page after outside content, in Auto", () =
         searchResultUrls: new Set<string>(),
         loadTrustedSites: async () => new Set(["example.com"]),
         loadApprovalRules: async () => [],
+        loadTaskRules: async () => [],
         loadAutoReviewPreference: async () => ({ enabled: true, skipApprovals: false }),
       },
     };
@@ -257,6 +260,7 @@ describe("gateToolCall: Auto Review when only backup approval models are set", (
         searchResultUrls: new Set<string>(),
         loadTrustedSites: async () => new Set<string>(),
         loadApprovalRules: async () => [],
+        loadTaskRules: async () => [],
         loadAutoReviewPreference: async () => ({ enabled: true, skipApprovals: false }),
         // The deployment names no reviewer, so nothing stands in for the member's empty first row.
         loadApprovalModel: async () => ({ primary: null, backups: [backup], primarySource: null }),
@@ -301,6 +305,8 @@ describe("gateToolCall: Auto Review refuses before it asks the owner", () => {
     duplicate?: boolean;
     earlier?: unknown[];
     verdict?: Record<string, unknown>;
+    /** What "Allow for this task" allowed earlier in the run. */
+    taskRules?: ActionApprovalRule[];
   }) {
     const callArgs = options.args ?? args;
     const name = options.name ?? "generate_image";
@@ -329,6 +335,7 @@ describe("gateToolCall: Auto Review refuses before it asks the owner", () => {
       deps: { prisma: { externalEffect }, autoReview: {} },
       run: { id: "run-1", userId: "user-1", spaceId: "space-1", trigger: "user" },
       runId: "run-1",
+      secrets: [],
       bot: { id: "bot-1", name: "Helper" },
       thread: { id: "thread-1" },
       context: { signal: new AbortController().signal },
@@ -343,6 +350,7 @@ describe("gateToolCall: Auto Review refuses before it asks the owner", () => {
         searchResultUrls: new Set<string>(),
         loadTrustedSites: async () => new Set<string>(),
         loadApprovalRules: async () => [],
+        loadTaskRules: async () => options.taskRules ?? [],
         loadAutoReviewPreference: async () => ({ enabled: true, skipApprovals: false }),
       },
     };
@@ -395,6 +403,15 @@ describe("gateToolCall: Auto Review refuses before it asks the owner", () => {
       args: { address: "bot@example.test" },
     });
     expect(outcome).toBe("asks the user");
+    expect(reviewToolCall).not.toHaveBeenCalled();
+  });
+
+  it("runs what the user allowed for this task without reviewing it, as a saved rule does", async () => {
+    const taskRules = [
+      { effect: "always_allow" as const, matchKind: "tool" as const, matchValue: "generate_image" },
+    ];
+    const { outcome } = await autoGate({ taskRules });
+    expect(outcome).toMatchObject({ call: { bypassApproval: true } });
     expect(reviewToolCall).not.toHaveBeenCalled();
   });
 

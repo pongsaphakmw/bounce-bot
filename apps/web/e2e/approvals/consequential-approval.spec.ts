@@ -18,25 +18,27 @@ test("A change asks without an approval model, and approvals settings shape what
 
   await requestDestinationWrite(page, "write this to the destination crm as a note");
   const allowOnce = page.getByRole("button", { name: "Allow once", exact: true });
-  const alwaysAllow = page.getByRole("button", { name: "Always allow this tool", exact: true });
+  const allowForTask = page.getByRole("button", { name: "Allow for this task", exact: true });
   const deny = page.getByRole("button", { name: "Deny", exact: true });
-  await expect(alwaysAllow).toBeVisible();
+  await expect(allowForTask).toBeVisible();
   await expect(deny).toBeVisible();
+  // The answer that never ends is a step further away than the one that ends with the task.
+  await expect(page.getByRole("button", { name: "Always allow this tool" })).toHaveCount(0);
   const allowBox = await allowOnce.boundingBox();
-  const alwaysBox = await alwaysAllow.boundingBox();
+  const taskBox = await allowForTask.boundingBox();
   const denyBox = await deny.boundingBox();
   expect(allowBox).toBeTruthy();
-  expect(alwaysBox).toBeTruthy();
+  expect(taskBox).toBeTruthy();
   expect(denyBox).toBeTruthy();
-  expect(alwaysBox!.y).toBe(allowBox!.y);
+  expect(taskBox!.y).toBe(allowBox!.y);
   expect(denyBox!.y).toBe(allowBox!.y);
-  expect(alwaysBox!.x).toBeGreaterThan(allowBox!.x);
-  expect(denyBox!.x).toBeGreaterThan(alwaysBox!.x);
+  expect(taskBox!.x).toBeGreaterThan(allowBox!.x);
+  expect(denyBox!.x).toBeGreaterThan(taskBox!.x);
   await captureScreenshot(page, testInfo, "53-action-confirmation-pending");
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 400, height: 900 });
   await expect(allowOnce).toBeVisible();
-  await expect(alwaysAllow).toBeVisible();
+  await expect(allowForTask).toBeVisible();
   await expect(deny).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(400);
   if (viewport) await page.setViewportSize(viewport);
@@ -56,8 +58,15 @@ test("A change asks without an approval model, and approvals settings shape what
   await expectComposerReady(page);
   await captureScreenshot(page, testInfo, "55-action-confirmation-allowed-once");
 
+  await requestDestinationWrite(page, "write this to the destination crm for this task");
+  await allowForTask.click();
+  await expect(page.getByText("Allowed for this task", { exact: true })).toBeVisible();
+  await waitForRunIdle(page);
+  await expectComposerReady(page);
+
+  // The next task asks again.
   await requestDestinationWrite(page, "write this to the destination crm one more time");
-  await page.getByRole("button", { name: "Always allow this tool", exact: true }).click();
+  await alwaysAllow(page);
   await expect(page.getByText("Always allowed", { exact: true })).toBeVisible();
   await waitForRunIdle(page);
   await expectComposerReady(page);
@@ -109,7 +118,7 @@ test("A webhook run follows Always allow without asking", async ({ page }) => {
   await completeOnboarding(page);
 
   await requestDestinationWrite(page, "write this to the destination crm as a note");
-  await page.getByRole("button", { name: "Always allow this tool", exact: true }).click();
+  await alwaysAllow(page);
   await expect(page.getByText("Always allowed", { exact: true })).toBeVisible();
   await waitForRunIdle(page);
 
@@ -143,6 +152,11 @@ test("A webhook run follows Always allow without asking", async ({ page }) => {
   await expectComposerReady(page);
   await expect(page.getByRole("button", { name: "Allow once", exact: true })).toHaveCount(0);
 });
+
+async function alwaysAllow(page: Page) {
+  await page.getByRole("button", { name: "More approval options" }).click();
+  await page.getByRole("menuitem", { name: "Always allow this tool", exact: true }).click();
+}
 
 async function sendDestinationWrite(page: Page, prompt: string) {
   await expectComposerReady(page);

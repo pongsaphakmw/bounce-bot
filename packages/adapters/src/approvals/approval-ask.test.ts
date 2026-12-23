@@ -53,6 +53,16 @@ describe("buildApprovalAskBlock", () => {
     });
   });
 
+  it.each<[string, Record<string, unknown>, Parameters<typeof buildApprovalAskBlock>[4]]>([
+    ["create_space", { name: "Trip" }, {}],
+    ["user_computer_shell", { command: "hostname" }, {}],
+    ["update_bot", { previousInstructions: "a", instructions: "b", reason: "c" }, {}],
+    ["web_fetch", { url: "https://example.org/a" }, { onceOnly: true }],
+  ])("offers no answer for the task on a %s card without a lasting one", (name, args, options) => {
+    const block = buildApprovalAskBlock("effect", name, args, [], { ...options, offersTask: true });
+    expect(block.forTask).toBeUndefined();
+  });
+
   it("binds the approval to its effect and redacts secrets", () => {
     const block = buildApprovalAskBlock(
       "effect-1",
