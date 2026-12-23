@@ -59,7 +59,7 @@ export function mountMeetingWebhook(app: Hono, service: MeetingService) {
   app.post("/api/meetings/events", async (c) => {
     const raw = await readBoundedBody(c.req.raw, 128 * 1024);
     if (raw === null) return c.body(null, 413);
-    const event = service.parseWebhook(raw, c.req.raw.headers);
+    const event = await service.parseWebhook(raw, c.req.raw.headers);
     if (event === "invalid") return c.body(null, 401);
     if (event !== "ignored") await service.accept(event);
     return c.body(null, 204);

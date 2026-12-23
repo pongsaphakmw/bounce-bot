@@ -28,6 +28,8 @@ export interface MeetingObservation {
   error?: "admission" | "capture" | "transcript" | "join";
 }
 
+type MeetingWebhookResult = MeetingObservation | "ignored" | "invalid";
+
 export interface MeetingProvider {
   describe(): AdapterDescriptor<{
     platforms: readonly MeetingPlatform[];
@@ -43,10 +45,11 @@ export interface MeetingProvider {
     signal: AbortSignal,
     options?: { scheduled: boolean },
   ): Promise<MeetingObservation | undefined>;
+  /** `failed` says no transcript will ever come, so the meeting fails now. */
   requestTranscript(
     recordingId: string,
     signal: AbortSignal,
-  ): Promise<{ id: string; ready: boolean }>;
+  ): Promise<{ id: string; ready: boolean; failed?: boolean }>;
   transcriptReady(transcriptId: string, signal: AbortSignal): Promise<boolean>;
   downloadTranscript(
     transcriptId: string,
@@ -63,7 +66,11 @@ export interface MeetingProvider {
     options?: { selfName?: string },
   ): Promise<MeetingAttendance | null>;
   deleteRecording(recordingId: string, signal: AbortSignal): Promise<void>;
-  verifyWebhook(body: string, headers: Headers): MeetingObservation | "ignored" | "invalid";
+  /** A provider may return a promise to read the participant again before answering. */
+  verifyWebhook(
+    body: string,
+    headers: Headers,
+  ): MeetingWebhookResult | Promise<MeetingWebhookResult>;
 }
 
 /** A definite rejection, so no meeting participant was created by this request. */

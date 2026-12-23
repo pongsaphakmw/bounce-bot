@@ -7,7 +7,8 @@ import type {
 import { MeetingCalendarScheduleRejected, RetryJobLaterError } from "@rakazo/adapter-kit";
 import { cancelResponseBody, readBoundedJsonResponse } from "@rakazo/core";
 import { z } from "zod";
-import { buildRecallBotConfig, checkReservationRetry } from "./recall-meeting.js";
+import { checkReservationRetry } from "../../../meetings/meeting-reservation-retry.js";
+import { buildRecallBotConfig } from "./recall-meeting.js";
 
 const createdBot = z.object({ id: z.string().uuid() });
 

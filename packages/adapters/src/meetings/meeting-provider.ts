@@ -23,14 +23,13 @@ export async function configuredMeetingProviders(
     ]);
     return { meeting: new MeetingEmulator(), calendar: new RecallCalendarEmulator().provider };
   }
-  if (provider !== "recall") throw new Error("Unknown meeting provider");
-  const { configuredRecallMeeting } = await import("../providers/meeting/recall/configuration.js");
+  if (provider !== "recall" && provider !== "attendee") throw new Error("Unknown meeting provider");
   const calendarProvider = source.MEETING_CALENDAR_PROVIDER?.trim() || "google";
   if (calendarProvider !== "google" && calendarProvider !== "caldav") {
     throw new Error("Unknown meeting calendar provider");
   }
-  const recall = await configuredRecallMeeting(source, calendarProvider === "google");
-  if (!("scheduledBots" in recall) || !recall.scheduledBots) return recall;
+  const configured = await configuredMeeting(provider, source, calendarProvider === "google");
+  if (!("scheduledBots" in configured) || !configured.scheduledBots) return configured;
   if (!calendarAccounts) throw new Error("The CalDAV calendar needs account storage");
   const [{ CalDavCalendarProvider }, { createSafeRemoteFetch }] = await Promise.all([
     import("../providers/meeting/caldav/caldav-calendar-provider.js"),
@@ -40,11 +39,26 @@ export async function configuredMeetingProviders(
   const safeFetch = createSafeRemoteFetch(undefined, undefined, { allowSafeRedirects: "manual" });
   const calendar = new CalDavCalendarProvider({
     accounts: calendarAccounts,
-    bots: recall.scheduledBots,
-    participantProvider: recall.meeting.describe().id,
+    bots: configured.scheduledBots,
+    participantProvider: configured.meeting.describe().id,
     fetch: (url, init) => safeFetch(url, init),
   });
-  return { meeting: recall.meeting, calendar };
+  return { meeting: configured.meeting, calendar };
+}
+
+async function configuredMeeting(
+  provider: "recall" | "attendee",
+  source: NodeJS.ProcessEnv,
+  useIntegratedCalendar: boolean,
+) {
+  if (provider === "attendee") {
+    const { configuredAttendeeMeeting } = await import(
+      "../providers/meeting/attendee/configuration.js"
+    );
+    return configuredAttendeeMeeting(source, useIntegratedCalendar);
+  }
+  const { configuredRecallMeeting } = await import("../providers/meeting/recall/configuration.js");
+  return configuredRecallMeeting(source, useIntegratedCalendar);
 }
 
 export function configuredMeetingSpaces(provider: MeetingProvider, source = process.env) {

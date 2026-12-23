@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { MeetingJoinRequest, MeetingObservation, MeetingProvider } from "@rakazo/adapter-kit";
-import { MeetingJoinRejected, RetryJobLaterError } from "@rakazo/adapter-kit";
-import type { MeetingAttendance, MeetingAttendee, MeetingTurn } from "@rakazo/contracts";
+import { MeetingJoinRejected } from "@rakazo/adapter-kit";
+import type { MeetingAttendance, MeetingTurn } from "@rakazo/contracts";
 import {
   cancelResponseBody,
   parseRetryAfter,
@@ -10,13 +10,9 @@ import {
   readBoundedJsonResponse,
 } from "@rakazo/core";
 import { z } from "zod";
-
-export function checkReservationRetry(response: Response) {
-  if (response.status === 401 || response.status === 403) throw new RetryJobLaterError(60_000);
-  if (response.status === 429 || response.status === 507) {
-    throw new RetryJobLaterError(parseRetryAfter(response.headers.get("retry-after")) ?? 30_000);
-  }
-}
+import { meetingAttendance } from "../../../meetings/meeting-attendance.js";
+import { checkReservationRetry } from "../../../meetings/meeting-reservation-retry.js";
+import { meetingRecordingNotice } from "../../../meetings/recording-notice.js";
 
 const id = z.string().uuid();
 const date = z.iso.datetime({ offset: true }).transform((value) => new Date(value));
@@ -91,8 +87,6 @@ const participantEvents = z.array(
     timestamp: z.object({ relative: z.number() }),
   }),
 );
-const MAX_ATTENDEES = 1000;
-const MAX_INTERVALS = 100;
 // Inside the caller's deadline, so an unfinished artifact reads as not ready instead of aborting.
 const ATTENDANCE_WAIT_MS = 6_000;
 const ATTENDANCE_POLL_MS = 1_000;
@@ -106,9 +100,6 @@ const MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024;
 
 export function buildRecallBotConfig(input: MeetingJoinRequest) {
   const liveVoice = Boolean(input.mediaUrl && input.liveVoice);
-  const recordingNotice = "Bounce Bot is capturing audio to create a meeting transcript.";
-  const liveNotice =
-    " If enabled, it also processes speech in real time with AI services and may reply aloud when addressed by name.";
   return {
     meeting_url: input.meetingUrl,
     bot_name: input.botName.slice(0, 100),
@@ -116,7 +107,7 @@ export function buildRecallBotConfig(input: MeetingJoinRequest) {
     chat: {
       on_bot_join: {
         send_to: "everyone",
-        message: liveVoice ? recordingNotice + liveNotice : recordingNotice,
+        message: meetingRecordingNotice(liveVoice),
       },
     },
     ...(input.mediaUrl
@@ -529,75 +520,10 @@ export function verifyRecallSignature(
   });
 }
 
-/**
- * Joins and leaves per participant id, so two people with one display name, or one person who
- * rejoined, stay apart. A leave as someone's first event means they were there before the
- * recording began.
- */
 export function recallAttendance(
   people: z.infer<typeof participants>,
   events: z.infer<typeof participantEvents>,
   selfName?: string,
-): MeetingAttendance {
-  let complete = true;
-  const roster = new Set(people.map(({ id }) => id));
-  const intervals = new Map<number, MeetingAttendee["intervals"]>();
-  const ordered = [...events].sort((a, b) => a.timestamp.relative - b.timestamp.relative);
-  for (const { action, participant, timestamp } of ordered) {
-    if (action !== "join" && action !== "leave") continue;
-    if (!roster.has(participant.id)) {
-      complete = false;
-      continue;
-    }
-    const at = Math.max(0, Math.round(timestamp.relative * SECOND));
-    const list = intervals.get(participant.id) ?? [];
-    intervals.set(participant.id, list);
-    const open = list.at(-1);
-    if (action === "join") {
-      if (!open || open.leftMs !== undefined) list.push({ joinedMs: at });
-    } else if (open && open.leftMs === undefined) open.leftMs = at;
-    else if (!open) list.push({ joinedMs: 0, leftMs: at });
-  }
-  const self = selfName && botSeat(people, intervals, selfName);
-  const attendees: MeetingAttendee[] = [];
-  for (const person of people) {
-    if (person.id === BOT_OUTPUT_SPEAKER_ID || person.id === self) continue;
-    const name = person.name?.trim();
-    if (!name) {
-      complete = false;
-      continue;
-    }
-    const stays = intervals.get(person.id) ?? [];
-    // Without a join or leave the provider never said when they were in the call.
-    if (!stays.length || stays.length > MAX_INTERVALS) complete = false;
-    attendees.push({
-      name: name.slice(0, 256),
-      ...(person.is_host && { host: true }),
-      intervals: stays.slice(0, MAX_INTERVALS),
-    });
-  }
-  attendees.sort(
-    (a, b) => (a.intervals[0]?.joinedMs ?? Infinity) - (b.intervals[0]?.joinedMs ?? Infinity),
-  );
-  if (attendees.length > MAX_ATTENDEES) complete = false;
-  return { attendees: attendees.slice(0, MAX_ATTENDEES), complete };
-}
-
-/**
- * The provider marks no participant as a bot, so the bot is the earliest to join under its own
- * name; anyone else with that name is a person and stays.
- */
-function botSeat(
-  people: z.infer<typeof participants>,
-  intervals: Map<number, MeetingAttendee["intervals"]>,
-  selfName: string,
 ) {
-  const joined = (id: number) => intervals.get(id)?.[0]?.joinedMs ?? Infinity;
-  return people
-    .filter(({ name }) => name?.trim() === selfName)
-    .reduce<number | undefined>(
-      (earliest, { id }) =>
-        earliest === undefined || joined(id) < joined(earliest) ? id : earliest,
-      undefined,
-    );
+  return meetingAttendance(people, events, { selfName, skipId: BOT_OUTPUT_SPEAKER_ID });
 }

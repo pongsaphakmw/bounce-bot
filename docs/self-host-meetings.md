@@ -6,7 +6,9 @@ For new joins from updated clients, the speaker-labeled transcript is shared wit
 
 ## Configure a deployment
 
-If **Meetings** only shows **Record in-person meeting**, check the meeting provider and Space access below. Local recording uses the microphone. Its captions use [Voice settings](./self-host-models.md#voice). Joining a Google Meet, Zoom or Teams link requires a separate meeting provider. Calendar access is optional.
+If **Meetings** only shows **Record in-person meeting**, check the meeting provider and Space access below. Local recording uses the microphone. Its captions use [Voice settings](./self-host-models.md#voice). Joining a Google Meet, Zoom or Teams link requires a separate meeting provider: [Recall.ai](#recallai), a hosted service, or [Attendee](#attendee-on-your-own-server), which you run. Calendar access is optional.
+
+### Recall.ai
 
 1. Create a Recall.ai workspace and find its region and API key. The workspace pays for capture and transcription by the minute.
 2. Add a status webhook at `https://api.example.com/api/meetings/events`, replacing the example origin with your [public API origin](./self-host-webhooks.md). Subscribe to bot lifecycle events, `recording.done`, `recording.failed`, `transcript.done` and `transcript.failed`. Copy the signing secret.
@@ -27,7 +29,38 @@ Recreate the API and worker with the updated environment (for Compose, run `dock
 
 Each Space can use or reserve up to 20 meetings per UTC day. A meeting can record for up to two hours.
 
-The server configures audio-only capture and 24-hour provider retention. Once Rakazo imports the transcript it requests removal of the provider copy of the recording. Rakazo stores the transcript under the Space's content-encryption policy.
+With Recall.ai the server configures audio-only capture and 24-hour provider retention. Once Rakazo imports the transcript it requests removal of the provider copy of the recording. Rakazo stores the transcript under the Space's content-encryption policy.
+
+### Attendee on your own server
+
+[Attendee](https://github.com/attendee-labs/attendee) is a meeting bot server you host. It is a separate project under its own license (Elastic License 2.0).
+
+1. Run Attendee following its instructions, create a project, and create an API key.
+2. In the project's webhook settings, add `https://api.example.com/api/meetings/events` with the `bot.state_change` trigger, replacing the example origin with your [public API origin](./self-host-webhooks.md). Copy the webhook secret. If that origin is private, Attendee must be configured to allow it.
+3. Set these on both the API and worker, then recreate them.
+
+| Setting                  | Value                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------- |
+| `MEETING_PROVIDER`       | `attendee`                                                                   |
+| `MEETING_API_URL`        | Attendee's origin, such as `https://attendee.example.com`.                   |
+| `MEETING_API_KEY`        | The Attendee API key.                                                        |
+| `MEETING_WEBHOOK_SECRET` | The webhook secret, as Attendee shows it.                                    |
+| `MEETING_SPACE_IDS`      | Use `*` for every Space or list Space IDs. Leave empty for no access.        |
+| `MEETING_TRANSCRIPTION`  | Optional JSON object sent as Attendee's `transcription_settings` on each bot. |
+
+The API key travels to `MEETING_API_URL`, so it must use HTTPS. For a server on a network you trust, set `MEETING_API_ALLOW_INSECURE_HTTP=true`; loopback addresses need no setting. `MEETING_REGION` and `MEETING_WEBHOOK_SIGNATURE` are not used.
+
+Without `MEETING_TRANSCRIPTION`, Attendee chooses: the platform's captions for Google Meet and Teams, in the language the platform picks, and Deepgram for Zoom, which needs a Deepgram key in the Attendee project. With the branded camera on, Zoom uses captions too.
+
+For the [branded camera and live voice](#add-the-branded-camera-and-live-voice), enable voice agents in Attendee (`ENABLE_VOICE_AGENTS=true`) and run its webpage streamer service. If Attendee limits voice agent addresses, allow your `MEETING_PUBLIC_ORIGIN`.
+
+Zoom needs your own Zoom app configured in Attendee. Joining meetings hosted by other Zoom accounts also needs Zoom's approval of that app.
+
+Calendar scheduling works with [CalDAV](#use-a-caldav-calendar-instead). Google Calendar is not available with Attendee.
+
+The bot waits three minutes to be admitted, records audio only and stays at most two hours. It leaves soon after everyone else has left. If nobody ever joins, it leaves after about 13 minutes of silence, which also applies to a meeting that stays silent that long.
+
+Attendee keeps meeting data until it is deleted. Rakazo asks it to delete a bot's recording, transcript and participants after importing the transcript, or when transcription fails. Attendee keeps each bot's record, including the meeting link. Data from a meeting that never finishes importing, for example because its bot crashed or was deleted in Rakazo mid-call, stays until you remove it in Attendee.
 
 ## Test without joining an external meeting
 
@@ -59,7 +92,7 @@ In a bot's **Meetings** view, open **Auto-join calendar meetings**, connect Goog
 
 ### Use a CalDAV calendar instead
 
-Members whose meetings live in iCloud, Fastmail, Nextcloud, or another CalDAV server can connect that calendar instead of Google Calendar. Set `MEETING_CALENDAR_PROVIDER=caldav` on the API and worker, with `MEETING_PROVIDER=recall` and the same `MEETING_SIGNING_KEY`. The Google OAuth settings and calendar webhook are not used.
+Members whose meetings live in iCloud, Fastmail, Nextcloud, or another CalDAV server can connect that calendar instead of Google Calendar. Set `MEETING_CALENDAR_PROVIDER=caldav` on the API and worker, with `MEETING_PROVIDER` set to `recall` or `attendee` and the same `MEETING_SIGNING_KEY`. The Google OAuth settings and calendar webhook are not used.
 
 In **Auto-join calendar meetings**, each member enters the server's CalDAV address, their username, and an app password created for Rakazo. For iCloud, the address is `https://caldav.icloud.com` and the username is the Apple Account email; create the app password at [account.apple.com](https://account.apple.com) under **Sign-In and Security**. Rakazo checks the account, then stores the address, username, and app password on the calendar connection, sealed with `ENCRYPTION_KEY`. Disconnecting deletes them, and revoking the app password disconnects the calendar at the next check.
 

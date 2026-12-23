@@ -625,6 +625,12 @@ export class MeetingService {
       deadline && row.transcriptId
         ? { id: row.transcriptId, ready: await provider.transcriptReady(row.transcriptId, signal) }
         : await provider.requestTranscript(row.recordingId, signal);
+    if ("failed" in artifact && artifact.failed) {
+      // Removed now, since a provider the operator hosts may keep it forever.
+      await this.cleanupRecording(row, signal);
+      await this.finish(row, "failed", errors.transcript);
+      return;
+    }
     if (!artifact.ready) {
       if (deadline) {
         await this.finish(row, "failed", errors.transcript);
