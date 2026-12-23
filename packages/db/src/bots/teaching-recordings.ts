@@ -1,5 +1,6 @@
 import type { RealtimeFanout } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
+import { sliceGraphemes } from "@rakazo/contracts";
 import type { TeachRecordingEvent, TeachSnapshot } from "@rakazo/core";
 import { buildPlaybookFromRecording } from "@rakazo/core";
 import type { Prisma, PrismaClient } from "../database/client.js";
@@ -78,7 +79,7 @@ export async function draftTeachingRecordingInTransaction(
     payload: { skillId: skill.id, reason: input.reason },
   });
   // The draft card posts with the draft, so no way of ending a recording can leave it unposted.
-  const name = skill.name || skill.goal.slice(0, 80);
+  const name = skill.name || sliceGraphemes(skill.goal, 80);
   const blocks: MessageBlock[] = [
     { kind: "skill_draft", skillId: skill.id, name, goal: skill.goal, playbook, status: "draft" },
   ];

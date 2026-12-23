@@ -4,6 +4,7 @@ import {
   peerReceiptMarksUnread,
   ReplyPreviewSchema,
   ReplyQuotesSchema,
+  sliceGraphemes,
 } from "@rakazo/contracts";
 import { isQuestionAskBlock } from "../asks/ask-kind.js";
 import { displayName } from "../bots/display-name.js";
@@ -33,14 +34,13 @@ export function quotableTextBlocks(
 
 const REPLY_LINE_BREAK = /\r\n?|\n/u;
 
-/** The first nonblank reply line, capped without splitting a surrogate pair. */
+/** The first nonblank reply line, capped without splitting a character. */
 export function compactReplyExcerpt(text: string): string {
   const first = text
     .split(REPLY_LINE_BREAK)
     .map((line) => line.trim())
     .find(Boolean);
-  const excerpt = (first ?? "").slice(0, 280);
-  return /[\uD800-\uDBFF]$/u.test(excerpt) ? excerpt.slice(0, -1) : excerpt;
+  return sliceGraphemes(first ?? "", 280);
 }
 
 type ReplyMetadata = {

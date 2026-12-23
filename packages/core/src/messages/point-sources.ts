@@ -1,8 +1,7 @@
 import type { PointSourceBlock, PointSourceInput } from "@rakazo/contracts";
-import { POINT_SOURCE_MAX } from "@rakazo/contracts";
+import { POINT_SOURCE_MAX, sliceGraphemes } from "@rakazo/contracts";
 import { looksLikeCredential } from "../agent-import/credentials.js";
 import { ClientError } from "../primitives/client-error.js";
-import { sliceWellFormed } from "../primitives/utf8.js";
 import { stripDirectionalControls } from "./text-safety.js";
 
 export class PointSourceRefusedError extends ClientError {
@@ -29,7 +28,7 @@ function clean(value: string | undefined, max: number, oneLine = false): string 
         .join("\n")
         .replace(/\n{3,}/g, "\n\n");
   if (looksLikeCredential(shaped)) throw new PointSourceRefusedError();
-  const trimmed = sliceWellFormed(shaped.trim(), max).trim();
+  const trimmed = sliceGraphemes(shaped.trim(), max).trim();
   return trimmed || undefined;
 }
 

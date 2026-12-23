@@ -1424,6 +1424,9 @@ importers:
       '@orpc/contract':
         specifier: 1.17.4
         version: 1.17.4(@opentelemetry/api@1.10.0)
+      unicode-segmenter:
+        specifier: 0.17.3
+        version: 0.17.3
       zod:
         specifier: 4.6.7
         version: 4.6.7

@@ -4,6 +4,7 @@ import { ThreadGoalSchema } from "../goals/goals.js";
 import { Id } from "../ids.js";
 import { RunSchema } from "../runs/runs.js";
 import { GroupMemberSchema } from "../spaces/groups.js";
+import { sliceGraphemes } from "../text/graphemes.js";
 import { ThreadMessageSchema } from "./thread-message.js";
 
 /** A run alert the server also pushes to phones, already filtered by the chat's mute settings. */
@@ -38,11 +39,9 @@ export function messageTextFits(text: string): boolean {
   return text.length <= THREAD_MESSAGE_TEXT_MAX_LENGTH;
 }
 
-/** Cap an excerpt at the quote limit without splitting a surrogate pair. */
+/** Cap an excerpt at the quote limit without splitting a character. */
 export function truncateReplyQuote(value: string): string {
-  const truncated = value.slice(0, REPLY_QUOTE_MAX_LENGTH);
-  const last = truncated.charCodeAt(truncated.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? truncated.slice(0, -1) : truncated;
+  return sliceGraphemes(value, REPLY_QUOTE_MAX_LENGTH);
 }
 
 export const ThreadMessagePageSchema = z.object({

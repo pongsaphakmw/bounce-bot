@@ -1,5 +1,4 @@
-import { ATTACHMENT_MAX_BYTES, artifactPreviewKind } from "@rakazo/contracts";
-import { truncatePlainText } from "@rakazo/core";
+import { ATTACHMENT_MAX_BYTES, artifactPreviewKind, sliceGraphemes } from "@rakazo/contracts";
 import type { File } from "expo-file-system";
 import { FileMode } from "expo-file-system";
 
@@ -20,9 +19,7 @@ const TEXT_PREVIEW_MAX_BYTES = 4 * TEXT_PREVIEW_LIMIT;
 
 async function readTextPreview(file: File): Promise<string> {
   const text = file.size > TEXT_PREVIEW_MAX_BYTES ? await readStart(file) : await file.text();
-  return text.length > TEXT_PREVIEW_LIMIT
-    ? `${truncatePlainText(text, TEXT_PREVIEW_LIMIT)}\n…`
-    : text;
+  return text.length > TEXT_PREVIEW_LIMIT ? `${sliceGraphemes(text, TEXT_PREVIEW_LIMIT)}\n…` : text;
 }
 
 async function readStart(file: File): Promise<string> {

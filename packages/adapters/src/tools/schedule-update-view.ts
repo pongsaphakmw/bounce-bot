@@ -1,6 +1,6 @@
 import type { RoutineApprovalChange } from "@rakazo/contracts";
-import { RoutineApprovalField } from "@rakazo/contracts";
-import { formatCron, redactSecrets, sliceWellFormed } from "@rakazo/core";
+import { RoutineApprovalField, sliceGraphemes } from "@rakazo/contracts";
+import { formatCron, redactSecrets } from "@rakazo/core";
 import type { routineEventsView } from "../routines/routine-triggers.js";
 import { localDateTime } from "../runs/assembly/current-time.prompt.js";
 
@@ -80,7 +80,7 @@ export function routineApprovalChanges(
         // Redact the whole value before clipping it, so a secret crossing the boundary stays hidden.
         before:
           field === "prompt" && typeof before === "string" && before.length > CARD_BEFORE_PROMPT_MAX
-            ? `${sliceWellFormed(before, CARD_BEFORE_PROMPT_MAX)}…`
+            ? `${sliceGraphemes(before, CARD_BEFORE_PROMPT_MAX)}…`
             : before,
         after: clean(change.after),
       },

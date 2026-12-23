@@ -1,5 +1,6 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { SkillPlaybook } from "@rakazo/contracts";
+import { sliceGraphemes } from "@rakazo/contracts";
 import { formatSkillRunPrompt } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging/best-effort";
 import { Button, Field, FieldGroup, FieldLabel, Input, Textarea } from "@rakazo/ui-web";
@@ -104,7 +105,7 @@ export function SkillDraftCard({
   const testDraft = () => persist(() => rpc.skills.testRun({ skillId: block.skillId }));
 
   // A blank name keeps the saved one, as the server does.
-  const skillName = name.trim() || block.name || block.goal.slice(0, 80);
+  const skillName = name.trim() || block.name || sliceGraphemes(block.goal, 80);
   const goal = block.goal.trim();
   const steps = playbook.steps.filter((step) => step.trim() !== "");
   const moreSteps = steps.length - VISIBLE_STEPS;

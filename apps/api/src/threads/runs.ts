@@ -5,7 +5,7 @@ import type {
   RunStatus,
   RunTrigger,
 } from "@rakazo/contracts";
-import { MessageBlock } from "@rakazo/contracts";
+import { MessageBlock, sliceGraphemes } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
@@ -15,7 +15,6 @@ import {
   HELPER_RESULT_TRIGGER,
   isRunWaitingOnUser,
   plainTextFromMarkdown,
-  truncatePlainText,
   WAITING_ON_USER_RUN_STATUSES,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
@@ -47,7 +46,7 @@ const TERMINAL_STATUSES = ["completed", "failed", "cancelled"] as const;
 function promptSnippet(prompt: string, max = 120): string {
   const oneLine = prompt.replace(/\s+/g, " ").trim();
   if (oneLine.length <= max) return oneLine;
-  return `${truncatePlainText(oneLine, max - 1)}…`;
+  return `${sliceGraphemes(oneLine, max - 1)}…`;
 }
 
 export function activityPreview(

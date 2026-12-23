@@ -5,6 +5,7 @@ import {
   BOT_INSTRUCTIONS_MAX_LENGTH,
   draftBatchEntry,
   OutgoingDraft,
+  sliceGraphemes,
   TEAM_CHAT_RULES_MAX_LENGTH,
 } from "@rakazo/contracts";
 import {
@@ -16,7 +17,6 @@ import {
   redactSecrets,
   SITE_SENDING_TOOLS,
   sanitizeMessagingLabel,
-  sliceWellFormed,
   toolAllowsStandingApproval,
 } from "@rakazo/core";
 import { urlSite } from "@rakazo/core/egress";
@@ -637,7 +637,7 @@ function pickScopeLabel(args: Record<string, unknown>): string | undefined {
 }
 
 export function truncate(value: string, maxLength: number): string {
-  return value.length > maxLength ? `${sliceWellFormed(value, maxLength)}…` : value;
+  return value.length > maxLength ? `${sliceGraphemes(value, maxLength)}…` : value;
 }
 
 function screenActionLine(value: unknown): string {

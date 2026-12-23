@@ -1,10 +1,6 @@
 import type { SearchHit } from "@rakazo/contracts";
-import { SEARCH_QUERY_MAX_LENGTH } from "@rakazo/contracts";
-import {
-  plainTextFromMarkdown,
-  textBoundary,
-  truncatePlainText,
-} from "../messages/markdown-plain.js";
+import { graphemeBoundary, SEARCH_QUERY_MAX_LENGTH, sliceGraphemes } from "@rakazo/contracts";
+import { plainTextFromMarkdown } from "../messages/markdown-plain.js";
 import { sliceWellFormed } from "./slice-well-formed.js";
 
 /** The exact query the server receives after trimming and safely cutting the raw input. */
@@ -122,12 +118,16 @@ export function originalLowercaseOffset(text: string, lower: string, index: numb
 /** 按 UTF-16 长度生成搜索摘要，保持原有匹配逻辑并避免在边界切断代理对。 */
 export function snippetAroundMatch(text: string, query: string, maxLen = 120): string {
   const q = query.trim().toLowerCase();
-  if (!q) return truncatePlainText(text, maxLen);
+  if (!q) return sliceGraphemes(text, maxLen);
   const lower = text.toLowerCase();
   const originalIndex = originalLowercaseOffset(text, lower, lower.indexOf(q));
-  if (originalIndex < 0) return truncatePlainText(text, maxLen);
-  const start = wordStart(text, textBoundary(text, Math.max(0, originalIndex - 40)), originalIndex);
-  const end = textBoundary(text, Math.min(text.length, start + maxLen));
+  if (originalIndex < 0) return sliceGraphemes(text, maxLen);
+  const start = wordStart(
+    text,
+    graphemeBoundary(text, Math.max(0, originalIndex - 40)),
+    originalIndex,
+  );
+  const end = graphemeBoundary(text, start + maxLen);
   const prefix = start > 0 ? "…" : "";
   const suffix = end < text.length ? "…" : "";
   return `${prefix}${text.slice(start, end)}${suffix}`;
