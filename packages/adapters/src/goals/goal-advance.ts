@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { AgentRunRequest, BackgroundJobAttempt } from "@rakazo/adapter-kit";
 import { goalAdvanceJobKey, RetryJobLaterError } from "@rakazo/adapter-kit";
 import type { GoalPauseReason } from "@rakazo/contracts";
+import { sliceGraphemes } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
@@ -405,7 +406,7 @@ async function notifyGoal(
           : notice === "failed"
             ? `${name} could not meet the goal`
             : `${name} paused the goal`,
-      body: goal.condition.slice(0, 200),
+      body: sliceGraphemes(goal.condition, 200),
       botId: goal.botId,
       threadId: goal.threadId,
       runId,

@@ -18,6 +18,7 @@ import {
   canonicalPiProviderId,
   RoutineEmailSendersSchema,
   RoutineEventFiltersSchema,
+  sliceGraphemes,
 } from "@rakazo/contracts";
 import type { SkillRecord } from "@rakazo/core";
 import {
@@ -464,7 +465,7 @@ export async function manualRoutineInstructions(
   );
   if (!match) return snapshot;
   const instructions = formatSkillRunPrompt(
-    match.name || match.goal.slice(0, 80),
+    match.name || sliceGraphemes(match.goal, 80),
     parsePlaybook(match.playbook),
   );
   return { ...snapshot, prompt: `${instructions}\n\n${snapshot.prompt}` };

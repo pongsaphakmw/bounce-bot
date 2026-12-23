@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { ReplyPreview, ReplyQuote } from "@rakazo/contracts";
+import { sliceGraphemes } from "@rakazo/contracts";
 import { isPageOriginReply, replyLineLabel } from "@rakazo/core";
 import { typeScale } from "@rakazo/ui-tokens";
 import { useState } from "react";
@@ -92,7 +93,7 @@ export function QuoteLines({
 function QuoteLine({ quote, color, onJump, actionProps }: QuoteProps & { quote: ReplyQuote }) {
   const [expanded, setExpanded] = useState(false);
   const preview = quote.quote.replace(/\s+/gu, " ");
-  const excerpt = preview.slice(0, 120);
+  const excerpt = sliceGraphemes(preview, 120);
   return (
     <View style={{ gap: 5 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>

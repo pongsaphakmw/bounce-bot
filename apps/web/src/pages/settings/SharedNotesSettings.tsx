@@ -1,6 +1,7 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { ORPCError } from "@orpc/client";
 import type { MemoryDocument } from "@rakazo/contracts";
+import { sliceGraphemes } from "@rakazo/contracts";
 import { isDeletableMemoryDocument } from "@rakazo/contracts/bot-memory";
 import { fetchFresh, writeSaved } from "@rakazo/core/query";
 import { Button, FormActions, SectionHeading, Skeleton, Textarea } from "@rakazo/ui-web";
@@ -59,7 +60,7 @@ function memoryPreviewLine(content: string): string | null {
     const line = content.slice(start, Math.min(sliceEnd, start + PREVIEW_MAX_LENGTH + 64)).trim();
     if (line && !line.startsWith("#")) {
       return line.length > PREVIEW_MAX_LENGTH
-        ? `${line.slice(0, PREVIEW_MAX_LENGTH).trimEnd()}…`
+        ? `${sliceGraphemes(line, PREVIEW_MAX_LENGTH).trimEnd()}…`
         : line;
     }
     if (end === -1) break;

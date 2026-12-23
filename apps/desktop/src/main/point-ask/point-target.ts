@@ -1,11 +1,6 @@
 import type { PointSourceInput, PointSourceRole } from "@rakazo/contracts";
-import { POINT_SOURCE_MAX } from "@rakazo/contracts";
-import {
-  isPrivateSurface,
-  PointSourceRefusedError,
-  pointSourceBlocks,
-  sliceWellFormed,
-} from "@rakazo/core";
+import { POINT_SOURCE_MAX, sliceGraphemes } from "@rakazo/contracts";
+import { isPrivateSurface, PointSourceRefusedError, pointSourceBlocks } from "@rakazo/core";
 import { looksLikeCredential } from "@rakazo/core/credentials";
 import type { Point, Rect } from "./point-geometry.js";
 import { clipTo, contains } from "./point-geometry.js";
@@ -130,7 +125,7 @@ function oneLine(value: string | undefined): string {
 function shortLabel(value: string, max: number): string {
   const text = oneLine(value);
   if (text.length <= max) return text;
-  const cut = sliceWellFormed(text, max - 1);
+  const cut = sliceGraphemes(text, max - 1);
   const space = cut.lastIndexOf(" ");
   return `${space > max / 2 ? cut.slice(0, space) : cut}…`;
 }

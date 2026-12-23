@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ReplyPreview, ReplyQuote, ThreadMessage } from "@rakazo/contracts";
+import { sliceGraphemes } from "@rakazo/contracts";
 import {
   formatTimeSeparator,
   isPageOriginReply,
@@ -173,7 +174,7 @@ export function ReplyLine({
     photo: t`Photo`,
     attachment: t`Attachment`,
   });
-  const excerpt = text.replace(/\s+/gu, " ").slice(0, 120);
+  const excerpt = sliceGraphemes(text.replace(/\s+/gu, " "), 120);
   // The wrapper aligns in the frame's direction; the quote keeps its own text direction.
   return (
     <div className={cn("flex", message.role === "user" && "justify-end")}>

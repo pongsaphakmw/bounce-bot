@@ -8,7 +8,7 @@ import type {
   NotificationProvider,
 } from "@rakazo/adapter-kit";
 import { pushReceiptJob } from "@rakazo/adapter-kit";
-import { chatAlertNeedsAttention } from "@rakazo/contracts";
+import { chatAlertNeedsAttention, sliceGraphemes } from "@rakazo/contracts";
 import { ResponseTooLargeError, readResponseWithin, settleWithTimeout } from "@rakazo/core";
 import { bestEffort, getLogger } from "@rakazo/logging";
 import type { IncomingCallPush, VoipPushProvider } from "../calls/apns-voip.js";
@@ -614,7 +614,8 @@ function errorMessage(error: unknown): string {
 
 export function capped(text: string, maxChars: number): string {
   const chars = Array.from(text);
-  return chars.length <= maxChars ? text : `${chars.slice(0, maxChars - 1).join("")}…`;
+  if (chars.length <= maxChars) return text;
+  return `${sliceGraphemes(text, chars.slice(0, maxChars - 1).join("").length)}…`;
 }
 
 async function readExpoPushBody(response: Response, signal: AbortSignal): Promise<unknown> {

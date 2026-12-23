@@ -7,6 +7,7 @@ import type {
 } from "@rakazo/adapter-kit";
 import { skillTeachingExpireJobKey } from "@rakazo/adapter-kit";
 import type { Actor, MessageBlock, TaughtSkill } from "@rakazo/contracts";
+import { sliceGraphemes } from "@rakazo/contracts";
 import type { SkillPlaybook, TeachRecordingEvent, TeachSnapshot } from "@rakazo/core";
 import {
   buildPlaybookFromRecording,
@@ -308,7 +309,7 @@ function skillDraftBlocks(skill: TaughtSkillRow): MessageBlock[] {
     {
       kind: "skill_draft",
       skillId: skill.id,
-      name: skill.name || skill.goal.slice(0, 80),
+      name: skill.name || sliceGraphemes(skill.goal, 80),
       goal: skill.goal,
       playbook: parsePlaybook(skill.playbook),
       status: "draft",
@@ -392,7 +393,7 @@ async function emitSkillDraftMessages(
       threadId,
       botId: skill.botId,
       type: "skill.draft.created",
-      payload: { skillId: skill.id, name: skill.name || skill.goal.slice(0, 80) },
+      payload: { skillId: skill.id, name: skill.name || sliceGraphemes(skill.goal, 80) },
     });
     return draftEvent.seq;
   });

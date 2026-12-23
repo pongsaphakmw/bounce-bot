@@ -1,5 +1,6 @@
 import type { NotificationMessage } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
+import { sliceGraphemes } from "@rakazo/contracts";
 import {
   abortableDelay,
   BACKGROUND_HELPER_TRIGGER,
@@ -8,7 +9,6 @@ import {
   plainTextFromMarkdown,
   redactSecrets,
   truncatedPlainText,
-  truncatePlainText,
 } from "@rakazo/core";
 import type { PrismaClient, ThreadEvents } from "@rakazo/db";
 import {
@@ -469,8 +469,8 @@ export async function publishChatAlert(
   try {
     await events.publishChatAlert(run.userId, {
       kind: message.kind,
-      title: truncatePlainText(message.title, COMPLETION_NOTIFICATION_MAX_CHARS),
-      body: truncatePlainText(message.body, COMPLETION_NOTIFICATION_MAX_CHARS),
+      title: sliceGraphemes(message.title, COMPLETION_NOTIFICATION_MAX_CHARS),
+      body: sliceGraphemes(message.body, COMPLETION_NOTIFICATION_MAX_CHARS),
       spaceId: run.spaceId,
       botId: message.botId,
       threadId: message.threadId,
@@ -507,10 +507,7 @@ export function completionNotificationPreview(text: string): string {
 export function secretAskNotification(botName: string, label: string, runSecrets: string[]) {
   // Strip and redact before shortening so no protected value is left half-shown.
   const text = plainTextFromMarkdown(redactSecrets(label, runSecrets), { maxSource: Infinity });
-  const body = truncatePlainText(
-    redactSecrets(text, runSecrets),
-    COMPLETION_NOTIFICATION_MAX_CHARS,
-  );
+  const body = sliceGraphemes(redactSecrets(text, runSecrets), COMPLETION_NOTIFICATION_MAX_CHARS);
   return { title: `${botName} needs an answer`, body };
 }
 

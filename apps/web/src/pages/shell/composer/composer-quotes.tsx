@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ThreadMessage } from "@rakazo/contracts";
-import { REPLY_QUOTE_COMMENT_MAX_LENGTH } from "@rakazo/contracts";
+import { REPLY_QUOTE_COMMENT_MAX_LENGTH, sliceGraphemes } from "@rakazo/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@rakazo/ui-web";
 import { Textarea } from "@rakazo/ui-web/components/ui/textarea";
 import { Pencil, TextQuote, X } from "lucide-react";
@@ -55,7 +55,7 @@ function Citation({
 }: Props & { index: number }) {
   const { t } = useLingui();
   const quote = quotes[index]!;
-  const excerpt = quote.text.replace(/\s+/gu, " ").slice(0, 120);
+  const excerpt = sliceGraphemes(quote.text.replace(/\s+/gu, " "), 120);
   const id = useId();
   const [open, setOpen] = useState(index === quotes.length - 1 && quote.autoOpen !== false);
   // A new citation has no saved version. Cancel removes it, or restores an edit.

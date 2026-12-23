@@ -1,5 +1,4 @@
-import { BOT_SECTION_NAME_MAX_LENGTH } from "@rakazo/contracts";
-import { truncatePlainText } from "@rakazo/core";
+import { BOT_SECTION_NAME_MAX_LENGTH, sliceGraphemes } from "@rakazo/contracts";
 import { Alert } from "react-native";
 
 /**
@@ -22,7 +21,7 @@ export function promptSectionName(input: {
         text: input.submitLabel,
         onPress: (value?: string) => {
           const text = value?.trim() ?? "";
-          const name = truncatePlainText(text, BOT_SECTION_NAME_MAX_LENGTH).trimEnd();
+          const name = sliceGraphemes(text, BOT_SECTION_NAME_MAX_LENGTH).trimEnd();
           if (name && name !== input.defaultValue) input.onSubmit(name);
         },
       },

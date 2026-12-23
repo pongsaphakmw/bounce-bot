@@ -25,6 +25,7 @@ import {
   CALENDAR_TITLE_MAX_LENGTH,
   isValidTimeZone,
   mcpServerConnection,
+  sliceGraphemes,
 } from "@rakazo/contracts";
 import { ClientError, mapConcurrent, truncatePlainText } from "@rakazo/core";
 import type { CalendarOwner, McpServer, PrismaClient } from "@rakazo/db";
@@ -239,7 +240,7 @@ export class ConnectedCalendars {
     const source = {
       source: "connector" as const,
       connectorId: row.id,
-      name: truncatePlainText(row.name, MAX_NAME_LENGTH),
+      name: sliceGraphemes(row.name, MAX_NAME_LENGTH),
     };
     if (listed.status !== "ok") return { ...source, status: listed.status, calendars: [] };
     return {
@@ -275,7 +276,7 @@ export class ConnectedCalendars {
       .slice(0, MAX_CALENDARS)
       .map((calendar) => ({
         calendarId: calendar.calendarId,
-        name: truncatePlainText(calendar.name, MAX_NAME_LENGTH),
+        name: sliceGraphemes(calendar.name, MAX_NAME_LENGTH),
       }));
     const now = Date.now();
     for (const [stale, entry] of this.lists)
@@ -551,13 +552,13 @@ function connectorEvent(
       eventId: event.id,
       ...(occurrence ? { occurrenceStart: occurrence.start } : {}),
     },
-    title: truncatePlainText(event.title, CALENDAR_TITLE_MAX_LENGTH),
+    title: sliceGraphemes(event.title, CALENDAR_TITLE_MAX_LENGTH),
     timing:
       !timing.allDay && !isValidTimeZone(timing.timeZone)
         ? { ...timing, timeZone: place.timeZone }
         : timing,
     ...(event.location
-      ? { location: truncatePlainText(event.location, CALENDAR_LOCATION_MAX_LENGTH) }
+      ? { location: sliceGraphemes(event.location, CALENDAR_LOCATION_MAX_LENGTH) }
       : {}),
     ...(event.notes ? { notes: truncatePlainText(event.notes, CALENDAR_NOTES_MAX_LENGTH) } : {}),
     ...(occurrence ? { occurrence } : {}),

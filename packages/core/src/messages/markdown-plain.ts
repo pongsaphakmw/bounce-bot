@@ -1,4 +1,4 @@
-import { decodeHtmlEntities } from "@rakazo/contracts";
+import { decodeHtmlEntities, sliceGraphemes } from "@rakazo/contracts";
 
 const PAYLOAD_MARK = "\uE000";
 /**
@@ -220,7 +220,7 @@ function stripUnderscoreEmphasis(text: string): string {
 
 /** Strip Markdown first so truncation cannot land inside a marker. */
 export function truncatedPlainText(markdown: string, maxChars: number): string {
-  return truncatePlainText(plainTextFromMarkdown(markdown), maxChars);
+  return sliceGraphemes(plainTextFromMarkdown(markdown), maxChars);
 }
 
 /** A chat's last message as the first words of one plain line, for a chat list row. */

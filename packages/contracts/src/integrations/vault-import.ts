@@ -8,6 +8,7 @@ import {
   VaultItemTitle,
 } from "../bots/bot-secrets.js";
 import { settingsScopeInput } from "../settings-scope.js";
+import { sliceGraphemes } from "../text/graphemes.js";
 
 export const VAULT_IMPORT_FILE_LIMIT = 5_000_000;
 /** The most logins one import request sends; a larger file goes in several. */
@@ -262,7 +263,7 @@ export function vaultImportLogin(row: VaultImportRow): LoginSecretValue {
 }
 
 // 80 UTF-16 units, as a title holds, without leaving half of a character such as an emoji.
-const shortTitle = (text: string) => text.slice(0, 80).replace(/[\uD800-\uDBFF]$/, "");
+const shortTitle = (text: string) => sliceGraphemes(text, 80);
 
 /**
  * A cell may list several sites, split by commas or lines; the login is saved for the first HTTPS

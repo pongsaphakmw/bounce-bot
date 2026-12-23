@@ -50,7 +50,7 @@ import {
   vaultImportLogin,
   vaultImportOrigin,
 } from "@rakazo/contracts";
-import { ClientError, displayName } from "@rakazo/core";
+import { ClientError } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import {
   assertCanChangeBot,
@@ -83,6 +83,7 @@ import { enqueueBotIntroRun } from "../bots/bot-intro.js";
 import { validateBotModelUpdate } from "../bots/bot-model-update.js";
 import { loadBotForRemoval, memberComputersOnModeSwitch } from "../bots/bot-removal.js";
 import { anySharedAsTemplate } from "../bots/bot-template-shares.js";
+import { duplicateBotName } from "../bots/duplicate-bot-name.js";
 import {
   botEmailAddress,
   botEmailAddresses,
@@ -992,9 +993,4 @@ export function botsRoutes(ctx: RouterContext) {
       }),
     },
   };
-}
-
-function duplicateBotName(name: string) {
-  const label = displayName(name, "");
-  return label ? `${label.slice(0, 75)} copy` : "";
 }

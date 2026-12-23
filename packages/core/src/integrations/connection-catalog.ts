@@ -1,7 +1,6 @@
 import type { Connection, ConnectionCatalogItem } from "@rakazo/contracts";
-import { CONNECTION_LABEL_MAX_LENGTH } from "@rakazo/contracts";
+import { CONNECTION_LABEL_MAX_LENGTH, sliceGraphemes } from "@rakazo/contracts";
 import { abortableDelay } from "../primitives/async.js";
-import { sliceWellFormed } from "../primitives/utf8.js";
 
 export type ConnectionOwnerChoice = "me" | "organization";
 export type CatalogConnectionTarget = ConnectionOwnerChoice | { reconnectId: string };
@@ -95,7 +94,7 @@ export function isCatalogItemConnected(
 export function connectionLabelFrom(name: string, fallback: string, suffix = "") {
   const base = name.trim() || fallback.trim();
   const room = CONNECTION_LABEL_MAX_LENGTH - suffix.length;
-  return sliceWellFormed(base, room).trimEnd() + suffix;
+  return sliceGraphemes(base, room).trimEnd() + suffix;
 }
 
 /** "Gmail", then numbered accounts, skipping names already connected or authorizing. */

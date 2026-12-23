@@ -29,6 +29,7 @@ import {
   wakeRun,
 } from "@rakazo/adapters";
 import type { Actor, MessageBlock, TaughtSkill } from "@rakazo/contracts";
+import { sliceGraphemes } from "@rakazo/contracts";
 import type { SkillPlaybook, TeachRecordingEvent } from "@rakazo/core";
 import {
   ACTIVE_RUN_STATUSES,
@@ -519,7 +520,7 @@ export function createTaughtSkillsService(deps: TaughtSkillsDeps) {
           userId: actor.userId,
           ...handedOver(skill, actor),
           status: "saved",
-          name: givenName(name) ?? (skill.name.trim() || skill.goal.trim().slice(0, 80)),
+          name: givenName(name) ?? (skill.name.trim() || sliceGraphemes(skill.goal.trim(), 80)),
         },
       });
       await updateSkillDraftMessage(deps, actor, row, {

@@ -1,11 +1,11 @@
 import { createHmac } from "node:crypto";
+import { sliceGraphemes } from "@rakazo/contracts";
 import {
   ACTIVE_RUN_STATUSES,
   BACKGROUND_HELPER_TRIGGER,
   displayName,
   isBackgroundRunTrigger,
   isRunWaitingOnUser,
-  truncatePlainText,
 } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { runAsSystem } from "@rakazo/db";
@@ -627,7 +627,7 @@ export class WorkActivities {
       });
       if (text !== undefined) {
         // An empty step is the bot clearing its last one.
-        line = truncatePlainText(text.trim().replace(/\s+/g, " "), LINE_MAX_CHARS);
+        line = sliceGraphemes(text.trim().replace(/\s+/g, " "), LINE_MAX_CHARS);
         break;
       }
       if (progress.length < STEP_PAGE_SIZE) break;
