@@ -136,8 +136,11 @@ test("the chat follows your sends and a reader at the bottom, not a reader who s
     await expect(userBubble(text)).toBeInViewport();
   }
   // Replies trail the sends, and until they land the chat can be too short to scroll away in.
-  await expect(rows.last()).toContainText(/done\.[\s\S]*Earlier note 8:/, { timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  // 80 px from the end still counts as the end.
+  await expect
+    .poll(() => transcript.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(80);
   // Five lines plus the reply grow the chat well past the near-end band.
   const long = (tag: string) =>
     `work for 1 second ${tag}\nline two\nline three\nline four\nline five`;
