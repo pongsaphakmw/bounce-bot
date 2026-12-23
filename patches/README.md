@@ -93,6 +93,14 @@ SwiftUI bottom sheets request horizontal bars on the iPhone Duo outer display.
 Drop when Expo UI exposes the vertical bar behavior on the presented sheet
 content.
 
+## `domutils@4.1.2.patch`
+
+domutils 4 no longer re-exports the node guards (`isTag` and friends) from
+domhandler. css-select 5 and 6 and cheerio-select still read them from domutils,
+so every selector query threw `adapter.isTag is not a function`, including
+link previews through cheerio. The patch exports the guards again. Drop once
+those consumers move to releases built for domutils 4.
+
 ## `@daytona__sdk@0.231.0.patch`
 
 Tar 8 creates archives as Web streams. Convert the stream to a Node readable
