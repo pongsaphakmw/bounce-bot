@@ -86,6 +86,11 @@ overrides:
   engine.io@>=6 <6.6.13: 6.6.13
   # Consumers that still use tar 7 streams are patched to use the tar 8 API.
   tar@>=7 <8.0.3: 8.0.3
+  es-toolkit@>=1.26.0 <1.53.1: 1.53.1
+  parse5@>=7 <8.1.1: 8.1.1
+  plist@<5.0.1: 5.2.2
+  # domutils 4 drops the domhandler guards that css-select and cheerio-select read from it; patched back.
+  domutils@>=3 <4.1.0: 4.1.2
 
 patchedDependencies:
   "eas-cli@27.5.0": patches/eas-cli@27.5.0.patch
@@ -101,6 +106,7 @@ patchedDependencies:
   node-gyp@12.4.0: patches/node-gyp@12.4.0.patch
   react-native@0.88.2: patches/react-native@0.88.2.patch
   react-native-enriched-markdown@1.2.0: patches/react-native-enriched-markdown@1.2.0.patch
+  domutils@4.1.2: patches/domutils@4.1.2.patch
 
 # Dependency install scripts run only when listed true. The false entries are
 # no-ops on supported Node versions or optional native speedups with JS fallbacks.
