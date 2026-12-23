@@ -39,13 +39,13 @@ With Recall.ai the server configures audio-only capture and 24-hour provider ret
 2. In the project's webhook settings, add `https://api.example.com/api/meetings/events` with the `bot.state_change` trigger, replacing the example origin with your [public API origin](./self-host-webhooks.md). Copy the webhook secret. If that origin is private, Attendee must be configured to allow it.
 3. Set these on both the API and worker, then recreate them.
 
-| Setting                  | Value                                                                        |
-| ------------------------ | ---------------------------------------------------------------------------- |
-| `MEETING_PROVIDER`       | `attendee`                                                                   |
-| `MEETING_API_URL`        | Attendee's origin, such as `https://attendee.example.com`.                   |
-| `MEETING_API_KEY`        | The Attendee API key.                                                        |
-| `MEETING_WEBHOOK_SECRET` | The webhook secret, as Attendee shows it.                                    |
-| `MEETING_SPACE_IDS`      | Use `*` for every Space or list Space IDs. Leave empty for no access.        |
+| Setting                  | Value                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| `MEETING_PROVIDER`       | `attendee`                                                                    |
+| `MEETING_API_URL`        | Attendee's origin, such as `https://attendee.example.com`.                    |
+| `MEETING_API_KEY`        | The Attendee API key.                                                         |
+| `MEETING_WEBHOOK_SECRET` | The webhook secret, as Attendee shows it.                                     |
+| `MEETING_SPACE_IDS`      | Use `*` for every Space or list Space IDs. Leave empty for no access.         |
 | `MEETING_TRANSCRIPTION`  | Optional JSON object sent as Attendee's `transcription_settings` on each bot. |
 
 The API key travels to `MEETING_API_URL`, so it must use HTTPS. For a server on a network you trust, set `MEETING_API_ALLOW_INSECURE_HTTP=true`; loopback addresses need no setting. `MEETING_REGION` and `MEETING_WEBHOOK_SIGNATURE` are not used.
