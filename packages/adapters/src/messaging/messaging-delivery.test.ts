@@ -3009,6 +3009,25 @@ describe("when a send fails", () => {
     expect(sendJobs(t)).toEqual([]);
   });
 
+  it("keeps the platform's reason on a message it gave up on", async () => {
+    const t = setup();
+    await t.record(threadLane("t-a"), [post("t-a", "a-1")]);
+    t.sendToThread.mockRejectedValueOnce(
+      new MessagingSendError(new Error("You have reached your monthly limit."), {
+        permanent: true,
+        retryAfterMs: null,
+        errorCode: "quota_exceeded",
+      }),
+    );
+    await t.delivery.send([threadLane("t-a")]);
+
+    expect(t.world.outbound[0]).toMatchObject({
+      status: "failed",
+      deliveryStatus: "failed",
+      deliveryErrorCode: "quota_exceeded",
+    });
+  });
+
   it("fails a team-chat reply whose workspace was removed on its first try, without retries", async () => {
     const surface = vi.fn();
     const installed = new InstalledMessagingSurface(

@@ -58,6 +58,11 @@ function isDeliveryState(value: string): value is MessagingDeliveryState {
   );
 }
 
+/** What a row given up on keeps of the platform's reason, when it named one. */
+export function failureReason(errorCode: string | undefined) {
+  return errorCode ? { deliveryStatus: "failed", deliveryErrorCode: errorCode } : {};
+}
+
 /** Outbound row status corresponding to a delivery state (`failed` fails the outbox row). */
 function outboxStatusForDelivery(state: MessagingDeliveryState): "sent" | "failed" {
   return state === "failed" ? "failed" : "sent";

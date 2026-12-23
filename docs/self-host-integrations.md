@@ -310,7 +310,7 @@ search the public directory on demand. Each service handles its own authorizatio
 
 Messaging adapters are optional. Configure credentials for the platforms you need; users link
 their own bots from **Settings → Messaging**. See [Chat apps](./messaging-apps.md) for the supported
-direct-message and group flows. Teams, WhatsApp, Feishu/Lark, and Photon are direct-message only.
+direct-message and group flows. Teams, WhatsApp, LINE, Feishu/Lark, and Photon are direct-message only.
 Slack channels use workspace installations; Telegram and iMessage through Sendblue use personal
 group linking.
 
@@ -339,6 +339,7 @@ Webhooks arrive at `/api/v1/messaging/webhook/<provider>`.
 | Telegram                    | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET_TOKEN`; `TELEGRAM_GROUPS=off` for direct chats only                                                                                                 |
 | iMessage (Photon)           | `PHOTON_PROJECT_ID`, `PHOTON_PROJECT_SECRET`; `PHOTON_WEBHOOK_SECRET` to receive by webhook instead of the stream; more projects as `PHOTON_PROJECT_ID_<NAME>` plus `PHOTON_PROJECT_SECRET_<NAME>` |
 | Feishu/Lark                 | `LARK_APP_ID`, `LARK_APP_SECRET`, `LARK_VERIFICATION_TOKEN`; `LARK_ENCRYPT_KEY` when event encryption is on; `LARK_DOMAIN` (`feishu`, the default, or `lark`)                                      |
+| LINE                        | `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_CHANNEL_SECRET` (direct messages only)                                                                                                                          |
 | Microsoft Teams             | `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_APP_TENANT_ID` (single-tenant, direct messages only)                                                                                                  |
 | Slack                       | See below                                                                                                                                                                                          |
 
@@ -375,6 +376,25 @@ To use webhooks instead, set `PHOTON_WEBHOOK_SECRET`. Each additional project us
 `PHOTON_PROJECT_ID_<NAME>` and `PHOTON_PROJECT_SECRET_<NAME>` (plus
 `PHOTON_WEBHOOK_SECRET_<NAME>` for webhooks), and appears as `photon-<name>`. On shared lines,
 the person must text first. Group chats are not supported.
+
+### LINE
+
+1. In the LINE Developers Console, create a Messaging API channel. Copy its channel secret and
+   issue a long-lived channel access token.
+2. Set `LINE_CHANNEL_ACCESS_TOKEN` and `LINE_CHANNEL_SECRET`, or enter both under
+   **Server chat apps**. Neither works alone.
+3. On the channel's **Messaging API** tab, set the webhook URL to
+   `https://<your API>/api/v1/messaging/webhook/line`, choose **Verify**, and turn on **Use
+   webhook**. LINE requires HTTPS with a trusted certificate. **Webhook redelivery** is optional;
+   a repeated delivery runs once.
+4. In LINE Official Account Manager, turn off greeting and auto-reply messages, which are on by
+   default.
+
+Each request is checked against the channel secret. A reply uses LINE's free reply token while it
+is fresh (about a minute) and is otherwise sent as a push message, which counts against the
+account's monthly limit. The token stays in the process that received the message, so a reply sent
+by another process, or after a restart, is pushed. A long answer is several messages, and only the
+first can be free. The adapter needs no extra package.
 
 ### Feishu/Lark
 

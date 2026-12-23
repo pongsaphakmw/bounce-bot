@@ -12,6 +12,8 @@ export const MessagingLinkedIdentitySchema = z.object({
   botName: z.string(),
   /** Workspace DMs can only reach a bot in the Space the app was connected to. */
   workspaceSpaceId: Id.optional(),
+  /** The chat app refused the latest reply because its message allowance is used up. */
+  quotaExhausted: z.boolean().optional(),
 });
 
 const MessagingBotChoiceSchema = z.object({

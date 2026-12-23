@@ -61,6 +61,9 @@ const fixtures = {
       LARK_DOMAIN: "lark",
     },
   },
+  line: {
+    env: { LINE_CHANNEL_ACCESS_TOKEN: "line-token", LINE_CHANNEL_SECRET: "line-secret" },
+  },
   linq: {
     env: {
       LINQ_API_KEY: "linq-api-key",

@@ -259,6 +259,7 @@ function messagingDeps(
   } as unknown as PrismaClient;
   const outboundRows: Array<Record<string, unknown>> = [];
   const messagingOutbound = {
+    findFirst: vi.fn(async () => null),
     createMany: vi.fn(async ({ data }: { data: Array<Record<string, unknown>> }) => {
       let count = 0;
       for (const item of data) {
@@ -473,6 +474,15 @@ describe("messaging.status", () => {
         ],
       },
     });
+  });
+
+  it("says when a linked app's message allowance is used up", async () => {
+    const { handler, actor, prisma } = messagingDeps({ enabled: true });
+    Object.assign((prisma as unknown as { messagingOutbound: object }).messagingOutbound, {
+      findFirst: async () => ({ deliveryErrorCode: "quota_exceeded" }),
+    });
+    const { json } = await (await call(handler, actor, "messaging/status")).json();
+    expect(json.identities).toMatchObject([{ id: "mi-1", quotaExhausted: true }]);
   });
 
   it("resolves linking destinations during an authenticated settings read", async () => {

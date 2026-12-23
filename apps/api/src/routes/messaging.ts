@@ -766,11 +766,22 @@ async function messagingIdentityDto(
       select: { name: true },
     });
   });
+  const latest = await acrossChatIdentities(async () =>
+    prisma.messagingOutbound.findFirst({
+      where: {
+        identityId: identity.id,
+        OR: [{ status: "failed" }, { status: "sent", providerHandle: { not: null } }],
+      },
+      orderBy: { createdAt: "desc" },
+      select: { deliveryErrorCode: true },
+    }),
+  );
   return {
     id: identity.id,
     provider: identity.provider,
     address: identity.address,
     ...(identity.displayName && { displayName: identity.displayName }),
+    ...(latest?.deliveryErrorCode === "quota_exceeded" && { quotaExhausted: true }),
     botId: identity.botId,
     botName: bot?.name ?? "",
     ...(identity.installationId && { workspaceSpaceId: identity.spaceId }),

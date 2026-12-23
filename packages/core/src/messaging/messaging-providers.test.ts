@@ -145,6 +145,13 @@ describe("botChatApps", () => {
 });
 
 describe("messagingLinkUrl", () => {
+  it("opens a LINE account with the code typed in", () => {
+    expect(messagingLinkUrl("line", "@abc123", "ABCD-2345")).toBe(
+      "https://line.me/R/oaMessage/%40abc123/?ABCD-2345",
+    );
+    expect(messagingLinkUrl("line", "abc 123", "ABCD-2345")).toBeNull();
+  });
+
   it("builds one-tap link URLs for Telegram, WhatsApp, and iMessage/SMS lines", () => {
     expect(messagingLinkUrl("telegram", "@RakazoAppBot", "Z9KF-CVBD")).toBe(
       "https://t.me/RakazoAppBot?start=Z9KFCVBD",

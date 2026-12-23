@@ -2,6 +2,7 @@ import type { DeploymentMessagingField } from "@rakazo/contracts";
 import { ATTACHMENT_MAX_BYTES } from "@rakazo/contracts";
 import { z } from "zod";
 import { larkMessaging } from "../providers/messaging/lark/lark-messaging.js";
+import { lineDeploymentCodec } from "../providers/messaging/line/line-messaging.js";
 import { linqDeploymentCodec } from "../providers/messaging/linq/linq-messaging.js";
 import { linqWhatsappDeploymentCodec } from "../providers/messaging/linq-whatsapp/linq-whatsapp-messaging.js";
 import { sendblueMessaging } from "../providers/messaging/sendblue/sendblue-messaging.js";
@@ -296,6 +297,13 @@ const DEPLOYMENT_MESSAGING_UI_META: Record<
       { key: "signingSecret", label: "Signing secret", secret: true, required: true },
     ],
   },
+  line: {
+    label: "LINE",
+    fields: [
+      { key: "channelAccessToken", label: "Channel access token", secret: true, required: true },
+      { key: "channelSecret", label: "Channel secret", secret: true, required: true },
+    ],
+  },
   lark: {
     label: "Feishu / Lark",
     fields: [
@@ -337,4 +345,5 @@ export const deploymentMessagingCodecs: readonly DeploymentMessagingProviderCode
   registerCodec(linqDeploymentCodec),
   registerCodec(sendblueDeploymentCodec),
   registerCodec(larkDeploymentCodec),
+  registerCodec(lineDeploymentCodec),
 ];
