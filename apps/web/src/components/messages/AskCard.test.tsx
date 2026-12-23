@@ -1436,6 +1436,30 @@ it("keeps non-site and review-reason multiline details visible without collapsin
   expect(container.textContent).toContain("Subject: Report");
 });
 
+it("titles an approval by what it does, as plain text, before and after its answer", async () => {
+  const block: AskBlock = {
+    kind: "ask",
+    approvalEffectId: "effect-6",
+    text: "Allow Create note → \\*\\*Pay\\*\\*?",
+    detail: "Title: **Pay**\nText: Rent",
+    outcome: { action: { kind: "create_note", title: "**Pay**" }, tool: "Notes add page" },
+    status: "pending",
+    actions: [
+      { id: "allow", label: "Allow once" },
+      { id: "deny", label: "Deny" },
+    ],
+  };
+  const shown = () => container.textContent?.replace(/[\u2068\u2069]/g, "");
+  await render(block);
+  expect(shown()).toMatch(/^Create the note “\*\*Pay\*\*”\?Notes add page.*Title: \*\*Pay\*\*/s);
+  expect(container.querySelector('[data-testid="chat-markdown"]')).toBeNull();
+  expect(shown()).not.toContain("Allow Create note");
+
+  await render({ ...block, status: "answered", answer: "deny" });
+  expect(shown()).toContain("Create the note “**Pay**”");
+  expect(shown()).not.toContain("Allow Create note");
+});
+
 it("decodes Markdown escapes in settled approval titles", async () => {
   await render({
     kind: "ask",

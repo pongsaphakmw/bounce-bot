@@ -13,7 +13,7 @@ export function mcpToolFields(
     serverName?: string;
     approval?: Parameters<typeof executorApprovalFields>[2];
   },
-): Pick<ConnectorTool, "inputSchema" | "readOnly" | "batch" | "outgoingDraft"> {
+): Pick<ConnectorTool, "inputSchema" | "readOnly" | "batch" | "outgoingDraft" | "outcome"> {
   const composio = composioMcpToolFields(tool.name, endpoint);
   const outgoingDraft = composio.outgoingDraft ?? mcpOutgoingDraft(tool, endpoint, options);
   return {

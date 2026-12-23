@@ -8,6 +8,7 @@ import type {
 import type { AppEventDraft } from "@rakazo/contracts";
 import { wallClock } from "@rakazo/core";
 import { timeArguments, toProfileEvent } from "./google-calendar-events.js";
+import { createdEventOutcome } from "./google-calendar-outcome.js";
 import { createdEventReadBack } from "./google-calendar-read-back.js";
 import {
   answeredResult,
@@ -62,6 +63,7 @@ export const googleCalendarProfile: CalendarToolProfile = {
   id: "google-calendar",
   matches: hasEveryTool,
   readBacks: { create_event: createdEventReadBack },
+  outcomes: { create_event: createdEventOutcome },
   // An event instance has its own id beside `recurringEventId`, but the tool list does not say
   // whether the list expands a series or what an update does to an instance id.
   supports: { recurrence: false, editOccurrence: false, removeSeries: false },

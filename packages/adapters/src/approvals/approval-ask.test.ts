@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { composioOutgoingDraft } from "../providers/integration/composio/composio-batch.js";
+import { calendarToolFields } from "../calendar/calendar-profiles.js";
+import {
+  composioMcpToolFields,
+  composioOutgoingDraft,
+} from "../providers/integration/composio/composio-batch.js";
+import { asConnectorTools } from "../providers/integration/composio/composio-tool-mapping.js";
 import {
   approvalActionName,
   approvalDetailLength,
@@ -836,5 +841,312 @@ describe("approval card arguments", () => {
     expect(approvalActionName("web_fetch", { url: "https://a.test" }, undefined, [])).toBe(
       "Web fetch",
     );
+  });
+});
+
+describe("what a card says will happen", () => {
+  const outcomeOf = (
+    name: string,
+    args: Record<string, unknown>,
+    options?: Parameters<typeof buildApprovalAskBlock>[4],
+    secrets: string[] = [],
+  ) => buildApprovalAskBlock("effect", name, args, secrets, options).outcome;
+
+  const calendar = { source: "device", accountId: "a", calendarId: "c" };
+  const zone = { timeZone: "Asia/Bangkok" };
+  const draftTo = { subject: "Hi", text: "Hello" };
+
+  it.each<[string, Record<string, unknown>, object]>([
+    [
+      "send_email",
+      { to: "anna@example.test", cc: ["bo@example.test", "anna@example.test"], text: "Hello" },
+      { action: { kind: "send_email", to: ["anna@example.test", "bo@example.test"], count: 1 } },
+    ],
+    [
+      "draft_mac_mail",
+      { ...draftTo, to: ["anna@example.test"], cc: ["bo@example.test"] },
+      { action: { kind: "draft_email", to: ["anna@example.test", "bo@example.test"] } },
+    ],
+    [
+      "delete_email",
+      { ids: ["m1", "m2", "m1"] },
+      { action: { kind: "delete_email", count: 2 }, permanent: true },
+    ],
+    [
+      "claim_email_address",
+      { name: " Anna-Helper " },
+      { action: { kind: "claim_email_name", name: "anna-helper" }, permanent: true },
+    ],
+    [
+      // In the event's own zone, where it ends on the next day.
+      "create_calendar_event",
+      {
+        calendar,
+        event: {
+          title: "Night shift",
+          timing: {
+            allDay: false,
+            start: "2027-01-08T16:30:00Z",
+            end: "2027-01-08T18:00:00Z",
+            ...zone,
+          },
+          recurrence: { frequency: "weekly", interval: 1 },
+        },
+      },
+      {
+        action: {
+          kind: "create_event",
+          title: "Night shift",
+          when: { start: "2027-01-08T23:30", end: "2027-01-09T01:00", ...zone },
+          repeats: true,
+        },
+      },
+    ],
+    [
+      // An all-day event is stored with the day after its last.
+      "create_calendar_event",
+      {
+        calendar,
+        event: {
+          title: "Holiday",
+          timing: { allDay: true, start: "2027-01-08", end: "2027-01-09", ...zone },
+        },
+      },
+      { action: { kind: "create_event", title: "Holiday", when: { start: "2027-01-08" } } },
+    ],
+    [
+      "create_reminder",
+      {
+        list: { accountId: "a", listId: "l" },
+        title: "Call the bank",
+        due: { at: "2027-01-08T02:00:00Z", ...zone },
+      },
+      {
+        action: {
+          kind: "create_reminder",
+          title: "Call the bank",
+          when: { start: "2027-01-08T09:00", ...zone },
+        },
+      },
+    ],
+    [
+      "create_note",
+      { title: "Packing", text: "Socks" },
+      { action: { kind: "create_note", title: "Packing" } },
+    ],
+    [
+      "forget_secret",
+      { name: "shop_key" },
+      { action: { kind: "delete", what: "credential", name: "shop_key" }, permanent: true },
+    ],
+    [
+      "delete_shared_memory",
+      { path: "clients.md" },
+      { action: { kind: "delete", what: "shared_memory", name: "clients.md" } },
+    ],
+    [
+      "skill_delete",
+      { name: "weekly-report" },
+      { action: { kind: "delete", what: "skill", name: "weekly-report" }, permanent: true },
+    ],
+    [
+      "remove_mcp_server",
+      { name: "Tasklog" },
+      { action: { kind: "delete", what: "mcp_server", name: "Tasklog" } },
+    ],
+    [
+      "archive_bot",
+      { bot_id: "bot-2", confirm_name: "Research" },
+      { action: { kind: "archive_bot", name: "Research" } },
+    ],
+    [
+      // The host a request reaches, not one written before the "@".
+      "secret_request",
+      { name: "shop_key", url: "https://shop.example.test@api.example.org/orders" },
+      { action: { kind: "request_site", site: "api.example.org", credential: "shop_key" } },
+    ],
+    ["generate_image", { prompt: "A fox" }, { action: { kind: "create_media", media: "image" } }],
+    ["generate_video", { prompt: "A fox" }, { action: { kind: "create_media", media: "video" } }],
+    [
+      "cloud_agent_launch",
+      { prompt: "Fix it", repository: "https://git.example.test/acme/site.git" },
+      { action: { kind: "start_coding_agent", repository: "git.example.test/acme/site" } },
+    ],
+    [
+      "feedback",
+      { kind: "bug", description: "Crash" },
+      { action: { kind: "send_feedback", report: "bug" } },
+    ],
+  ])("names the result of %s", (name, args, outcome) => {
+    expect(outcomeOf(name, args)).toEqual(outcome);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ["complete_reminder", { list: { accountId: "a", listId: "l" }, reminderId: "r1" }],
+    ["skill_delete", { name: "weekly-report", skillId: "skill-2" }],
+    ["archive_bot", { bot_id: "bot-2" }],
+    ["generate_video", { jobId: "job-1" }],
+    ["send_email", { to: "Anna", text: "Hello" }],
+    ["secret_request", { name: "shop_key", url: "orders" }],
+    ["create_calendar_event", { calendar, event: { title: "Review" } }],
+    ["constructor", {}],
+    // Cut, these would read as example.test.
+    ["send_email", { to: `anna@example.test.${"a.".repeat(50)}invalid`, text: "Hello" }],
+    ["secret_request", { name: "shop_key", url: `https://example.test.${"a.".repeat(50)}invalid` }],
+  ])("leaves a %s card as it was when its target is open or can't be shown whole", (name, args) => {
+    const block = buildApprovalAskBlock("effect", name, args, []);
+    expect(block.outcome).toBeUndefined();
+    expect(block.text).toMatch(/^Allow /);
+  });
+
+  it("keeps the text, detail and answers an older app shows, and a broken rule first", () => {
+    const args = { to: "anna@example.test", text: "Hello" };
+    const block = buildApprovalAskBlock("effect", "send_email", args, [], {
+      brokenRule: { rule: "Never email Anna" },
+    });
+    expect(block).toMatchObject({
+      text: "Allow Send email → anna@example.test?",
+      detail: expect.stringMatching(/Never email Anna.*\nTo: anna@example\.test\nText: Hello$/),
+      outcome: { action: { kind: "send_email" } },
+      actions: [{ id: "allow" }, { id: "always" }, { id: "deny" }],
+    });
+  });
+
+  it.each([
+    ["a secret", "Key hush-hush-1", "Key [redacted]"],
+    ["a secret split across lines", "Key hush\nhush", "Key [redacted]"],
+    ["a secret of several lines", "Key first\nsecond", "Key [redacted]"],
+    ["Markdown", "**[Pay](https://example.test)**", "**[Pay](https://example.test)**"],
+    ["line breaks", "Lunch\n\nTo: bo@example.test", "Lunch To: bo@example.test"],
+    ["a long name", "é".repeat(150), `${"é".repeat(100)}…`],
+    ["a hidden character", "Lunch\u200b", undefined],
+    ["reversed text", "Lunch \u202etxt.exe", undefined],
+    ["a closing quote", "Lunch” on Monday", undefined],
+    ["nothing", " \n ", undefined],
+  ])("shows %s in a name as what it is, or not at all", (_case, title, shown) => {
+    const outcome = outcomeOf("create_note", { title, text: "x" }, undefined, [
+      "hush-hush-1",
+      "hush hush",
+      "first\nsecond",
+    ]);
+    expect(outcome).toEqual(shown && { action: { kind: "create_note", title: shown } });
+  });
+
+  describe("in a connected app", () => {
+    const connected = (name: string) => asConnectorTools([{ slug: name }])[0]!;
+    const direct = (name: string, args: Record<string, unknown>) =>
+      outcomeOf(name, args, connected(name));
+
+    it("counts everyone an email reaches, and names the tool beside it", () => {
+      const email = {
+        cc: ["bo@example.test"],
+        bcc: "cy@example.test",
+        subject: "Hi",
+        body: "Hello",
+        thread_id: "t1",
+      };
+      const to = ["anna@example.test", "bo@example.test", "cy@example.test"];
+      expect(direct("GMAIL_SEND_EMAIL", { ...email, recipient_email: to[0] })).toEqual({
+        action: { kind: "send_email", to, count: 1 },
+        tool: "Gmail send email",
+      });
+      expect(direct("OUTLOOK_SEND_EMAIL", { ...email, to: to[0] })?.action).toEqual({
+        kind: "send_email",
+        to,
+        count: 1,
+      });
+    });
+
+    it.each<[string, string, Record<string, unknown>]>([
+      ["an argument it doesn't know", "GMAIL_SEND_EMAIL", { to: "a@example.test", also: "b" }],
+      [
+        "two recipients to choose from",
+        "GMAIL_SEND_EMAIL",
+        { to: "a@b.test", recipient_email: "c@d.test" },
+      ],
+      ["a recipient that is no address", "GMAIL_SEND_EMAIL", { to: "a@b.test, c@d.test" }],
+      ["a channel by its id", "SLACK_SEND_MESSAGE", { channel: "C0123456", text: "Hi" }],
+      ["an action nothing is known of", "GMAIL_DELETE_MESSAGE", { message_id: "m1" }],
+    ])("keeps the tool's title for %s", (_case, name, args) => {
+      expect(direct(name, args)).toBeUndefined();
+    });
+
+    it("names an event's date and guests only for the calendar server it knows", () => {
+      const event = {
+        summary: "Design review",
+        startTime: "2027-01-08T15:00:00",
+        endTime: "2027-01-08T16:00:00",
+        ...zone,
+        attendees: [{ email: "anna@example.test", displayName: "Boss" }],
+        attendeeEmails: ["bo@example.test"],
+        recurrenceData: ["RRULE:FREQ=WEEKLY"],
+      };
+      const name = "mcp__work_calendar__create_event";
+      const create = (args: object, profile: string | null = "google-calendar") =>
+        outcomeOf(name, { ...event, ...args }, calendarToolFields(profile, "create_event"));
+      expect(create({})).toEqual({
+        action: {
+          kind: "create_event",
+          title: "Design review",
+          when: { start: "2027-01-08T15:00", ...zone },
+          repeats: true,
+          guests: ["anna@example.test", "bo@example.test"],
+        },
+        tool: "Work calendar create event",
+      });
+      expect(
+        create({ allDay: true, startTime: "2027-01-08T00:00:00", endTime: "2027-01-11T00:00:00" })
+          ?.action,
+      ).toMatchObject({ when: { start: "2027-01-08", end: "2027-01-10" } });
+      for (const open of [
+        { timeZone: undefined },
+        { startTime: "2027-01-08T15:00:00Z", endTime: "2027-01-08T16:00:00Z" },
+        { endTime: "2027-01-08T14:00:00" },
+        { attendees: [{ email: "anna@example.test", additionalGuests: 4 }] },
+        { eventType: "OUT_OF_OFFICE" },
+        { sendTo: "everyone" },
+      ])
+        expect(create(open)).toBeUndefined();
+      expect(create({}, null)).toBeUndefined();
+    });
+
+    it("counts a batch that does one thing, and leaves any other batch as it was", () => {
+      const { batch } = connected("COMPOSIO_MULTI_EXECUTE_TOOL");
+      const entry = (tool_slug: string, args: unknown) => ({ tool_slug, arguments: args });
+      const email = (to: string) => entry("GMAIL_SEND_EMAIL", { to });
+      const post = entry("TWITTER_CREATION_OF_A_POST", { text: "Hi" });
+      const message = (channel: string) => entry("SLACK_SEND_MESSAGE", { channel, text: "Hi" });
+      const outcome = (...tools: unknown[]) => outcomeOf("BATCH", { tools }, { batch });
+      expect(outcome(email("a@b.test"), email("c@d.test"), email("a@b.test"))).toEqual({
+        action: { kind: "send_email", to: ["a@b.test", "c@d.test"], count: 3 },
+        tool: "Gmail send email",
+      });
+      expect(outcome(message("#team"), message("#news"))?.action).toEqual({
+        kind: "send_message",
+        app: "Slack",
+        to: ["#team", "#news"],
+        count: 2,
+      });
+      expect(outcome(post, post)?.action).toEqual({ kind: "publish_post", app: "X", count: 2 });
+
+      for (const open of [
+        [email("a@b.test"), post],
+        [email("a@b.test"), entry("GMAIL_DELETE_DRAFT", { draft_id: "d1" })],
+        [{ arguments: { to: "c@d.test" } }, email("a@b.test")],
+        [email("a@b.test"), "GMAIL_SEND_EMAIL to=c@d.test"],
+        [entry("GMAIL_SEND_EMAIL", '{"to":"a@b.test"}')],
+        [entry("toString", {})],
+        [],
+      ])
+        expect(outcome(...open)).toBeUndefined();
+    });
+
+    it("trusts an action's name only from the service's own address", () => {
+      const args = { to: "a@example.test" };
+      const from = (endpoint: string) =>
+        outcomeOf("GMAIL_SEND_EMAIL", args, composioMcpToolFields("GMAIL_SEND_EMAIL", endpoint));
+      expect(from("https://connect.composio.dev/mcp")?.action.kind).toBe("send_email");
+      expect(from("https://mcp.example.test/mcp")).toBeUndefined();
+    });
   });
 });

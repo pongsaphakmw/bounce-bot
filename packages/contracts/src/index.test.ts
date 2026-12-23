@@ -364,6 +364,18 @@ describe("contracts", () => {
     ).toBe(false);
   });
 
+  it("keeps an approval card whose outcome is of a kind this app does not know", () => {
+    const card = { kind: "ask", text: "Allow Notes add page?", approvalEffectId: "effect-1" };
+    const read = (action: object) => MessageBlock.parse({ ...card, outcome: { action } });
+    expect(read({ kind: "create_note", title: "Packing" })).toHaveProperty("outcome.action");
+    for (const action of [
+      { kind: "rename_page", title: "Packing" },
+      { kind: "create_note", title: "" },
+      { kind: "create_reminder", title: "Call", when: { start: "2027-01-08T02:00:00Z" } },
+    ])
+      expect(read(action)).toEqual({ ...card, outcome: undefined });
+  });
+
   it("rejects oversized chart data wherever it is embedded", () => {
     const rows = Array.from({ length: 5_001 }, (_, index) => index);
 

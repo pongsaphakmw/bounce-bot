@@ -21,6 +21,23 @@ export const taskApprovals: Ask[] = [
   },
   {
     kind: "ask",
+    approvalEffectId: "outcome",
+    text: "Allow Gmail send email?",
+    detail: "Recipient email: anna@example.test\nCc: bo@example.test\nSubject: Friday",
+    outcome: {
+      action: { kind: "send_email", to: ["anna@example.test", "bo@example.test"], count: 1 },
+      tool: "Gmail send email",
+    },
+    forTask: "offered",
+    status: "pending",
+    actions: [
+      { id: "allow", label: "Allow once" },
+      { id: "always", label: "Always allow this tool" },
+      { id: "deny", label: "Deny" },
+    ],
+  },
+  {
+    kind: "ask",
     approvalEffectId: "scoped-batch",
     text: "Allow Notes rename note, Notes archive note?",
     detail:

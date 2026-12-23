@@ -1,4 +1,4 @@
-import type { CalendarToolProfile, WriteReadBack } from "@rakazo/adapter-kit";
+import type { CalendarToolProfile, ConnectorTool } from "@rakazo/adapter-kit";
 import { getLogger } from "@rakazo/logging";
 import { googleCalendarProfile } from "../providers/calendar/google-calendar/google-calendar-profile.js";
 
@@ -31,13 +31,18 @@ export function matchedCalendarProfileId(
   }
 }
 
-/** How a listed server's writes are read back, by tool name; nothing for a server of no known kind. */
-export function calendarReadBacks(
+/** What a profile knows of a listed server's own tools; nothing for a server of no known kind. */
+export function calendarToolFields(
   profileId: string | null | undefined,
+  toolName: string,
   profiles?: readonly CalendarToolProfile[],
-): ReadonlyMap<string, WriteReadBack> {
-  const profile = profileId ? calendarProfileById(profileId, profiles) : undefined;
-  return new Map(Object.entries(profile?.readBacks ?? {}));
+): Pick<ConnectorTool, "readBack" | "outcome"> {
+  const { readBacks = {}, outcomes = {} } =
+    (profileId && calendarProfileById(profileId, profiles)) || {};
+  return {
+    ...(Object.hasOwn(readBacks, toolName) ? { readBack: readBacks[toolName] } : {}),
+    ...(Object.hasOwn(outcomes, toolName) ? { outcome: outcomes[toolName] } : {}),
+  };
 }
 
 /** The profile a server's row names, if this deployment still knows it. */

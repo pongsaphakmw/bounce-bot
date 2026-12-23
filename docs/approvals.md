@@ -41,6 +41,10 @@ When a bot needs a yes, it posts a card in the chat showing exactly what it want
   **Allow for this task**, this is in the menu beside the title.
 - **Deny**: the bot doesn't do it and carries on.
 
+For common actions, such as sending an email or creating an event, the title says what will happen,
+to whom and how many, and warns when Rakazo knows it can't be undone. The exact details are below it.
+When the title can't be certain of all that, it names the tool instead.
+
 **Allow for this task** covers what **Always allow** would: the same tool on the same connection, the
 same site for a fetch, or each action of a batch. It saves nothing to your lists and ends with the
 turn, also when the turn waited for you in between. The next turn, a helper and another bot ask for

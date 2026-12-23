@@ -83,7 +83,7 @@ vi.mock("../native/native-action-button", () => ({
 
 import { AskActions } from "./AskActions";
 import { AskTitle } from "./AskTitle";
-import { formatApprovalAnswer } from "./SettledApprovalRow";
+import { formatApprovalAnswer, SettledApprovalRow } from "./SettledApprovalRow";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -151,6 +151,38 @@ it("puts the wider Always allow in the title's menu when the card also offers th
   expect(formatApprovalAnswer("allow", block.actions, true, "allowed")).toBe(
     "Allowed for this task",
   );
+});
+
+it("titles an approval by what it does, before and after its answer", async () => {
+  const block = {
+    kind: "ask" as const,
+    approvalEffectId: "effect-1",
+    text: "Allow Notes add page?",
+    outcome: {
+      action: { kind: "create_note" as const, title: "Packing" },
+      tool: "Notes add page",
+    },
+    status: "pending" as const,
+  };
+  const words = () =>
+    [...container.querySelectorAll("span")].map((item) =>
+      item.textContent?.replace(/[\u2068\u2069]/g, ""),
+    );
+  await act(async () => root.render(<AskTitle block={block} muted={false} textProps={{}} />));
+  expect(words()).toEqual(["Create the note “Packing”?", "Notes add page"]);
+
+  await act(async () =>
+    root.render(
+      <SettledApprovalRow
+        messageId="message-1"
+        askBlock={{ ...block, status: "answered", answer: "allow" }}
+        statusLabel="Allowed once"
+        tokens={{} as never}
+        actionProps={{} as never}
+      />,
+    ),
+  );
+  expect(words()).toEqual(["Create the note “Packing”", "Allowed once"]);
 });
 
 it("lists a question's options as rows and marks the chosen one", async () => {

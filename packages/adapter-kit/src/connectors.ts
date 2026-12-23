@@ -1,4 +1,4 @@
-import type { ConnectionCatalogItem } from "@rakazo/contracts";
+import type { ApprovalOutcomeAction, ConnectionCatalogItem } from "@rakazo/contracts";
 import type { AdapterContext, AdapterDescriptor } from "./types.js";
 
 export interface ConnectorTool {
@@ -17,6 +17,8 @@ export interface ConnectorTool {
   readOnly?: boolean;
   /** Set on a write whose item can be read back; see WriteReadBack. */
   readBack?: WriteReadBack;
+  /** Set on a write whose arguments settle what it does; see DescribeOutcome. */
+  outcome?: DescribeOutcome;
   /** Set only by the registry for providers that vet tool effects. */
   readOnlyVetted?: boolean;
   /** Set for adapter-owned tool-discovery / schema-lookup helpers that neither read nor change user data. */
@@ -51,6 +53,13 @@ export type OutgoingDraftDescriptor = {
       postLink?: string;
     }
 );
+
+/**
+ * What a call with these arguments does, for its approval card. A provider declares it only for a
+ * tool whose arguments it knows. Undefined when they leave the action, its target or its count
+ * open, or hold an argument the provider doesn't know: a wrong line is worse than none.
+ */
+export type DescribeOutcome = (args: Record<string, unknown>) => ApprovalOutcomeAction | undefined;
 
 /**
  * How to learn whether the service really holds the one item a write made: a read on the same
@@ -95,6 +104,8 @@ export interface ToolBatch {
     resolve: (paths: readonly string[], signal: AbortSignal) => Promise<object | undefined>;
   };
   outgoingDrafts?: Readonly<Record<string, OutgoingDraftDescriptor>>;
+  /** What one entry of each action does, by action. */
+  outcomes?: Readonly<Record<string, DescribeOutcome>>;
   /**
    * How a call with these arguments is read back when it runs exactly one action: through this
    * batch tool, with the one read in it, on the account the write named. Undefined for more actions.

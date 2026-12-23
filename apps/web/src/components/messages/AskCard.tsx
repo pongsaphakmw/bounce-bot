@@ -31,6 +31,11 @@ import {
   allowForTaskLabel,
   alwaysAllowActionLabel,
 } from "@rakazo/i18n/approval-action";
+import {
+  approvalOutcomeLabel,
+  approvalOutcomeNote,
+  approvalOutcomeTitle,
+} from "@rakazo/i18n/approval-outcome";
 import { routineApprovalActionLabel } from "@rakazo/i18n/routine-approval";
 import {
   Button,
@@ -274,6 +279,8 @@ function PromptAskCard({
   }
 
   const { instructionUpdate, settingsUpdate, routineUpdate, savedRule } = block;
+  const outcomeTitle = approvalOutcomeTitle(block.outcome);
+  const outcomeNote = outcomeTitle && approvalOutcomeNote(block.outcome);
   const menuAnswers = approvalMenuAnswers(block);
   const standing = menuAnswers.map((id) => ({
     id,
@@ -376,7 +383,7 @@ function PromptAskCard({
             approvalActions?.find((action) => action.id === displayedAnswer)?.outcome,
             askActions,
           );
-    const title = settledApprovalTitle(block.text);
+    const title = approvalOutcomeLabel(block.outcome) ?? settledApprovalTitle(block.text);
     const icon = accepted ? (
       <Check aria-hidden className="size-3.5 shrink-0" />
     ) : (
@@ -481,9 +488,18 @@ function PromptAskCard({
         >
           {block.instructionUpdate ? (
             <Trans>Update instructions?</Trans>
+          ) : outcomeTitle ? (
+            <p dir="auto" className="wrap-anywhere">
+              {outcomeTitle}
+            </p>
           ) : (
             <ChatMarkdown>{block.text}</ChatMarkdown>
           )}
+          {outcomeNote ? (
+            <p dir="auto" className="wrap-anywhere text-body-sm text-muted-foreground">
+              {outcomeNote}
+            </p>
+          ) : null}
         </div>
         {showMenu ? (
           <DropdownMenu>

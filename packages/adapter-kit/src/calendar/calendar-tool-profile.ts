@@ -1,5 +1,5 @@
 import type { AppCalendarEvent, AppEventDraft } from "@rakazo/contracts";
-import type { WriteReadBack } from "../connectors.js";
+import type { DescribeOutcome, WriteReadBack } from "../connectors.js";
 import type { McpOwnerCallOutcome } from "./mcp-owner-call.js";
 
 /** One tool call on the owner's server. The service supplies it; a profile never reaches the server itself. */
@@ -53,6 +53,8 @@ export interface CalendarToolProfile {
   readonly maxWindowDays?: number;
   /** How a bot's own calls of these tools are read back, by tool name. */
   readonly readBacks?: Readonly<Record<string, WriteReadBack>>;
+  /** What a bot's own calls of these tools do, by tool name. */
+  readonly outcomes?: Readonly<Record<string, DescribeOutcome>>;
   readonly supports: { recurrence: boolean; editOccurrence: boolean; removeSeries: boolean };
   /** A server may list only an id and a name; `listEvents` says whether a calendar is writable. */
   listCalendars(

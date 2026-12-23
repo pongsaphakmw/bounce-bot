@@ -2,6 +2,7 @@ import type { ConnectorTool, ToolBatch } from "@rakazo/adapter-kit";
 import { humanizeToolName } from "@rakazo/core";
 import { composioOutgoingDraft, composioSessionToolBatch } from "./composio-batch.js";
 import { returnsToolSchemas, withComputerFileInputs } from "./composio-file-inputs.js";
+import { composioOutcome } from "./composio-outcomes.js";
 import { composioBatchReadBack, composioReadBack } from "./composio-read-back.js";
 import { COMPOSIO_TOOL_PREFIX, composioTagsDeclareRead } from "./composio-reads.js";
 
@@ -33,6 +34,7 @@ function mapOneTool(item: unknown): ConnectorTool | undefined {
       batch: sessionBatch(name),
       outgoingDraft: composioOutgoingDraft(name),
       readBack: composioReadBack(name),
+      outcome: composioOutcome(name),
       ...(returnsToolSchemas(name) ? { toolDiscovery: true } : {}),
       ...composioToolLabel(name),
       route: { connectorId: "composio", toolName: name },
@@ -52,6 +54,7 @@ function mapOneTool(item: unknown): ConnectorTool | undefined {
     batch: sessionBatch(name),
     outgoingDraft: composioOutgoingDraft(name),
     readBack: composioReadBack(name),
+    outcome: composioOutcome(name),
     ...(returnsToolSchemas(name) ? { toolDiscovery: true } : {}),
     ...(composioTagsDeclareRead(raw.tags) ? { readOnly: true } : {}),
     ...composioToolLabel(name),
