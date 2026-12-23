@@ -526,6 +526,11 @@ test("imports a Grok Bot export as a new bot", async ({ page }, testInfo) => {
     panel.getByRole("button", { name: "Create", exact: true }),
     "bots/importCreate",
   );
+  // The list stays open while the export has another Bot to import.
+  await expect(grok.getByLabel("Imported", { exact: true })).toBeVisible();
+  await expect(grok.getByRole("checkbox", { name: "Wren" })).toBeChecked();
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await page.locator("aside").first().getByText("Bramble", { exact: true }).click();
   await expect(page.getByPlaceholder("Message Bramble")).toBeVisible();
   const botId = activeBotId(page);
   expect((await rpc<Bot>(page, "bots/get", { botId })).instructions).toBe("Keep replies short.");
