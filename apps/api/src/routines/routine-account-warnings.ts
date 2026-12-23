@@ -1,5 +1,10 @@
 import type { SecretStore } from "@rakazo/adapter-kit";
-import type { DeploymentModelDefaults, McpOAuthBroker } from "@rakazo/adapters";
+import type {
+  ConnectorRegistry,
+  DeploymentModelDefaults,
+  IntegrationProviderSettings,
+  McpOAuthBroker,
+} from "@rakazo/adapters";
 import {
   effectiveModelRole,
   findConnectedModelCredential,
@@ -7,11 +12,15 @@ import {
   mcpServerOAuthStatus,
   resolveMemberMainModel,
   selectConfiguredModel,
+  signInDroppedAt,
+  toolNameAccount,
 } from "@rakazo/adapters";
 import type { Actor, RoutineAccountWarning } from "@rakazo/contracts";
 import type { PrismaClient } from "@rakazo/db";
 import {
+  connectionListIn,
   managedOrganizationId,
+  Prisma,
   routineActorVisibleWhere,
   safeIsSpaceOwner,
   serverSecretIn,
@@ -27,6 +36,8 @@ type Deps = {
   secrets: Pick<SecretStore, "load">;
   mcpOAuth: Pick<McpOAuthBroker, "summaryForCiphertext">;
   defaults: DeploymentModelDefaults;
+  connectors: Pick<ConnectorRegistry, "managed">;
+  integrationSettings?: Pick<IntegrationProviderSettings, "has" | "resolve">;
 };
 
 type Routine = Awaited<ReturnType<typeof activeRoutines>>[number];
@@ -76,15 +87,16 @@ export async function routineAccountWarnings(
   ]);
   const routines = await activeRoutines(deps.prisma, actor, spaceOwner, !organizationId);
   if (routines.length === 0) return [];
-  const [apps, models] = await Promise.all([
+  const [apps, connections, models] = await Promise.all([
     appWarnings(deps, actor, organizationId, routines),
+    connectionWarnings(deps, actor, organizationId, routines),
     modelWarnings(
       deps,
       actor,
       routines.filter((routine) => routine.userId === actor.userId),
     ),
   ]);
-  return [...apps, ...models].sort((a, b) => a.name.localeCompare(b.name));
+  return [...apps, ...connections, ...models].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The id of the MCP server a routine's watch names, or its tool's `mcp__slug__` prefix. */
@@ -168,6 +180,137 @@ async function calledApp(
     select: { id: true },
   });
   return call !== null;
+}
+
+type ConnectionRow = Prisma.ConnectionGetPayload<Record<string, never>>;
+
+/**
+ * Since when an integration account has needed a new sign-in. Either a status read marked the
+ * row, or a read or call recorded it. A row that never held an account is a failed sign-in.
+ */
+function droppedSince(row: ConnectionRow): Date | undefined {
+  if (!row.providerRef || row.providerRef === row.provider) return undefined;
+  if (row.status === "error") return row.updatedAt;
+  return row.status === "connected" ? signInDroppedAt(row.metadata) : undefined;
+}
+
+/** Signing the same app in again can leave the dead row beside the new one. */
+function signedInAgain(dead: ConnectionRow, since: Date, rows: ConnectionRow[]): boolean {
+  return rows.some(
+    (row) =>
+      row.status === "connected" &&
+      row.createdAt > since &&
+      !droppedSince(row) &&
+      row.connectorId === dead.connectorId &&
+      row.organizationId === dead.organizationId &&
+      row.provider.toLowerCase() === dead.provider.toLowerCase(),
+  );
+}
+
+const actionName = (value: string) => value.toLowerCase().replaceAll(/[^a-z0-9]+/g, "_");
+
+/**
+ * Whether a tool or action name a routine used goes to this account. A name that carries an
+ * account is exact; a bare one belongs to the longest app name that starts it, and is the
+ * member's own account when they have one for that app.
+ */
+function namesAccount(name: string, row: ConnectionRow, rows: ConnectionRow[]): boolean {
+  const scoped = toolNameAccount(name, row.id);
+  if (scoped !== undefined) return scoped;
+  const action = actionName(name);
+  const starts = (provider: string) => action.startsWith(`${actionName(provider)}_`);
+  if (!starts(row.provider)) return false;
+  const apps = rows.filter(
+    (other) => other.connectorId === row.connectorId && other.status !== "revoked",
+  );
+  if (apps.some((other) => other.provider.length > row.provider.length && starts(other.provider)))
+    return false;
+  return (
+    !row.organizationId ||
+    !apps.some((other) => !other.organizationId && other.provider === row.provider)
+  );
+}
+
+/** What a routine watches and what its recent runs called: names, and scoped batch actions. */
+async function routineActions(prisma: PrismaClient, routine: Routine) {
+  const where = {
+    createdAt: { gte: new Date(Date.now() - APP_USE_WINDOW_MS) },
+    run: { routineId: routine.id },
+  };
+  const [kinds, batches] = await Promise.all([
+    prisma.externalEffect.groupBy({ by: ["kind"], where }),
+    prisma.externalEffect.findMany({
+      where: { ...where, batchActions: { not: Prisma.DbNull } },
+      select: { batchActions: true },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    }),
+  ]);
+  const watched = (routine.watch as { tool?: unknown } | null)?.tool;
+  const names = new Set(kinds.map((call) => call.kind));
+  if (typeof watched === "string") names.add(watched);
+  const connectionIds = new Set<string>();
+  for (const { batchActions } of batches) {
+    for (const action of Array.isArray(batchActions) ? batchActions : []) {
+      if (typeof action === "string") names.add(action);
+      else if (action && typeof action === "object" && "connectionId" in action)
+        connectionIds.add(String(action.connectionId));
+    }
+  }
+  return { names: [...names], connectionIds };
+}
+
+/** Accounts connected through an integration provider, from their stored rows. */
+async function connectionWarnings(
+  deps: Deps,
+  actor: Actor,
+  organizationId: string | null,
+  routines: Routine[],
+): Promise<RoutineAccountWarning[]> {
+  const { prisma } = deps;
+  const rows = await prisma.connection.findMany({
+    where: await connectionListIn(prisma, actor),
+  });
+  const dead = rows.filter((row) => {
+    const since = droppedSince(row);
+    return since && !signedInAgain(row, since, rows);
+  });
+  if (dead.length === 0) return [];
+  const configured = new Set<string>();
+  for (const id of new Set(dead.map((row) => row.connectorId))) {
+    const provider = deps.integrationSettings?.has(id)
+      ? await deps.integrationSettings.resolve(id)
+      : deps.connectors.managed(id);
+    if (provider) configured.add(id);
+  }
+  const used = new Map<string, ReturnType<typeof routineActions>>();
+  const warnings: RoutineAccountWarning[] = [];
+  for (const row of dead) {
+    if (!configured.has(row.connectorId)) continue;
+    const waiting: string[] = [];
+    for (const routine of routines) {
+      // Another member's own account is theirs alone to know about.
+      if (!row.organizationId && routine.userId !== actor.userId) continue;
+      let actions = used.get(routine.id);
+      if (!actions) {
+        actions = routineActions(prisma, routine);
+        used.set(routine.id, actions);
+      }
+      const { names, connectionIds } = await actions;
+      if (connectionIds.has(row.id) || names.some((name) => namesAccount(name, row, rows)))
+        waiting.push(routine.id);
+    }
+    if (waiting.length === 0) continue;
+    warnings.push({
+      kind: "app",
+      accountId: row.id,
+      connectorId: row.connectorId,
+      name: row.displayName,
+      canRepair: !row.organizationId || row.organizationId === organizationId,
+      routineIds: waiting,
+    });
+  }
+  return warnings;
 }
 
 /**

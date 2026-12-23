@@ -273,36 +273,43 @@ function Search() {
   return <output>{useLocation().search}</output>;
 }
 
-it("counts a dropped account under Needs attention and offers its sign-in", async () => {
-  runs.list.mockImplementation(async () => ({ runs: [] }));
-  const warning = {
-    kind: "app",
-    accountId: "server-1",
-    name: "Tracker",
-    canRepair: true,
-    routineIds: ["a", "b"],
-  };
-  routines.accountWarnings.mockResolvedValueOnce({ warnings: [warning] } as never);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  await act(async () => {
-    root.render(
-      <MemoryRouter initialEntries={["/app/bot-1"]}>
-        <QueryClientProvider client={client}>
-          <ActivityList {...listProps} />
-          <Search />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-  });
-  await vi.waitFor(() => expect(container.textContent).toContain("Tracker"));
-  expect(container.querySelectorAll('[data-testid="account-warning"]')).toHaveLength(1);
-  expect(container.textContent).toContain("2 routines waiting");
-  expect(container.textContent).not.toContain("No runs yet");
-  await act(async () => {
-    container.querySelector<HTMLButtonElement>('[data-testid="account-warning"] button')!.click();
-  });
-  expect(container.querySelector("output")?.textContent).toBe("?mcp");
-  await act(async () => root.unmount());
-});
+it.each([
+  [undefined, "?mcp"],
+  ["composio", "?integrations"],
+])(
+  "counts a dropped account under Needs attention and offers its sign-in (%s)",
+  async (connectorId, search) => {
+    runs.list.mockImplementation(async () => ({ runs: [] }));
+    const warning = {
+      kind: "app",
+      accountId: "server-1",
+      name: "Tracker",
+      canRepair: true,
+      routineIds: ["a", "b"],
+      ...(connectorId ? { connectorId } : {}),
+    };
+    routines.accountWarnings.mockResolvedValueOnce({ warnings: [warning] } as never);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/app/bot-1"]}>
+          <QueryClientProvider client={client}>
+            <ActivityList {...listProps} />
+            <Search />
+          </QueryClientProvider>
+        </MemoryRouter>,
+      );
+    });
+    await vi.waitFor(() => expect(container.textContent).toContain("Tracker"));
+    expect(container.querySelectorAll('[data-testid="account-warning"]')).toHaveLength(1);
+    expect(container.textContent).toContain("2 routines waiting");
+    expect(container.textContent).not.toContain("No runs yet");
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="account-warning"] button')!.click();
+    });
+    expect(container.querySelector("output")?.textContent).toBe(search);
+    await act(async () => root.unmount());
+  },
+);

@@ -296,6 +296,8 @@ export function routinesRoutes(ctx: RouterContext) {
             prisma: deps.prisma,
             secrets: deps.secrets,
             mcpOAuth,
+            connectors: deps.connectors,
+            integrationSettings: deps.integrationSettings,
             defaults: {
               deployment: { provider: deps.env.defaultProvider, model: deps.env.defaultModel },
               env: process.env,

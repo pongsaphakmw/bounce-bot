@@ -36,16 +36,32 @@ export function connectorAccountRoute(
   };
 }
 
+function accountToolSuffix(connectionId: string, toolName: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify([connectionId, toolName]))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+/**
+ * Whether a tool name from `scopeConnectorTools` belongs to this account. Undefined for a name
+ * that names no account.
+ */
+export function toolNameAccount(name: string, connectionId: string): boolean | undefined {
+  const scoped = /^account_([0-9a-f]{16})__(.+)$/.exec(name);
+  const [suffix, toolName] = scoped
+    ? [scoped[1], scoped[2]!]
+    : [/__([0-9a-f]{16})$/.exec(name)?.[1], name.slice(0, -18)];
+  return suffix === undefined ? undefined : suffix === accountToolSuffix(connectionId, toolName);
+}
+
 /** Each account gets stable tool names and an opaque local route, even when siblings change. */
 export function scopeConnectorTools(
   tools: ConnectorTool[],
   connection: ConnectedConnector,
 ): ConnectorTool[] {
   return tools.map((tool) => {
-    const suffix = createHash("sha256")
-      .update(JSON.stringify([connection.id, tool.name]))
-      .digest("hex")
-      .slice(0, 16);
+    const suffix = accountToolSuffix(connection.id, tool.name);
     return {
       ...tool,
       // Keep the full action name for approval classification. Long names put the

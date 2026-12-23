@@ -389,7 +389,6 @@
   "packages/adapters/src/providers/integration/composio/composio-batch.ts:composioToolBatch",
   "packages/adapters/src/providers/integration/composio/composio-catalog-cache.ts:COMPOSIO_DIRECTORY_TTL_MS",
   "packages/adapters/src/providers/integration/composio/composio-catalog-cache.ts:ToolkitCatalogEntry",
-  "packages/adapters/src/providers/integration/composio/composio-connector.ts:ComposioExecutionCall",
   "packages/adapters/src/providers/integration/composio/composio-file-inputs.ts:ComposioFileClient",
   "packages/adapters/src/providers/integration/composio/composio-file-inputs.ts:isComposioSessionTool",
   "packages/adapters/src/providers/integration/digitalocean/digitalocean-connector.ts:DigitalOceanConnectorConfig",

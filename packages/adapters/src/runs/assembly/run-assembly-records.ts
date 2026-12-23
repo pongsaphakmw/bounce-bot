@@ -45,6 +45,7 @@ import {
   persistLivePluginConnections,
   selectRunConnections,
 } from "../../integrations/connection-context.js";
+import { signInRecorder } from "../../integrations/connection-sign-in.js";
 import { loadBotMessageContext } from "../../messaging/bot-messages.js";
 import { resolveMemberMainModel } from "../../models/model-roles.js";
 import {
@@ -566,6 +567,7 @@ export async function connectRun(
     screenLeaseId: screenLeaseIdForRun(computerLease, runId, fence),
     signal: AbortSignal.any([runAbortController.signal, toolAbortController.signal]),
     ...connectedContext(connectedPlugins),
+    recordSignIn: signInRecorder(deps.prisma),
   };
   const memoryScope = configuredMemory
     ? effectiveMemoryScope(bot.memoryScope, configuredMemory.defaultScope)

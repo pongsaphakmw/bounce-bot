@@ -31,6 +31,7 @@ import {
 } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import { loadOrganizationReconnectCheck } from "./connection-context.js";
+import { recordCheckedSignIns } from "./connection-sign-in.js";
 import { DEFAULT_CONNECTOR_ID } from "./connector-registry.js";
 
 type PresetDb = Pick<PrismaClient, "capabilityInstall" | "mcpServer" | "space" | "spacePolicy">;
@@ -216,6 +217,17 @@ export async function connectApp(
           }),
         )
       : undefined;
+  if (checkShared) {
+    await recordCheckedSignIns(
+      deps.prisma,
+      sharedAccounts.map((row) => ({
+        id: row.id,
+        provider: entry.slug,
+        providerRef: row.providerRef ?? null,
+      })),
+      checkShared,
+    );
+  }
   const reconnect = orgOnly
     ? checkShared &&
       sharedAccounts.every((row) =>

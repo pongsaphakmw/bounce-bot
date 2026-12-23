@@ -29,7 +29,9 @@ export function openAccountSignIn(
   router: ReturnType<typeof useRouter>,
   warning: RoutineAccountWarning,
 ): void {
-  if (warning.kind === "app") {
+  if (warning.connectorId) {
+    router.push("/integrations");
+  } else if (warning.kind === "app") {
     router.push({ pathname: "/mcp-server", params: { id: warning.accountId } });
   } else {
     router.push("/models");

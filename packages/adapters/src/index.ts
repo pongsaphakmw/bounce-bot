@@ -126,6 +126,12 @@ export {
   connectedContextFor,
   loadOrganizationReconnectCheck,
 } from "./integrations/connection-context.js";
+export {
+  recordCheckedSignIns,
+  signInDroppedAt,
+  signInRecorder,
+} from "./integrations/connection-sign-in.js";
+export { scopeConnectorTools, toolNameAccount } from "./integrations/connector-accounts.js";
 export * from "./integrations/connector-catalog.js";
 export * from "./integrations/connector-registry.js";
 export * from "./integrations/graphql-connectors.js";

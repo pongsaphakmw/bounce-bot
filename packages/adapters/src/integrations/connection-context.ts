@@ -5,6 +5,7 @@ import { allowedConnections, connectionListIn, isSpaceOwner, readSpacePolicy } f
 import type { PluginConnectionRow } from "../providers/integration/composio/composio-connector.js";
 import { planLiveConnectionSync } from "../providers/integration/composio/composio-connector.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
+import { signInRecorder } from "./connection-sign-in.js";
 
 export function selectRunConnections<
   T extends {
@@ -68,7 +69,7 @@ export function connectedContext(
 export async function connectedContextFor(
   prisma: PrismaClient,
   scope: { spaceId: string; userId: string },
-): Promise<Pick<AdapterContext, "connectedConnections">> {
+): Promise<Pick<AdapterContext, "connectedConnections" | "recordSignIn">> {
   const rows = await prisma.connection.findMany({
     where: await connectionListIn(prisma, scope),
     select: {
@@ -82,7 +83,10 @@ export async function connectedContextFor(
     },
   });
   const allowed = await allowedConnections(prisma, scope.spaceId, rows);
-  return connectedContext(selectRunConnections(allowed, []));
+  return {
+    ...connectedContext(selectRunConnections(allowed, [])),
+    recordSignIn: signInRecorder(prisma),
+  };
 }
 
 /** The context with only the app connections its Space allows now, read again for each call. */

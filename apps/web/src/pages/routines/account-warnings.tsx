@@ -25,9 +25,9 @@ function useSignInAccount() {
   return (warning: RoutineAccountWarning) => {
     const next = withShellOverlay(
       params,
-      warning.kind === "app"
-        ? { kind: "mcp" }
-        : { kind: "settings", section: "models", spaceId: null, provider: warning.provider },
+      warning.kind === "model"
+        ? { kind: "settings", section: "models", spaceId: null, provider: warning.provider }
+        : { kind: warning.connectorId ? "integrations" : "mcp" },
     );
     navigate({ search: searchString(next) }, { replace: true });
   };
