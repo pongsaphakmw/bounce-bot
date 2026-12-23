@@ -71,19 +71,24 @@ function union(one: string[], other: string[]): string[] {
  */
 const MISLEADING = /[\p{Cc}\p{Cf}“”„«»「」]|\u034F|\u115F|\u1160|\u3164|\uFFA0/u;
 
-/** Every text of an outcome as it is shown. A blank one, for a misleading name, fails its check. */
-function shownValues(value: unknown, secrets: string[]): unknown {
-  if (Array.isArray(value)) return value.map((item) => shownValues(item, secrets));
+/** Where a call goes. The end of an address decides whose it is, so none is shown cut. */
+const ADDRESSES = new Set(["to", "guests", "site", "repository"]);
+
+/**
+ * Every text of an outcome as it is shown. A blank one, for a misleading name or an address too
+ * long to show, fails its check.
+ */
+function shownValues(value: unknown, secrets: string[], key?: string): unknown {
+  if (Array.isArray(value)) return value.map((item) => shownValues(item, secrets, key));
   if (isRecord(value))
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, shownValues(item, secrets)]),
+      Object.entries(value).map(([name, item]) => [name, shownValues(item, secrets, name)]),
     );
   if (typeof value !== "string") return value;
   // Joining lines can put a secret together that was split across them.
   const joined = redactSecrets(value, secrets).replace(/\s+/g, " ").trim();
   const line = redactSecrets(joined, secrets);
   if (MISLEADING.test(line)) return "";
-  return line.length > APPROVAL_OUTCOME_NAME_MAX
-    ? `${sliceGraphemes(line, APPROVAL_OUTCOME_NAME_MAX)}…`
-    : line;
+  if (line.length <= APPROVAL_OUTCOME_NAME_MAX) return line;
+  return key && ADDRESSES.has(key) ? "" : `${sliceGraphemes(line, APPROVAL_OUTCOME_NAME_MAX)}…`;
 }

@@ -990,7 +990,10 @@ describe("what a card says will happen", () => {
     ["secret_request", { name: "shop_key", url: "orders" }],
     ["create_calendar_event", { calendar, event: { title: "Review" } }],
     ["constructor", {}],
-  ])("leaves a %s card as it was when its target is open", (name, args) => {
+    // Cut, these would read as example.test.
+    ["send_email", { to: `anna@example.test.${"a.".repeat(50)}invalid`, text: "Hello" }],
+    ["secret_request", { name: "shop_key", url: `https://example.test.${"a.".repeat(50)}invalid` }],
+  ])("leaves a %s card as it was when its target is open or can't be shown whole", (name, args) => {
     const block = buildApprovalAskBlock("effect", name, args, []);
     expect(block.outcome).toBeUndefined();
     expect(block.text).toMatch(/^Allow /);
