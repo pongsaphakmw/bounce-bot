@@ -32,6 +32,7 @@ import { ErrorBoundary, SectionLoadFailed } from "../../../components/ErrorBound
 import { ArtifactFileCard } from "../../../components/messages/ArtifactFileCard";
 import { AskCard } from "../../../components/messages/AskCard";
 import { ChatBubble } from "../../../components/messages/ChatBubble";
+import { askCardSize, cardMaxWidth } from "../../../components/messages/ChatCard";
 import { CloudAgentCard } from "../../../components/messages/CloudAgentCard";
 import { NextStepsCard } from "../../../components/messages/NextStepsCard";
 import { OutgoingDraftCard } from "../../../components/messages/OutgoingDraftCard";
@@ -73,6 +74,7 @@ import {
   ArtifactImage,
   ChartBlockView,
   ChoiceCard,
+  connectionCardMaxWidth,
   McpApprovalCard,
 } from "./message-cards";
 import { MessageHoverActions } from "./message-hover-actions";
@@ -279,8 +281,11 @@ export const MessageView = memo(function MessageView({
   const canReadAloud =
     textAnchorIndex !== -1 ||
     message.blocks.some((block) => block.kind === "feedback_receipt" || block.kind === "products");
+  // The block's wrapper is as wide as its card, so the rail at its edge sits beside the card.
   const hoverAnchorIndex =
-    textAnchorIndex === -1 ? blocks.findIndex((block) => block.kind === "ask") : textAnchorIndex;
+    textAnchorIndex === -1
+      ? blocks.findIndex((block) => block.kind === "ask" || block.kind === "mcp_approval")
+      : textAnchorIndex;
   const peerReceipt = isPeerReceiptBlocks(message.blocks);
   const hoverActions =
     peerReceipt || pointPanel ? null : (
@@ -698,13 +703,14 @@ export const MessageView = memo(function MessageView({
             const botId = "botId" in artifactTarget ? artifactTarget.botId : message.botId;
             if (!botId) return null;
             return (
-              <div key={i} className="flex justify-start">
+              <div key={i} className={`relative w-full min-w-0 ${connectionCardMaxWidth}`}>
                 <McpApprovalCard
                   botId={botId}
                   threadId={message.threadId}
                   messageId={message.id}
                   block={block}
                 />
+                {i === hoverAnchorIndex ? hoverActions : null}
               </div>
             );
           }
@@ -841,7 +847,10 @@ export const MessageView = memo(function MessageView({
                   })
               : undefined;
             return (
-              <div key={i} className="relative w-full min-w-0">
+              <div
+                key={i}
+                className={`relative w-full min-w-0 ${cardMaxWidth[askCardSize(block)]}`}
+              >
                 {block.outgoingDraft ? (
                   <OutgoingDraftCard
                     block={block}

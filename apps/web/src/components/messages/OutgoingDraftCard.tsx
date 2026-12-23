@@ -20,7 +20,7 @@ import { useSave } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 import { Notice } from "../Notice";
-import { ChatCard, ChatCardActions, ChatCardHeader } from "./ChatCard";
+import { askCardSize, ChatCard, ChatCardActions, ChatCardHeader } from "./ChatCard";
 import { ChatCardStatus } from "./ChatCardStatus";
 import { RedoSkippedButton } from "./RedoSkippedButton";
 import { WriteCheckWord } from "./WriteCheckWord";
@@ -72,7 +72,7 @@ export function OutgoingDraftCard({
   const inlineField = "rounded-sm border-transparent px-0 py-0 shadow-none dark:bg-transparent";
 
   return (
-    <ChatCard data-testid="outgoing-draft-card" size={isEmail ? "lg" : "xl"}>
+    <ChatCard data-testid="outgoing-draft-card" size={askCardSize(block)}>
       <ChatCardHeader
         icon={<Icon aria-hidden="true" className="size-4 shrink-0" />}
         label={isReply ? t`${draft.source} reply` : t`${draft.source} draft`}

@@ -1,12 +1,23 @@
+import type { ThreadMessage } from "@rakazo/contracts";
+import { isApprovalAskBlock } from "@rakazo/core";
 import { cn } from "@rakazo/ui-web";
 import type { ComponentProps, ReactNode } from "react";
 import { BuiCard } from "../ai/primitives";
 
-const cardMaxWidth = {
+export const cardMaxWidth = {
   md: "max-w-md",
   lg: "max-w-lg",
   xl: "max-w-xl",
 } as const;
+
+/** How wide a question is drawn: a short decision needs less room than a form or a long text. */
+export function askCardSize(
+  block: Extract<ThreadMessage["blocks"][number], { kind: "ask" }>,
+): keyof typeof cardMaxWidth {
+  if (block.outgoingDraft) return block.outgoingDraft.values.kind === "email" ? "lg" : "xl";
+  if (block.routineUpdate) return "md";
+  return isApprovalAskBlock(block) && !block.instructionUpdate ? "lg" : "xl";
+}
 
 /**
  * Shared borderless container for interactive chat cards (approvals, tool questions, drafts):
