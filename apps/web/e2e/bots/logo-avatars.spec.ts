@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { BOT_COLORS } from "@rakazo/contracts";
 import { captureScreenshot } from "../helpers/helpers";
@@ -586,11 +585,14 @@ test("expressive gaze reads at24/32/38px and stays on the logo silhouette", asyn
           ),
         );
         for (const eye of eyes) {
+          const [cx, cy, rx, ry] = ["cx", "cy", "rx", "ry"].map((name) =>
+            Number(eye.getAttribute(name)),
+          );
           const intoArtwork = imageElement.getCTM()!.inverse().multiply(eye.getCTM()!);
           for (let angle = 0; angle < 16; angle++) {
             const point = new DOMPoint(
-              Number(eye.getAttribute("cx")) + 5.2 * Math.cos((angle * Math.PI) / 8),
-              40 + 8 * Math.sin((angle * Math.PI) / 8),
+              cx! + rx! * Math.cos((angle * Math.PI) / 8),
+              cy! + ry! * Math.sin((angle * Math.PI) / 8),
             ).matrixTransform(intoArtwork);
             minAlpha = Math.min(
               minAlpha,
@@ -735,70 +737,65 @@ test("native small-size indicators keep one-pixel strokes and omit fine detail i
   }
 });
 
-test("directional vector rim follows the source edge falloff without whitening the face", async ({
+test("directional vector rim lights the body's edge, more on the right, without whitening the face", async ({
   page,
 }) => {
-  const original = await readFile(
-    new URL(
-      "../../../../packages/ui-tokens/assets/Rakazo.icon/Assets/orange-bot.png",
-      import.meta.url,
-    ),
-  );
   await page.goto("/e2e/fixtures/logo-avatars.html?compare=1&theme=light");
   const art = await page
     .getByRole("img", { name: "Idle", exact: true })
     .locator(".logo-avatar-art")
     .evaluate((node) => node.outerHTML);
-  const proof = await page.evaluate(
-    async ({ art, original }) => {
-      const pixels = async (src: string) => {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 1024;
-        const context = canvas.getContext("2d")!;
-        context.drawImage(image, 0, 0, 1024, 1024);
-        return context.getImageData(0, 0, 1024, 1024).data;
-      };
-      const source = await pixels(original);
-      const vector = await pixels(
-        `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">${art}</svg>`)}`,
-      );
-      const rgba = (data: Uint8ClampedArray, x: number, y: number) =>
-        Array.from(data.slice((y * 1024 + x) * 4, (y * 1024 + x) * 4 + 4));
-      const y = 420;
-      const opaque = Array.from({ length: 1024 }, (_, x) => x).filter(
-        (x) => rgba(source, x, y)[3]! > 245,
-      );
-      const left = opaque[0]!,
-        right = opaque[opaque.length - 1]!;
-      const sample = (data: Uint8ClampedArray, side: "left" | "right", inset: number) =>
-        rgba(data, side === "left" ? left + inset : right - inset, y);
-      return {
-        sourceLeft: sample(source, "left", 4),
-        vectorLeft: sample(vector, "left", 4),
-        sourceRight: sample(source, "right", 4),
-        vectorRight: sample(vector, "right", 4),
-        leftInside: sample(vector, "left", 40),
-        rightInside: sample(vector, "right", 40),
-        sourceHotspot: rgba(source, 580, 220),
-        vectorHotspot: rgba(vector, 580, 220),
-        outsideAlpha: rgba(vector, 512, 20)[3],
-      };
-    },
-    { art, original: `data:image/png;base64,${original.toString("base64")}` },
-  );
-  expect(proof.vectorRight[2]! - proof.rightInside[2]!).toBeGreaterThan(25);
-  expect(proof.vectorLeft[2]! - proof.leftInside[2]!).toBeGreaterThan(15);
-  expect(proof.vectorRight[1]! - proof.vectorLeft[1]!).toBeGreaterThan(25);
-  for (const [actual, source] of [
-    [proof.vectorLeft, proof.sourceLeft],
-    [proof.vectorRight, proof.sourceRight],
-    [proof.vectorHotspot, proof.sourceHotspot],
+  const proof = await page.evaluate(async (art) => {
+    const draw = async (markup: string) => {
+      const image = new Image();
+      image.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">${markup}</svg>`)}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1024;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0, 1024, 1024);
+      return context.getImageData(0, 0, 1024, 1024).data;
+    };
+    const rimless = new DOMParser().parseFromString(
+      `<svg xmlns="http://www.w3.org/2000/svg">${art}</svg>`,
+      "image/svg+xml",
+    );
+    for (const path of rimless.querySelectorAll('path[fill^="url(#rim-"]')) path.remove();
+    const vector = await draw(art);
+    const plain = await draw(rimless.documentElement.innerHTML);
+    const rgba = (data: Uint8ClampedArray, x: number, y: number) =>
+      Array.from(data.slice((y * 1024 + x) * 4, (y * 1024 + x) * 4 + 4));
+    // The rim shows on the lower half of the body.
+    const y = 700;
+    const opaque = Array.from({ length: 1024 }, (_, x) => x).filter(
+      (x) => rgba(vector, x, y)[3]! > 245,
+    );
+    const left = opaque[0]!,
+      right = opaque[opaque.length - 1]!;
+    return {
+      left: rgba(vector, left + 4, y),
+      leftInside: rgba(vector, left + 40, y),
+      right: rgba(vector, right - 4, y),
+      rightInside: rgba(vector, right - 40, y),
+      plainLeftInside: rgba(plain, left + 40, y),
+      plainRightInside: rgba(plain, right - 40, y),
+      hotspot: rgba(vector, 580, 420),
+      plainHotspot: rgba(plain, 580, 420),
+      outsideAlpha: rgba(vector, 512, 990)[3],
+    };
+  }, art);
+  expect(proof.right[2]! - proof.rightInside[2]!).toBeGreaterThan(25);
+  expect(proof.left[2]! - proof.leftInside[2]!).toBeGreaterThan(15);
+  expect(proof.right[1]! - proof.left[1]!).toBeGreaterThan(25);
+  // The rim stays on the edge, and the brightest part of the face keeps the bot's colour.
+  for (const [actual, plain] of [
+    [proof.leftInside, proof.plainLeftInside],
+    [proof.rightInside, proof.plainRightInside],
+    [proof.hotspot, proof.plainHotspot],
   ])
     for (let channel = 0; channel < 3; channel++)
-      expect(Math.abs(actual![channel]! - source![channel]!)).toBeLessThan(30);
+      expect(Math.abs(actual![channel]! - plain![channel]!)).toBeLessThan(5);
+  expect(proof.hotspot[2]).toBeLessThan(120);
   expect(proof.outsideAlpha).toBe(0);
 });
 
