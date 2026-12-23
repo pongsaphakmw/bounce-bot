@@ -220,10 +220,10 @@ async function shownCriteria(
     const message = byId.get(ref.messageId);
     if (!message) return [];
     const blocks = storedMessageBlocks(message);
-    if (ref.kind === "message") {
-      // In a message of the bot's, what its owner answered there.
+    if (ref.kind !== "call") {
+      // In a message of the bot's, its text or what its owner answered there.
       const words =
-        message.role === "user"
+        message.role === "user" || ref.kind === "reply"
           ? messageBlocksText(blocks)
           : answeredQuestions(blocks)
               .map((one) => `${one.question}\n${one.answer}`)

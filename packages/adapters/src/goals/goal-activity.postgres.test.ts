@@ -308,6 +308,7 @@ describePostgres("a goal's activity log (PostgreSQL)", () => {
       "the tests pass, ",
       "the site is up, ",
       "I like the copy, ",
+      "you have summed it up, ",
       "and lint is clean",
     ];
     const set = await goal(owner, null, parts.join(""));
@@ -336,6 +337,13 @@ describePostgres("a goal's activity log (PostgreSQL)", () => {
       answer: "Yes",
     };
     const answered = await messageOf(await reply({ blocks: [card] }, ""));
+    const summary = `In short: ${"it works. ".repeat(40)}`;
+    const summed = await messageOf(
+      await reply(
+        { blocks: [stepsBlock({ label: "Shell", count: 1 }), { kind: "text", text: summary }] },
+        "",
+      ),
+    );
     const said = await system.$transaction((tx) =>
       createThreadMessageInTransaction(tx, {
         threadId: owner.threadId,
@@ -354,6 +362,7 @@ describePostgres("a goal's activity log (PostgreSQL)", () => {
         { kind: "message", messageId: said.id },
         { kind: "message", messageId: answered },
       ],
+      [{ kind: "reply", messageId: summed }],
       [],
     ];
     await system.goal.update({
@@ -361,7 +370,7 @@ describePostgres("a goal's activity log (PostgreSQL)", () => {
       data: {
         criteria: parts.map((text, index) => ({
           text,
-          met: index < 3,
+          met: index < 4,
           evidence: evidence[index]!,
         })),
       },
@@ -393,6 +402,11 @@ describePostgres("a goal's activity log (PostgreSQL)", () => {
           { kind: "message", text: "The copy reads well." },
           { kind: "message", text: "Good copy?\nYes" },
         ],
+      },
+      {
+        text: "you have summed it up,",
+        met: true,
+        evidence: [{ kind: "message", text: summary.slice(0, 200) }],
       },
       { text: "and lint is clean", met: false, evidence: [] },
     ]);

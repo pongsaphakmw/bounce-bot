@@ -60,8 +60,8 @@ export interface GoalTranscript {
 /**
  * What the judge reads: every message since the goal was set, with what each reply's tools were
  * sent and returned. A line that can prove something is labeled: what the system recorded of a
- * tool call, and what the goal's owner wrote or answered. The bot's replies are claims, so they
- * never are.
+ * tool call, and what the goal's owner wrote or answered. The text of the bot's own replies gets
+ * labels of its own kind, which count only where that text is itself what was asked for.
  * Tool calls come only from the goal owner's own turns, as a run's own history does: in a shared
  * Space another member's turn may have read what is theirs alone.
  */
@@ -137,7 +137,7 @@ export async function goalTranscript(
   const refs = new Map<string, GoalEvidenceRef>();
   const labels = new Map<string, string>();
   const labeled = (text: string, ref: GoalEvidenceRef) => {
-    const label = String(refs.size + 1);
+    const label = `${ref.kind === "reply" ? "r" : ""}${refs.size + 1}`;
     refs.set(label, ref);
     labels.set(refKey(ref), label);
     return `[${label}] ${text}`;
@@ -169,16 +169,16 @@ export async function goalTranscript(
 }
 
 const refKey = (ref: GoalEvidenceRef) =>
-  ref.kind === "call"
-    ? `${ref.messageId}:${ref.call}`
-    : ref.kind === "message"
-      ? ref.messageId
-      : CHECK_LABEL;
+  ref.kind === "check"
+    ? CHECK_LABEL
+    : `${ref.kind}:${ref.messageId}${ref.kind === "call" ? `:${ref.call}` : ""}`;
 
 /** A message as the judge reads it: its text, then a line for each tool call it may see. */
 function messageLines(message: ChatMessage, goal: GoalRow, ownRuns: ReadonlySet<string>): Line[] {
   const blocks = storedMessageBlocks(message);
-  const text = clip(blocksToAgentHistoryText(blocks).trim(), MESSAGE_TEXT_MAX_CHARS);
+  const textOf = (some: MessageBlock[]) =>
+    clip(blocksToAgentHistoryText(some).trim(), MESSAGE_TEXT_MAX_CHARS);
+  const text = textOf(blocks);
   const messageId = message.id;
   if (message.role === "user") {
     // The message that set the goal says what should hold, not that it does.
@@ -191,8 +191,12 @@ function messageLines(message: ChatMessage, goal: GoalRow, ownRuns: ReadonlySet<
   if (!text && calls.length === 0) return [];
   // Only the person whose run asked can answer its question.
   const answers = own ? answeredQuestions(blocks) : [];
+  // The text of a reply is a line of its own, apart from the notes on its steps.
+  const reply = own ? textOf(blocks.filter((block) => block.kind === "text")) : "";
+  const rest = reply ? textOf(blocks.filter((block) => block.kind !== "text")) : text;
   return [
-    { text: `${message.role === "bot" ? "Bot" : "System"}: ${text}` },
+    ...(rest || !reply ? [{ text: `${message.role === "bot" ? "Bot" : "System"}: ${rest}` }] : []),
+    ...(reply ? [{ text: `Bot: ${reply}`, ref: { kind: "reply" as const, messageId } }] : []),
     ...(answers.length
       ? [
           {

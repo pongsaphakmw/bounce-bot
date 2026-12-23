@@ -5,7 +5,7 @@ const evidence = [{ kind: "check" as const }];
 const texts = (condition: string, ...starts: string[]) =>
   cutCriteria(
     condition,
-    starts.map((words) => ({ starts: words, met: true, evidence })),
+    starts.map((words) => ({ starts: words, inChat: false, met: true, evidence })),
   ).map((criterion) => criterion.text);
 
 describe("cutting a goal into its criteria", () => {
@@ -33,10 +33,12 @@ describe("cutting a goal into its criteria", () => {
   });
 
   it("holds a piece to every answer that falls on it", () => {
-    const [only] = cutCriteria("tests pass", [
-      { starts: "tests", met: true, evidence },
-      { starts: "docs are written", met: false, evidence: [] },
+    const reply = [{ kind: "reply" as const, messageId: "message-1" }];
+    const [only] = cutCriteria("sum it up", [
+      { starts: "sum", inChat: true, met: true, evidence: reply },
+      { starts: "save it", inChat: false, met: true, evidence: reply },
     ]);
-    expect(only).toMatchObject({ text: "tests pass", met: false });
+    // One of them asks for more than text in the chat, so a reply is no proof of the piece.
+    expect(only).toEqual({ text: "sum it up", inChat: false, met: false, evidence: [] });
   });
 });

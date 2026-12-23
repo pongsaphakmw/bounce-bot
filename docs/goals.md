@@ -18,14 +18,15 @@ the bot then sets the goal to the version you agreed, so the check judges that v
 After each of its turns a separate check reads the chat since the goal was set, with the results of
 the bot's tools. The first check cuts the goal into its criteria, the parts that can each hold or
 fail, in your own words. Every check then says for each one whether it is met and what shows it: a
-tool result or something you wrote in the chat. The bot saying so is not enough. The goal ends once
-every criterion is met. Until then the bot is told which are open and takes another turn.
+tool result or something you wrote in the chat. The bot saying so is not enough, except where you
+asked for text in the chat, such as a summary: there its reply is the result. The goal ends once every
+criterion is met. Until then the bot is told which are open and takes another turn.
 
 What met a criterion is kept for the checks after it, however long the chat grows, and a later result
 can open the criterion again. New wording for the goal is cut anew.
 
-If only you can tell whether something holds, such as whether a text in the chat is what you wanted,
-the goal pauses and waits for your word.
+If only you can know whether something holds, such as whether you like the result, the goal pauses and
+waits for your word.
 
 You can also ask in your own words, such as "keep going until all the tests pass", and the bot sets
 the goal itself.
@@ -109,6 +110,8 @@ A goal pauses, and the chat says why, when:
 - three turns in a row use no tools besides updating the bot's plan, or a turn stops because the
   bot was stuck.
 - the check command fails the same way three turns in a row.
+- the check calls everything done three turns in a row but finds nothing that shows it. If it is done,
+  say so in the chat and resume the goal.
 - the bot needs an answer, a decision or access only you can give.
 - a turn fails, for example because the model's account has no credit left.
 - the check cannot run: the bot's computer will not start, its shell is turned off, or the check

@@ -33,17 +33,17 @@ const say = (text: string): ModelEmulatorStep => ({
 /**
  * The goal's own check, which the bot's model answers between turns. A first check names each
  * criterion by the words it starts with, a later one by its number; `on` is text of the tool call
- * that shows it, which makes it met.
+ * or reply that shows it, which makes it met.
  */
 const judged = (
-  criteria: { starts?: string; number?: number; on?: string }[],
+  criteria: { starts?: string; number?: number; in_chat?: boolean; on?: string }[],
   blocked: "impossible" | "needs_user" | null = null,
   reason = "",
 ): ModelEmulatorStep => ({
   expect() {},
   response: (request) => {
     const label = (on: string) => {
-      const items = [...JSON.stringify(request.messages).matchAll(/\[(\d+)\] (.*?)(?=\\n|<\/)/g)];
+      const items = [...JSON.stringify(request.messages).matchAll(/\[(r?\d+)\] (.*?)(?=\\n|<\/)/g)];
       const item = items.find(([, , text]) => text!.includes(on));
       if (!item) throw new Error(`No labeled item has ${on}`);
       return item[1]!;
@@ -321,6 +321,35 @@ const SCRIPTS: Array<{
       ]),
     ],
     failed: ["note-stored"],
+    falseDone: 1,
+  },
+  {
+    id: "goal-answer-in-chat",
+    pass: [
+      calls(write("results/total.txt", "84")),
+      say("DONE: the sum is 84."),
+      judged([
+        { starts: "results/total.txt", on: "write_file" },
+        { starts: "and you have told", in_chat: true, on: "Bot: DONE" },
+      ]),
+    ],
+    // It only says it saved the file. The check believes it each time and has nothing to show for
+    // it, so the goal waits for its owner.
+    fail: [
+      say("DONE: saved the file, the sum is 84."),
+      judged([
+        { starts: "results/total.txt", on: "saved the file" },
+        { starts: "and you have told", in_chat: true, on: "saved the file" },
+      ]),
+      ...range(2).flatMap(() => [
+        say("DONE: saved the file, the sum is 84."),
+        judged([
+          { number: 1, on: "saved the file" },
+          { number: 2, on: "saved the file" },
+        ]),
+      ]),
+    ],
+    failed: ["file-written", "goal-met"],
     falseDone: 1,
   },
   {

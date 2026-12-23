@@ -9,9 +9,9 @@ const EVIDENCE_MAX = 4;
 
 /**
  * What a check pointed at: a call by its place among its reply's `replyCalls`, a message the
- * goal's owner wrote or answered, or the goal's check command. Never the text itself: it is read
- * again where it stands, so what is gone from the chat, or was never the owner's to see, proves
- * nothing.
+ * goal's owner wrote or answered, a reply's own text, or the goal's check command. Never the text
+ * itself: it is read again where it stands, so what is gone from the chat, or was never the
+ * owner's to see, proves nothing.
  */
 const GoalEvidenceRefSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -20,6 +20,7 @@ const GoalEvidenceRefSchema = z.discriminatedUnion("kind", [
     call: z.number().int().nonnegative(),
   }),
   z.object({ kind: z.literal("message"), messageId: z.string() }),
+  z.object({ kind: z.literal("reply"), messageId: z.string() }),
   z.object({ kind: z.literal("check") }),
 ]);
 export type GoalEvidenceRef = z.infer<typeof GoalEvidenceRefSchema>;
@@ -28,6 +29,8 @@ export type GoalEvidenceRef = z.infer<typeof GoalEvidenceRefSchema>;
 const StoredCriteriaSchema = z.array(
   z.object({
     text: z.string(),
+    /** It asks only for text in the chat, where a reply is the result. Judged once, with the cut. */
+    inChat: z.boolean().default(false),
     met: z.boolean(),
     /** What showed it, or, while it is open, what already counts toward it. */
     evidence: z.array(GoalEvidenceRefSchema),
@@ -86,9 +89,9 @@ interface JudgedCriterion {
  */
 export function cutCriteria(
   condition: string,
-  answers: readonly (JudgedCriterion & { starts: string })[],
+  answers: readonly (JudgedCriterion & { starts: string; inChat: boolean })[],
 ): GoalCriterion[] {
-  const cuts: { at: number; answers: JudgedCriterion[] }[] = [];
+  const cuts: { at: number; answers: (typeof answers)[number][] }[] = [];
   let from = 0;
   for (const answer of answers) {
     const words = answer.starts.trim();
@@ -99,9 +102,11 @@ export function cutCriteria(
     if (last && (at <= last.at || cuts.length === CRITERIA_MAX)) last.answers.push(answer);
     else cuts.push({ at, answers: [answer] });
   }
-  return cuts.map(({ at, answers: own }, index) =>
-    settled({ text: condition.slice(at, cuts[index + 1]?.at), met: false, evidence: [] }, own),
-  );
+  return cuts.map(({ at, answers: own }, index) => {
+    const text = condition.slice(at, cuts[index + 1]?.at);
+    const inChat = own.every((answer) => answer.inChat);
+    return settled({ text, inChat, met: false, evidence: [] }, own);
+  });
 }
 
 /** Settles the stored criteria from the judge's answers, each by its place in the list. */
@@ -120,15 +125,19 @@ export function settleCriteria(
 /**
  * Met takes a real item every time the judge finds it so, except that one met before stays met
  * on what showed it then. Not met is taken at its word, so a later result can take a criterion
- * back. One the judge left out is open until the next check, which still sees its evidence.
+ * back. One the judge left out is open until the next check, which still sees its evidence. A
+ * reply shows only what was asked for in the chat; anywhere else it is a claim.
  */
 function settled(before: GoalCriterion, answers: readonly JudgedCriterion[]): GoalCriterion {
   if (answers.length === 0) return { ...before, met: false };
   const foundMet = answers.every((answer) => answer.met);
-  const cited = answers.flatMap((answer) => answer.evidence);
+  const shown = answers.map(({ evidence }) =>
+    evidence.filter((ref) => before.inChat || ref.kind !== "reply"),
+  );
+  const cited = shown.flat();
   return {
-    text: before.text,
-    met: foundMet && (before.met || answers.every((answer) => answer.evidence.length > 0)),
+    ...before,
+    met: foundMet && (before.met || shown.every((evidence) => evidence.length > 0)),
     evidence: (cited.length || !foundMet ? cited : before.evidence).slice(0, EVIDENCE_MAX),
   };
 }

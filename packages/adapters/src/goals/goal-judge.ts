@@ -21,6 +21,7 @@ const AnswerSchema = z.object({
       z.object({
         starts: z.string().default(""),
         number: z.coerce.number().default(0),
+        in_chat: z.boolean().nullish(),
         met: z.boolean(),
         evidence: z.union([Label, z.array(Label)]).nullish(),
       }),
@@ -36,6 +37,8 @@ export interface GoalVerdict {
   verdict: "met" | "not_met" | "impossible" | "needs_user";
   /** What is missing or blocks the goal, in the judge's words. */
   reason: string;
+  /** The judge called every criterion met, and one has nothing valid that shows it. */
+  unproven?: boolean;
   /** The criteria as this check leaves them; null while the condition is not cut. */
   criteria: GoalCriterion[] | null;
 }
@@ -130,9 +133,10 @@ export async function judgeGoal(
 
 /** The judge only says what it found; whether the goal is met follows from that here. */
 function verdictOf(condition: string, transcript: GoalTranscript, answer: Answer): GoalVerdict {
-  const answers = answer.criteria.map(({ starts, number, met, evidence }) => ({
+  const answers = answer.criteria.map(({ starts, number, in_chat, met, evidence }) => ({
     starts,
     place: number - 1,
+    inChat: in_chat === true,
     met,
     evidence: [...new Set([evidence ?? []].flat().map(labelOf))].flatMap(
       (label) => transcript.refs.get(label) ?? [],
@@ -144,11 +148,13 @@ function verdictOf(condition: string, transcript: GoalTranscript, answer: Answer
     return { verdict: answer.blocked ?? "not_met", reason: noteOf(answer), criteria: before };
   const criteria = before ? settleCriteria(before, answers) : cutCriteria(condition, answers);
   if (criteria.every((criterion) => criterion.met)) return { verdict: "met", reason: "", criteria };
-  // With every criterion called met, the reason says so too and would mislead the next turn.
   const missing = answer.blocked || answers.some((item) => !item.met);
+  const answered = (place: number) => !before || answers.some((item) => item.place === place);
   return {
     verdict: answer.blocked ?? "not_met",
+    // With every criterion called met, the reason says so too and would mislead the next turn.
     reason: missing ? noteOf(answer) : "",
+    unproven: !missing && criteria.every((_, place) => answered(place)),
     criteria,
   };
 }

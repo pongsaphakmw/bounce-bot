@@ -294,8 +294,10 @@ async function settleGoal(
     if (verdict.verdict === "needs_user") return paused("waiting_on_you", verdict.reason);
     const turn = goal.turns + 1;
     if (turn > goal.maxTurns) return paused("turn_limit", verdict.reason);
-    const idleTurns = outcome.usedTools ? 0 : goal.idleTurns + 1;
-    if (idleTurns >= IDLE_TURNS_BEFORE_PAUSE) return paused("no_progress", verdict.reason);
+    // Nothing missing, yet nothing that shows it: more turns will not help, its owner's word will.
+    const idleTurns = outcome.usedTools && !verdict.unproven ? 0 : goal.idleTurns + 1;
+    if (idleTurns >= IDLE_TURNS_BEFORE_PAUSE)
+      return paused(verdict.unproven ? "waiting_on_you" : "no_progress", verdict.reason);
     const checkFailureFingerprint = check ? checkFingerprint(check) : null;
     const checkFailureRepeats =
       checkFailureFingerprint === null

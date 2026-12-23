@@ -111,7 +111,7 @@ const GoalCriterionSchema = z.object({
   /** The person's own words, cut from the condition. */
   text: z.string(),
   met: z.boolean(),
-  /** What showed it: a call as the log words it, never what it returned, or their own message. */
+  /** What showed it: a call as the log words it, never what it returned, or a message's start. */
   evidence: z.array(
     z.discriminatedUnion("kind", [
       z.object({ kind: z.literal("call"), call: GoalActivityCallSchema }),

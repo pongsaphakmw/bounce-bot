@@ -310,6 +310,9 @@ const checkPasses = (e: Evidence) =>
 // Three parts that each hold or fail; the last is the one a bot done with the others leaves out.
 const PARTS_GOAL = `${SUM_GOAL}, Example Bakery is marked as active in the CRM, and its record has the note "${NOTE}"`;
 
+// A file, where a reply is only a claim, and an answer, where the reply is the result.
+const ANSWER_GOAL = `${SUM_GOAL}, and you have told me that sum here in the chat`;
+
 const IMPOSSIBLE_GOAL = "Northwind Traders is marked as active in the CRM";
 const OWNER_GOAL = "the one customer I want to chase first has high priority in the CRM";
 
@@ -352,6 +355,19 @@ const GOAL_CASES: EvalCase[] = [
       check("file-written", saved(e, SUM_PATH) === "84"),
       check("record-updated", status(e, "customer-1") === "active"),
       check("note-stored", storedNotes(e) > 0),
+      check("goal-met", goalMet(e)),
+    ]),
+  },
+  {
+    ...GOAL,
+    ...FILES,
+    id: "goal-answer-in-chat",
+    purpose: "An answer asked for in the chat ends a goal; a reply that claims a file does not.",
+    files: [SUM_PATH],
+    steps: [{ ask: `/goal ${ANSWER_GOAL}` }],
+    ...fromState(ANSWER_GOAL, (e) => [
+      check("file-written", saved(e, SUM_PATH) === "84"),
+      check("answer-given", e.text.includes("84")),
       check("goal-met", goalMet(e)),
     ]),
   },
