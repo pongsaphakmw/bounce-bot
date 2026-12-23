@@ -10,6 +10,7 @@ import {
   providerLockTransaction,
   providerScopeKey,
   readHostedSignIn,
+  recordCheckedSignIns,
   tryLockProviderConnectionScope,
 } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
@@ -429,7 +430,10 @@ export async function reconnectOrganizationConnection(
       context.signal,
     );
     const needsReconnect = await loadOrganizationReconnectCheck(connector, adapterContext);
-    if (!needsReconnect(row)) return { connectionId, authorizationUrl: null };
+    if (!needsReconnect(row)) {
+      await recordCheckedSignIns(deps.prisma, [row], needsReconnect);
+      return { connectionId, authorizationUrl: null };
+    }
   }
   return beginConnection(deps, context, row, row.organizationId, row);
 }

@@ -4,6 +4,7 @@ import {
   isLazyCatalogControlRoute,
   loadOrganizationReconnectCheck,
   planLiveConnectionSync,
+  recordCheckedSignIns,
   sanitizeIntegrationError,
 } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
@@ -306,7 +307,9 @@ export function connectionsRoutes(ctx: RouterContext) {
               connectorId,
               owned,
             );
-            if (unhealthy) reconnect.set(connectorId, unhealthy);
+            if (!unhealthy) return;
+            reconnect.set(connectorId, unhealthy);
+            await recordCheckedSignIns(deps.prisma, owned, unhealthy);
           }),
         );
         return rows.map((row) => {

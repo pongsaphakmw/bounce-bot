@@ -141,8 +141,12 @@ runs only on items or events it can confirm match.
   got stuck stays under **Needs attention** until you read the chat.
 - When an app or model account an active routine uses needs a new sign-in, **Activity** shows it
   under **Needs attention** and the routine says so, with **Sign in again**. An app counts when the
-  routine watches it or has called it in the last 90 days. Apps connected through an integration
-  provider are not checked.
+  routine watches it or has called it in the last 90 days.
+- For an app connected through an integration provider, that button opens **Your apps**. The server
+  does not ask the provider when you open a page, so it warns only about what it has already seen:
+  for your own apps, what **Your apps** or a run found; for shared apps, what a check of the
+  connection or a run found. An app nothing has checked since it stopped working is not shown, and
+  your own Pipedream and DigitalOcean apps are not checked.
 - A running routine shows **Running** in the list, with **Stop**.
 
 A recurring timer skips new runs while an earlier run from that timer is still active. If it is

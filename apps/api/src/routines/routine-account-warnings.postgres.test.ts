@@ -6,6 +6,7 @@ import {
   EncryptedSecretStore,
   FakeSandboxProvider,
   McpOAuthBroker,
+  scopeConnectorTools,
   serializeModelSecret,
 } from "@rakazo/adapters";
 import type { RoutineAccountWarning } from "@rakazo/contracts";
@@ -30,6 +31,29 @@ describe.skipIf(!databaseUrl)("routines that wait on a dropped account (PostgreS
   let botId: string;
   let serverId: string;
   let secretId: string;
+  /** What the fake integration provider answers when asked which accounts are signed in. */
+  let signedIn: () => string[] = () => [];
+  let providerReads = 0;
+  const appProvider = {
+    describe: () => ({
+      id: "fake-apps",
+      contractVersion: "1",
+      adapterVersion: "1",
+      capabilities: { discover: true, oauth: true, secretsBrokered: true },
+    }),
+    catalog: async () => [],
+    begin: async () => ({ authorizationUrl: null, state: "x" }),
+    complete: async () => ({ connectionRef: "x" }),
+    revoke: async () => {},
+    connectionReady: async () => true,
+    listConnectedExternalIds: async () => [],
+    listConnectedRefs: async () => {
+      providerReads += 1;
+      return signedIn();
+    },
+    discoverTools: async () => [],
+    execute: async function* () {},
+  };
   const routineIds: Record<"first" | "second" | "paused" | "unused", string> = {
     first: "",
     second: "",
@@ -78,6 +102,7 @@ describe.skipIf(!databaseUrl)("routines that wait on a dropped account (PostgreS
       sandboxProvider: "docker",
       sandbox: new FakeSandboxProvider(),
       agentRuntime: "scripted",
+      connectors: [appProvider],
       wakeupDriver: "memory",
       signupsEnabled: "true",
       signupAllowlist: "",
@@ -201,6 +226,7 @@ describe.skipIf(!databaseUrl)("routines that wait on a dropped account (PostgreS
           secrets,
           mcpOAuth: new McpOAuthBroker(handles.prisma, secrets),
           defaults: {},
+          connectors: { managed: () => undefined },
         },
         { ...other, email: "other@example.test", isDeploymentOwner: false },
       ),
@@ -357,5 +383,149 @@ describe.skipIf(!databaseUrl)("routines that wait on a dropped account (PostgreS
       });
     });
     expect((await warnings())[0]?.routineIds).toEqual([routineIds.first]);
+  });
+
+  const appWarningsNow = async () =>
+    (await warnings()).filter((warning) => warning.connectorId === "fake-apps");
+
+  async function connect(
+    id: string,
+    data: {
+      provider: string;
+      displayName: string;
+      status?: string;
+      connectorId?: string;
+      userId?: string | null;
+      spaceId?: string | null;
+      organizationId?: string;
+    },
+  ) {
+    await runAsSystem("fixture", () =>
+      handles.prisma.connection.create({
+        data: {
+          id,
+          connectorId: "fake-apps",
+          providerRef: `ref-${id}`,
+          status: "connected",
+          userId,
+          spaceId,
+          ...data,
+        },
+      }),
+    );
+  }
+
+  async function called(routine: "first" | "second", kind: string, batchActions?: string[]) {
+    await runAsSystem("fixture", async () => {
+      const run = await handles.prisma.run.findFirstOrThrow({
+        where: { routineId: routineIds[routine] },
+      });
+      await handles.prisma.externalEffect.create({
+        data: {
+          spaceId,
+          runId: run.id,
+          kind,
+          idempotencyKey: `${run.id}:${kind}`,
+          status: "succeeded",
+          request: {},
+          ...(batchActions ? { batchActions } : {}),
+        },
+      });
+    });
+  }
+
+  it("names a dead integration account on the routines that used it, without asking the provider", async () => {
+    const own = `apps-own-${suffix}`;
+    const calendar = `apps-calendar-${suffix}`;
+    const [scoped] = scopeConnectorTools(
+      [{ name: "CALENDAR_LIST", description: "", inputSchema: {} }],
+      { id: calendar, connectorId: "fake-apps", externalId: "calendar", displayName: "Calendar" },
+    );
+    await connect(own, { provider: "gmail", displayName: "Work mail", status: "error" });
+    await connect(calendar, { provider: "calendar", displayName: "Calendar", status: "error" });
+    // Another member's account, an unused app, and a provider this server does not have.
+    await connect(`apps-other-${suffix}`, {
+      provider: "gmail",
+      displayName: "Their mail",
+      status: "error",
+      userId: `someone-else-${suffix}`,
+    });
+    await connect(`apps-unused-${suffix}`, {
+      provider: "drive",
+      displayName: "Drive",
+      status: "error",
+    });
+    await connect(`apps-gone-${suffix}`, {
+      provider: "gmail",
+      displayName: "Elsewhere",
+      status: "error",
+      connectorId: "not-configured",
+    });
+    await called("first", scoped!.name);
+    await called("second", "BATCH_EXECUTE", ["GMAIL_SEND_EMAIL"]);
+    providerReads = 0;
+
+    expect(await appWarningsNow()).toEqual([
+      {
+        kind: "app",
+        accountId: calendar,
+        connectorId: "fake-apps",
+        name: "Calendar",
+        canRepair: true,
+        routineIds: [routineIds.first],
+      },
+      expect.objectContaining({ accountId: own, routineIds: [routineIds.second] }),
+    ]);
+    expect(providerReads).toBe(0);
+
+    // Signing the app in again adds a new row beside the dead one.
+    await connect(`apps-again-${suffix}`, { provider: "gmail", displayName: "Work mail 2" });
+    expect((await appWarningsNow()).map((warning) => warning.accountId)).toEqual([calendar]);
+    await runAsSystem("fixture", () =>
+      handles.prisma.connection.deleteMany({ where: { connectorId: "fake-apps" } }),
+    );
+  });
+
+  it("remembers what a check of a shared account found, but not a failed check", async () => {
+    const shared = `apps-shared-${suffix}`;
+    const { organizationId } = await runAsSystem("fixture", () =>
+      handles.prisma.space.findUniqueOrThrow({ where: { id: spaceId } }),
+    );
+    await connect(shared, {
+      provider: "gmail",
+      displayName: "Team mail",
+      userId: null,
+      spaceId: null,
+      organizationId,
+    });
+    // A new name makes the server check again instead of answering from its cache.
+    const check = async (name: string, answer: () => string[]) => {
+      signedIn = answer;
+      await runAsSystem("fixture", () =>
+        handles.prisma.connection.update({ where: { id: shared }, data: { displayName: name } }),
+      );
+      await call("connections/list");
+      return appWarningsNow();
+    };
+
+    expect(
+      await check("Team mail 1", () => {
+        throw new Error("provider unavailable");
+      }),
+    ).toEqual([]);
+    expect(await check("Team mail 2", () => [])).toEqual([
+      expect.objectContaining({
+        accountId: shared,
+        canRepair: false,
+        routineIds: [routineIds.second],
+      }),
+    ]);
+    // Still warned while the provider cannot be asked; gone once it lists the account again.
+    expect(
+      await check("Team mail 3", () => {
+        throw new Error("provider unavailable");
+      }),
+    ).toHaveLength(1);
+    expect(await check("Team mail 4", () => [`ref-${shared}`])).toEqual([]);
   });
 });

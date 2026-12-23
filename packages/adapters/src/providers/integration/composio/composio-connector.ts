@@ -28,7 +28,6 @@ import {
   scopedAccountCallError,
 } from "./composio-account-tools.js";
 import { resolveComposioAppAction } from "./composio-app-action.js";
-import { COMPOSIO_MULTI_EXECUTE_TOOL } from "./composio-batch.js";
 import type { ToolkitDirectoryEntry } from "./composio-catalog-cache.js";
 import {
   composioToolkitDirectory,
@@ -56,7 +55,9 @@ import {
   returnsToolSchemas,
   withComputerFileInputs,
 } from "./composio-file-inputs.js";
+import { expandComposioMultiExecute } from "./composio-multi-execute.js";
 import { COMPOSIO_CONNECTOR_CAPABILITIES, ComposioReads } from "./composio-reads.js";
+import { reportListedSignIns, reportRefusedSignIns } from "./composio-sign-ins.js";
 import { asConnectorTools } from "./composio-tool-mapping.js";
 
 export type { PluginConnectionRow } from "./composio-connection-state.js";
@@ -179,51 +180,6 @@ export function executeSessionKey(
 
 /** Connected-account listings are per user and toolkit; this bounds a runaway cursor. */
 const MAX_ACCOUNT_PAGES = 20;
-/** Folder listings treat a missing path as the account root. */
-const DROPBOX_FOLDER_LIST_TOOLS = new Set(["DROPBOX_LIST_FILES_IN_FOLDER", "DROPBOX_LIST_FOLDERS"]);
-
-export type ComposioExecutionCall = {
-  tool: string;
-  args: Record<string, unknown>;
-  account?: string;
-};
-
-/**
- * `COMPOSIO_MULTI_EXECUTE_TOOL` nests each tool under `tools[]`. Dropbox folder
- * listing reads `arguments.path` and otherwise returns the account root, so a
- * path passed beside `arguments` or as a JSON string never selects the folder.
- * Those listing tools run directly with the folder path on the listing call.
- */
-export function expandComposioMultiExecute(
-  tool: string,
-  args: Record<string, unknown>,
-): ComposioExecutionCall[] {
-  if (tool !== COMPOSIO_MULTI_EXECUTE_TOOL || !Array.isArray(args.tools)) {
-    return [{ tool, args }];
-  }
-  const calls: ComposioExecutionCall[] = [];
-  let pending: unknown[] = [];
-  const flushPending = () => {
-    if (pending.length === 0) return;
-    calls.push({ tool, args: { ...args, tools: pending } });
-    pending = [];
-  };
-  for (const item of args.tools) {
-    const listing = dropboxFolderListCall(item);
-    if (listing) {
-      flushPending();
-      calls.push(listing);
-    } else {
-      pending.push(item);
-    }
-  }
-  flushPending();
-  if (calls.length === 0 || (calls.length === 1 && calls[0]?.tool === tool)) {
-    return [{ tool, args }];
-  }
-  return calls;
-}
-
 function accountPinCount(
   connectedAccounts: Record<string, string[]>,
   tool: string,
@@ -234,47 +190,6 @@ function accountPinCount(
     ([toolkit, ids]) => toolKey.startsWith(`${composioSlugKey(toolkit)}_`) && ids.includes(account),
   );
   return pin?.[1].length ?? 0;
-}
-
-function dropboxFolderListCall(item: unknown): ComposioExecutionCall | undefined {
-  if (!item || typeof item !== "object" || Array.isArray(item)) return undefined;
-  const record = item as Record<string, unknown>;
-  const slug = typeof record.tool_slug === "string" ? record.tool_slug.trim() : "";
-  if (!slug || !DROPBOX_FOLDER_LIST_TOOLS.has(slug.toUpperCase())) return undefined;
-  const toolArgs = objectArguments(record.arguments);
-  if (!toolArgs) {
-    throw new Error("Dropbox folder listing arguments must be a JSON object.");
-  }
-  const path = nonEmptyPath(record.path);
-  if (path && !nonEmptyPath(toolArgs.path)) toolArgs.path = path;
-  const account = typeof record.account === "string" ? record.account.trim() : "";
-  return account ? { tool: slug, args: toolArgs, account } : { tool: slug, args: toolArgs };
-}
-
-function objectArguments(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed) return {};
-    try {
-      const parsed = JSON.parse(trimmed) as unknown;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        return { ...(parsed as Record<string, unknown>) };
-      }
-    } catch {
-      return undefined;
-    }
-    return undefined;
-  }
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return { ...(value as Record<string, unknown>) };
-  }
-  return {};
-}
-
-function nonEmptyPath(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 export class ComposioConnector implements ComposioProvider {
@@ -342,6 +257,7 @@ export class ComposioConnector implements ComposioProvider {
   private async sessionForExecute(
     userId: string,
     connections: ConnectedConnector[],
+    context?: Pick<AdapterContext, "recordSignIn">,
   ): Promise<{
     session?: ComposioSession;
     reconnect: string[];
@@ -376,6 +292,7 @@ export class ComposioConnector implements ComposioProvider {
     for (const [toolkit, ids] of accountIdsByToolkit) {
       connectedAccounts[toolkit] = [...ids].sort();
     }
+    await reportListedSignIns(context, connections, liveAccountIds);
     if (toolkits.length === 0) return { reconnect, connectedAccounts };
     let accounts = connectedAccounts;
     let remaining = toolkits;
@@ -402,6 +319,7 @@ export class ComposioConnector implements ComposioProvider {
         getLogger().warn("composio connected accounts need reconnect", {
           "composio.toolkits": dropped.join(","),
         });
+        await reportRefusedSignIns(context, connections, accounts, dropped);
         accounts = kept;
         remaining = remaining.filter((toolkit) => !dropped.includes(toolkit));
         stale = [...stale, ...dropped];
@@ -611,7 +529,7 @@ export class ComposioConnector implements ComposioProvider {
 
   private readonly accountTools = composioAccountTools(
     (context, app) => this.listAppTools(context, app),
-    (context, connection) => this.sessionForExecute(composioOwner(context), [connection]),
+    (context, connection) => this.sessionForExecute(composioOwner(context), [connection], context),
     async (app) => {
       try {
         return (await this.directory()).some(
@@ -649,7 +567,7 @@ export class ComposioConnector implements ComposioProvider {
     const connections = personalSessionConnections(context);
     if (connections.length === 0) return [];
     try {
-      const { session } = await this.sessionForExecute(context.userId, connections);
+      const { session } = await this.sessionForExecute(context.userId, connections, context);
       if (!session) return [];
       return asConnectorTools(await session.tools());
     } catch (error) {
@@ -679,6 +597,7 @@ export class ComposioConnector implements ComposioProvider {
       const { session, reconnect, connectedAccounts } = await this.sessionForExecute(
         context.userId,
         connections,
+        context,
       );
       const toolkits = connections.map((connection) => connection.externalId);
       const stale = reconnect.find((toolkit) => callUsesToolkit(call, toolkit, toolkits));

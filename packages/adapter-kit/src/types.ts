@@ -20,6 +20,11 @@ export interface AdapterContext {
   /** Close the browser when the run's desktop route ends. */
   browserEgressActive?: boolean;
   signal: AbortSignal;
+  /**
+   * A provider calls this when what it just learned shows which connected accounts (their ids in
+   * `connectedConnections`) need a new sign-in, and which still work. Never for a failed lookup.
+   */
+  recordSignIn?(state: { dropped: string[]; live: string[] }): Promise<void>;
   /** Asks the person who owns the run a tool server's question and waits for the answer. Absent
    * when the run has nobody to ask; the question is then declined. */
   askPerson?: ToolAsk;

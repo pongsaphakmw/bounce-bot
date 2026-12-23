@@ -21,7 +21,6 @@ import {
   collectLogIds,
   composioResultError,
   executeSessionKey,
-  expandComposioMultiExecute,
   isComposioEnabled,
   isNoAuthToolkitError,
   isNoManagedAuthError,
@@ -34,6 +33,7 @@ import {
   withRecoveryHint,
   withSharedAccessHint,
 } from "./composio-connector.js";
+import { expandComposioMultiExecute } from "./composio-multi-execute.js";
 import { composioTagsDeclareRead } from "./composio-reads.js";
 
 it("lists active accounts once for an owner-scoped identity lookup", async () => {
@@ -1050,8 +1050,9 @@ describe("composio tool mapping", () => {
         headers: undefined,
         details,
       });
-    const discover = () =>
+    const discover = (recordSignIn?: AdapterContext["recordSignIn"]) =>
       new ComposioConnector().discoverTools({
+        recordSignIn,
         operationId: "composio-unavailable",
         traceId: "composio-unavailable",
         spaceId: "workspace",
@@ -1084,8 +1085,11 @@ describe("composio tool mapping", () => {
           ? apiError(400, { slug: "ToolRouterV2_InvalidConnectedAccountIds" })
           : undefined;
       try {
-        await expect(discover()).resolves.toEqual([]);
+        const reports: { dropped: string[]; live: string[] }[] = [];
+        await expect(discover(async (report) => void reports.push(report))).resolves.toEqual([]);
         expect(composioSdkState.created).toHaveLength(1);
+        // The refusal is an answer even though the list was not.
+        expect(reports).toEqual([{ dropped: ["connection-github"], live: [] }]);
       } finally {
         composioSdkState.connectedAccounts.list = list;
       }
@@ -1182,6 +1186,22 @@ describe("composio tool mapping", () => {
       }
     });
 
+    it("reports nothing about an account when the provider cannot list them", async () => {
+      composioSdkState.created.length = 0;
+      composioSdkState.sessions.clear();
+      const list = composioSdkState.connectedAccounts.list;
+      composioSdkState.connectedAccounts.list = async () => {
+        throw new Error("list unavailable");
+      };
+      try {
+        const reports: { dropped: string[]; live: string[] }[] = [];
+        await discover(async (report) => void reports.push(report));
+        expect(reports).toEqual([]);
+      } finally {
+        composioSdkState.connectedAccounts.list = list;
+      }
+    });
+
     it("hides the tools for this turn when the provider times out", async () => {
       composioSdkState.created.length = 0;
       composioSdkState.sessions.clear();
@@ -1217,7 +1237,9 @@ describe("composio tool mapping", () => {
 
     try {
       const connector = new ComposioConnector();
+      const reports: { dropped: string[]; live: string[] }[] = [];
       const context: AdapterContext = {
+        recordSignIn: async (report) => void reports.push(report),
         operationId: "composio-dead-sibling",
         traceId: "composio-dead-sibling",
         spaceId: "workspace",
@@ -1250,6 +1272,10 @@ describe("composio tool mapping", () => {
           outcomes.push(event.type);
       }
       expect(outcomes).toEqual(["error", "result"]);
+      expect(reports).toEqual([
+        { dropped: ["connection-revoked"], live: [] },
+        { dropped: [], live: ["connection-live"] },
+      ]);
 
       expect(composioSdkState.created.at(-1)).toEqual({
         userId: "user-1",
