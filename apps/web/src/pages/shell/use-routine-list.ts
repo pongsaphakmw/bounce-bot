@@ -8,6 +8,7 @@ import { queryClient } from "../../lib/query/query";
 import type { createSpaceRpc } from "../../lib/query/rpc";
 import { errorText } from "../../lib/query/user-error";
 import { routineNeedsOneShotArm } from "../../lib/routines/routine-draft";
+import { useRoutineAccountWarnings } from "../routines/account-warnings";
 import type { RoutineList } from "../routines/RoutineList";
 import type { ThreadState } from "./chat/use-thread-state";
 
@@ -45,6 +46,7 @@ export function useRoutineList({
   // The on/off choice still to send for each routine whose switch was just pressed.
   const routineToggles = useRef(new Map<string, boolean>());
   const { snapshot } = thread;
+  const accountWarnings = useRoutineAccountWarnings();
   return {
     routines:
       inGroup || !active
@@ -60,6 +62,7 @@ export function useRoutineList({
         ? (snapshot.run.routineId ?? undefined)
         : undefined,
     onCreate: () => startRoutine(),
+    accountWarnings,
     onEdit: startRoutine,
     onRun: runFromList,
     onStop: () => void stopRun(),
@@ -87,6 +90,8 @@ export function useRoutineList({
           setSendError(errorText(error));
         } finally {
           routineToggles.current.delete(routine.id);
+          // A paused routine waits on nothing.
+          void queryClient.invalidateQueries({ queryKey: queries.routines.accountWarnings.key() });
           // Another bot opened since must not have its own refresh superseded.
           if (activeBotId.current === routine.botId)
             void bestEffort("refresh thread after routine toggle", refreshThread(routine.botId));

@@ -22,6 +22,12 @@ vi.mock("../../lib/native/native", () => ({ useThemedStyles: () => ({}) }));
 vi.mock("../../lib/inbox/activity", () => ({ formatActivityRelativeTime: () => "" }));
 vi.mock("./inbox-styles", () => ({ createInboxStyles: () => ({}) }));
 vi.mock("../bots/bot-avatar", () => ({ BotAvatar: () => <i /> }));
+const accounts = vi.hoisted(() => ({ warnings: [] as unknown[] }));
+vi.mock("../../lib/routines/account-warnings", () => ({
+  openAccountSignIn: () => undefined,
+  useRoutineAccountWarnings: () => accounts.warnings,
+}));
+vi.mock("../integrations/connector-icon", () => ({ ConnectorIcon: () => <i /> }));
 vi.mock("../bots/group-avatar", () => ({ GroupAvatar: () => <i /> }));
 vi.mock("./inbox-rows", () => ({
   FALLBACK_COLOR: "orange",
@@ -232,4 +238,31 @@ it("says how a run ended, on compact and recent rows alike", () => {
   expect(markup).toContain('data-preview="Skipped 1 step: Check the sample"');
   expect(markup).toContain('aria-label="Scout, Needs input"');
   expect(markup).toContain('aria-label="Editor, Done"');
+});
+
+it("lists a dropped account once under Needs attention with how many routines wait", () => {
+  accounts.warnings = [
+    {
+      kind: "app",
+      accountId: "server-1",
+      name: "Tracker",
+      canRepair: true,
+      routineIds: ["a", "b"],
+    },
+  ];
+  const markup = renderToStaticMarkup(
+    <ActivitySection
+      activity={{ active: [], recent: [] }}
+      status="loaded"
+      bots={[]}
+      groups={[]}
+      toggledSections={new Set<string>()}
+      onToggleSection={() => undefined}
+      openChat={() => undefined}
+    />,
+  );
+  accounts.warnings = [];
+  expect(markup).toContain('aria-label="Collapse Needs attention"');
+  expect(markup).toContain('aria-label="Tracker, Sign in again for 2 routines"');
+  expect(markup).not.toContain("No runs yet");
 });

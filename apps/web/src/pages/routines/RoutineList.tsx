@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Routine, RoutineEventTrigger } from "@rakazo/contracts";
+import type { Routine, RoutineAccountWarning, RoutineEventTrigger } from "@rakazo/contracts";
 import type { CronLabels } from "@rakazo/core";
 import {
   ENGLISH_CRON_LABELS,
@@ -23,6 +23,8 @@ import {
   Plus,
   Repeat,
 } from "lucide-react";
+import { Fragment } from "react";
+import { RoutineAccountLine } from "./account-warnings";
 import { OwnerLabel } from "./routine-editor/access-note";
 
 export function routineTriggerSummary(
@@ -90,6 +92,7 @@ export function RoutineList({
   onRun,
   onStop,
   onToggle,
+  accountWarnings = [],
   preview = false,
 }: {
   /** The first few routines only, for a panel that links to the whole list. */
@@ -104,7 +107,13 @@ export function RoutineList({
   onStop: () => void;
   /** Turns a routine on or off from its row. */
   onToggle: (routine: Routine, active: boolean) => void;
+  /** Accounts that need a new sign-in while some of these routines wait on them. */
+  accountWarnings?: RoutineAccountWarning[];
 }) {
+  const accountWarning = (routine: Routine) => {
+    const warning = accountWarnings.find((item) => item.routineIds.includes(routine.id));
+    return warning ? <RoutineAccountLine warning={warning} /> : null;
+  };
   // An empty list is only "no routines" once the bot's routines have loaded. Until then, or
   // when that read fails, the plain list still offers Create routine.
   if (preview) {
@@ -127,15 +136,17 @@ export function RoutineList({
         {upcomingRoutines(routines)
           .slice(0, ROUTINE_PREVIEW_COUNT)
           .map((routine) => (
-            <RoutineListRow
-              key={routine.id}
-              routine={routine}
-              running={runningRoutineId === routine.id}
-              onOpen={() => onEdit(routine)}
-              onRun={onRun}
-              onStop={onStop}
-              onToggle={(active) => onToggle(routine, active)}
-            />
+            <Fragment key={routine.id}>
+              <RoutineListRow
+                routine={routine}
+                running={runningRoutineId === routine.id}
+                onOpen={() => onEdit(routine)}
+                onRun={onRun}
+                onStop={onStop}
+                onToggle={(active) => onToggle(routine, active)}
+              />
+              {accountWarning(routine)}
+            </Fragment>
           ))}
       </div>
     );
@@ -161,15 +172,17 @@ export function RoutineList({
   return (
     <div>
       {routines.map((routine) => (
-        <RoutineListRow
-          key={routine.id}
-          routine={routine}
-          running={runningRoutineId === routine.id}
-          onOpen={() => onEdit(routine)}
-          onRun={onRun}
-          onStop={onStop}
-          onToggle={(active) => onToggle(routine, active)}
-        />
+        <Fragment key={routine.id}>
+          <RoutineListRow
+            routine={routine}
+            running={runningRoutineId === routine.id}
+            onOpen={() => onEdit(routine)}
+            onRun={onRun}
+            onStop={onStop}
+            onToggle={(active) => onToggle(routine, active)}
+          />
+          {accountWarning(routine)}
+        </Fragment>
       ))}
       <button
         type="button"

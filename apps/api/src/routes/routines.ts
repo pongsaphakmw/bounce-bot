@@ -65,6 +65,7 @@ import {
   pageRoutineTarget,
 } from "../content/page-routine-action.js";
 import { assertEmailTrigger } from "../email/bot-email-address.js";
+import { routineAccountWarnings } from "../routines/routine-account-warnings.js";
 import { listRoutineRuns } from "../routines/routine-runs.js";
 import {
   assertRoutineSchedule,
@@ -112,7 +113,7 @@ async function readMcpEvents<T>(read: () => Promise<T>): Promise<T> {
 }
 
 export function routinesRoutes(ctx: RouterContext) {
-  const { deps, repos, announceRoutine, codexCatalog, agentSkills, authed } = ctx;
+  const { deps, repos, announceRoutine, codexCatalog, agentSkills, mcpOAuth, authed } = ctx;
 
   async function validateWatch(
     watch: RoutineWatch,
@@ -289,6 +290,20 @@ export function routinesRoutes(ctx: RouterContext) {
           routines: views.filter((routine) => routine.botId === bot.id),
         }));
       }),
+      accountWarnings: authed.routines.accountWarnings.handler(async ({ context }) => ({
+        warnings: await routineAccountWarnings(
+          {
+            prisma: deps.prisma,
+            secrets: deps.secrets,
+            mcpOAuth,
+            defaults: {
+              deployment: { provider: deps.env.defaultProvider, model: deps.env.defaultModel },
+              env: process.env,
+            },
+          },
+          context.actor,
+        ),
+      })),
       history: authed.routines.history.handler(async ({ context, input }) =>
         listRoutineRuns(deps.prisma, context.actor, input.routineId, input.before, input.limit),
       ),
