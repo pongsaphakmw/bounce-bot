@@ -832,6 +832,10 @@ test("a bot's page shows in its reply, opens full screen, is shared by link and 
   );
   const target = history.messages.find((message) => message.id === asked?.replyToMessageId);
   expect(target?.blocks).toContainEqual({ kind: "page", pageId, version: 1, title });
+  // A message sent mid-reply joins that turn, where the scripted model acts on the first one only.
+  await expect(
+    page.getByTestId("transcript").getByText("done. i handled: make the churn tile red"),
+  ).toBeVisible({ timeout: 30_000 });
 
   await send(
     page,
