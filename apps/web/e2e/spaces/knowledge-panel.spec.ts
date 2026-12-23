@@ -272,14 +272,11 @@ test("memory and skills are readable and editable in the app", async ({ page }, 
   const skillRefreshGate = new Promise<void>((resolve) => {
     releaseSkillRefresh = resolve;
   });
-  await page.route(
-    "**/rpc/agentSkills/list",
-    async (route) => {
-      await skillRefreshGate;
-      await route.continue();
-    },
-    { times: 1 },
-  );
+  // A save can start a second read in place of the first, so hold every read until released.
+  await page.route("**/rpc/agentSkills/list", async (route) => {
+    await skillRefreshGate;
+    await route.continue();
+  });
   await knowledge.getByRole("button", { name: "Save", exact: true }).click();
   try {
     await expect(editor).toBeHidden();

@@ -30,4 +30,6 @@ test("incoming calls show answer and decline controls in both themes", async ({
     }, theme);
     await captureScreenshot(page, testInfo, `incoming-call-${theme}`);
   }
+  // The route above fetches from the server; let one in flight finish before the page closes.
+  await page.unrouteAll({ behavior: "wait" });
 });

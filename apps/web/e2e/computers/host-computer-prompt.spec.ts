@@ -6,6 +6,11 @@ import {
   signup,
 } from "../helpers/helpers";
 
+// The routes here fetch from the server; let those in flight finish before the page closes.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 // win32 shares the non-darwin "this computer" branch with linux.
 for (const platform of ["darwin", "linux"]) {
   test(`host computer choice explains file access on ${platform}`, async ({ page }, testInfo) => {
