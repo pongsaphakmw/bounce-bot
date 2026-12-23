@@ -637,3 +637,78 @@ it.each(["claim pending", "create failed", "cleanup failed"])(
     expect(f.meeting.phase).toBe("recording");
   },
 );
+
+const oneSecond = () => ({ channels: [new Float32Array(24_000).fill(0.5)], sampleRate: 24_000 });
+const chosen = (pieces: () => AsyncIterable<ReturnType<typeof oneSecond>>) => ({
+  name: "memo.m4a",
+  date: Date.UTC(2026, 0, 5),
+  seconds: 10,
+  pieces,
+});
+
+it("keeps what was read before a file broke, and transcribes only after reading", async () => {
+  const f = fixture();
+  f.transcribe.mockResolvedValue("hello");
+  await f.mount();
+  await act(async () => {
+    await f.meeting.importFile(
+      chosen(async function* () {
+        for (let i = 0; i < 6; i++) yield oneSecond();
+        expect(f.transcribe).not.toHaveBeenCalled();
+        throw new Error("Damaged");
+      }),
+    );
+    await flush();
+  });
+  expect(f.meeting.phase).toBe("stopped");
+  expect(f.meeting.savedMs).toBe(6000);
+  expect(f.meeting.text).toBe("hello");
+  expect(f.meeting.startedAt).toBe(Date.UTC(2026, 0, 5));
+  expect(f.meeting.imported).toEqual({ name: "memo.m4a", seconds: 10 });
+});
+
+it("drops a file that could not be read at all", async () => {
+  const f = fixture();
+  await f.mount();
+  await act(async () => {
+    await f.meeting.importFile(
+      // biome-ignore lint/correctness/useYield: the file fails before its first piece
+      chosen(async function* () {
+        throw new Error("Damaged");
+      }),
+    );
+    await flush();
+  });
+  expect(f.meeting.phase).toBe("ready");
+  expect(f.meeting.problem).toBe("unreadable");
+  expect(f.meeting.records).toEqual([]);
+  expect(f.storage.remove).toHaveBeenCalledOnce();
+});
+
+it("drops a cancelled read without transcribing it", async () => {
+  const f = fixture();
+  const hold = deferred();
+  await f.mount();
+  let reading: Promise<void> | undefined;
+  await act(async () => {
+    reading = f.meeting.importFile(
+      chosen(async function* () {
+        for (let i = 0; i < 12; i++) yield oneSecond();
+        await hold.promise;
+        yield oneSecond();
+      }),
+    );
+    await flush();
+  });
+  expect(f.meeting.phase).toBe("reading");
+  await act(async () => {
+    f.meeting.cancelRead();
+    hold.resolve();
+    await reading;
+    await flush();
+  });
+  expect(f.meeting.phase).toBe("ready");
+  expect(f.meeting.records).toEqual([]);
+  expect(f.storage.remove).toHaveBeenCalledOnce();
+  expect(f.transcribe).not.toHaveBeenCalled();
+});

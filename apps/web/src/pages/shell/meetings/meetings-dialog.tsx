@@ -9,7 +9,7 @@ import {
 } from "@rakazo/i18n/meeting";
 import { Button, Input } from "@rakazo/ui-web";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, Mic } from "lucide-react";
+import { ArrowLeft, ChevronRight, FileAudio, Mic } from "lucide-react";
 import { useState } from "react";
 import { ErrorNotice } from "../../../components/ErrorNotice";
 import { OverlayDialog } from "../../../components/OverlayDialog";
@@ -20,7 +20,7 @@ import { InPersonMeeting } from "./in-person-meeting";
 import { MeetingCalendar } from "./meeting-calendar";
 import { MeetingSetup } from "./meeting-setup";
 import { MeetingTranscript } from "./meeting-transcript";
-import { canRecordMeeting } from "./recording-support";
+import { canImportRecording, canRecordMeeting } from "./recording-support";
 
 export default function MeetingsDialog({
   bot,
@@ -34,7 +34,7 @@ export default function MeetingsDialog({
   const canRecord = canRecordMeeting();
   const botId = bot.id;
   const { t } = useLingui();
-  const [destination, setDestination] = useState<MeetingBot>();
+  const [destination, setDestination] = useState<{ bot: MeetingBot; importing?: boolean }>();
   const [selected, select] = useState<string>();
   const [url, setUrl] = useState("");
   const queries = useSpaceQueries();
@@ -58,7 +58,8 @@ export default function MeetingsDialog({
   if (destination)
     return (
       <InPersonMeeting
-        bot={destination}
+        bot={destination.bot}
+        importing={destination.importing}
         onClose={onClose}
         onBack={() => setDestination(undefined)}
       />
@@ -146,9 +147,19 @@ export default function MeetingsDialog({
             <MeetingSetup reason="calendar" />
           ) : null}
           {canRecord ? (
-            <Button variant="outline" size="lg" onClick={() => setDestination(bot)}>
+            <Button variant="outline" size="lg" onClick={() => setDestination({ bot })}>
               <Mic />
               <Trans>Record in-person meeting</Trans>
+            </Button>
+          ) : null}
+          {canImportRecording() ? (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={() => setDestination({ bot, importing: true })}
+            >
+              <FileAudio />
+              <Trans>Import a recording</Trans>
             </Button>
           ) : null}
           {!list.error && list.data?.meetings.length ? (

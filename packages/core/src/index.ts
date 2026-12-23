@@ -123,6 +123,7 @@ export * from "./locale/text-direction.js";
 export * from "./locale/translate.js";
 export * from "./locale/ui-locale.js";
 export * from "./meetings/calendar-availability.js";
+export * from "./meetings/import-recording.js";
 export * from "./meetings/local-recording.js";
 export * from "./meetings/meeting-display.js";
 export * from "./messages/attachments.js";

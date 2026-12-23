@@ -35,6 +35,8 @@ export type Recording = {
   started: number;
   // Caption keys are block offsets. Existing recordings start with a ten-second batch.
   firstCaptionSeconds?: 5;
+  // Set for a file made elsewhere. `seconds` is the length the file states.
+  imported?: { name: string; seconds: number };
 };
 export type RecordingStore = {
   close?(): void;
@@ -50,6 +52,7 @@ export type RecordingStore = {
 };
 type RecordingState = {
   savedMs: number;
+  transcribedMs: number;
   quiet: boolean;
   text: string;
   transcribing: boolean;
@@ -80,6 +83,7 @@ export function newRecording(bot: {
 
 export const emptyRecording: RecordingState = {
   savedMs: 0,
+  transcribedMs: 0,
   quiet: false,
   text: "",
   transcribing: false,
@@ -165,6 +169,15 @@ export class LocalRecording {
     }
   }
 
+  /** Saves sound that can wait for storage, unlike a live microphone. */
+  async write(pcm: Uint8Array) {
+    for (let offset = 0; offset < pcm.length; offset += second) {
+      this.push(pcm.subarray(offset, offset + second));
+      await this.writes;
+    }
+    return !this.ended && !this.closed && !this.state.storageFailed;
+  }
+
   private flush() {
     if (!this.used) return;
     const block = this.buffer.slice(0, this.used);
@@ -204,6 +217,8 @@ export class LocalRecording {
       savedMs: (this.sizes.length - 1) * 1000 + (block.length * 1000) / second,
       quiet: this.quietBlocks >= 5,
     });
+    // A file is transcribed once it has been read, so an abandoned read costs nothing.
+    if (this.record.imported) return;
     if (!this.ended && this.sizes.length - this.cursor >= this.captionBlocks) void this.drain(true);
   }
 
@@ -286,7 +301,11 @@ export class LocalRecording {
           await this.store.saveText(id, this.cursor, result);
         }
         this.cursor = end;
-        this.update({ text: [this.state.text, result].filter(Boolean).join(" ") });
+        const bytes = this.sizes.slice(0, end).reduce((sum, size) => sum + size, 0);
+        this.update({
+          text: [this.state.text, result].filter(Boolean).join(" "),
+          transcribedMs: (bytes * 1000) / second,
+        });
       }
     } catch (error) {
       this.update({
