@@ -96,6 +96,7 @@ function RunRow({ run }: { run: RoutineRun }) {
       <time dateTime={at} title={new Date(at).toLocaleString(locale)} className="text-foreground">
         {formatRoutineRunAt(run, locale)}
       </time>
+      {run.rehearsal ? <span>{t`Rehearsal`}</span> : null}
       {lateLabel ? <span>{lateLabel}</span> : null}
       {outcome && run.outcome ? (
         <span className={`ml-auto ${outcomeTone(run.status, run.outcome)}`}>{outcome}</span>

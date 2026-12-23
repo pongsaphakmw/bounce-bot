@@ -310,6 +310,23 @@ it("says when a scheduled run started late, and only then", async () => {
   }
 });
 
+it("calls a rehearsal one", async () => {
+  routines.history.mockResolvedValue(
+    page([
+      { ...run, rehearsal: true },
+      { ...run, id: "run-2" },
+    ]),
+  );
+  const view = await mounted();
+  try {
+    await view.settled(() => expect(view.rows()).toHaveLength(2));
+    const called = [...view.rows()].map((row) => row.textContent?.includes("Rehearsal"));
+    expect(called).toEqual([true, false]);
+  } finally {
+    await view.close();
+  }
+});
+
 it("opens a group run in its group thread", async () => {
   routines.history.mockResolvedValue(page([{ ...run, groupId: "group-1" }]));
   const view = await mounted();

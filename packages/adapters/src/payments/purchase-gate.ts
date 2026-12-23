@@ -2,6 +2,7 @@ import { getLogger } from "@rakazo/logging";
 import type { FleetCardSummary } from "../approvals/approval-ask.js";
 import { redactConnectorPayload } from "../integrations/connector-safety.js";
 import type { RunContext } from "../runs/assembly/run-context.js";
+import { refusal } from "../runs/turn/tool-refusal.js";
 import { cardName } from "../tools/fleet/fleet-fields.js";
 
 /** The page tools a click that pays can go through. */
@@ -221,7 +222,7 @@ function purchaseProbe(name: string, args: Record<string, unknown>) {
  * on a page the same call opens, a dialog open on the page could confirm a payment, or the call has more
  * presses than the open dialog can take. Never asked about: a card could only say "maybe a payment".
  */
-export type UncheckedPress = "unreadable" | "opened" | "dialog" | "dialog-batch";
+type UncheckedPress = "unreadable" | "opened" | "dialog" | "dialog-batch";
 
 // Dialogs whose answer confirms nothing: an alert's OK only informs, and "Leave site?" leaves. A confirm or
 // prompt hands its answer to the page's script, which can place an order on OK.
@@ -287,4 +288,30 @@ export async function detectPurchase(
     ...(found.total ? { total: shown(found.total, 40) } : {}),
     ...withItems(found.items, shown),
   };
+}
+
+/** What the model is told when a press could not be checked for a payment, so nothing was pressed. */
+export function uncheckedPress(why: UncheckedPress): { error: string } {
+  switch (why) {
+    case "opened":
+      return refusal(
+        "purchase_page_opened",
+        "This presses on a page the same call opens, which couldn't be checked first, so nothing was pressed. Open the page first, then press in a separate call.",
+      );
+    case "dialog":
+      return refusal(
+        "purchase_dialog_unchecked",
+        "A confirmation dialog is open and couldn't be checked for a payment, so nothing was pressed. Press Escape to cancel it, or stop and ask the user.",
+      );
+    case "dialog-batch":
+      return refusal(
+        "purchase_dialog_batch",
+        "A dialog is open on the page, so nothing was pressed. Answer it with a single press in its own call, then continue.",
+      );
+    case "unreadable":
+      return refusal(
+        "purchase_page_unreadable",
+        "The page couldn't be read, so nothing was pressed. Reload the page or take a screenshot and try once more; if it still can't be read, stop and tell the user.",
+      );
+  }
 }

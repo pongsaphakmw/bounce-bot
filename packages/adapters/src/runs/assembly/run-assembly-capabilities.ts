@@ -5,6 +5,7 @@ import {
   BACKGROUND_HELPER_TRIGGER,
   chatAppConnectNote,
   containsMeetingTranscript,
+  followsRoutine,
   HELPER_RESULT_TRIGGER,
   isAppConnectionFollowUp,
   isCallClientNonce,
@@ -919,7 +920,7 @@ export async function selectRunTools(
   // changes later. Each carries text from outside: an event's payload, a product page's fields,
   // what an app returned.
   const hasWatchedOutsideInput =
-    run.trigger === "routine" &&
+    followsRoutine(run.trigger) &&
     (task.prompt.includes(ROUTINE_MCP_EVENT_NOTE_START) ||
       task.prompt.includes(ROUTINE_RESTOCK_NOTE_START) ||
       task.prompt.includes(ROUTINE_APP_DATA_NOTE));

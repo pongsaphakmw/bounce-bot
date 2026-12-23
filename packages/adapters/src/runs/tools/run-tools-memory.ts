@@ -7,7 +7,13 @@ import {
   MEMORY_INDEX_PATH,
   MEMORY_SUGGESTION_MAX_LENGTH,
 } from "@rakazo/contracts";
-import { escapePromptData, REDACTED_MARKER, redactedRanges, redactSecrets } from "@rakazo/core";
+import {
+  escapePromptData,
+  followsRoutine,
+  REDACTED_MARKER,
+  redactedRanges,
+  redactSecrets,
+} from "@rakazo/core";
 import { looksLikeCredential } from "@rakazo/core/credentials";
 import {
   canManageBotConversationMode,
@@ -97,7 +103,7 @@ async function readHistoryTool(ctx: RunContext, call: ToolCall) {
     requesterUserId: run.userId,
     privateMemberUserId: ctx.privateMemberUserId ?? undefined,
     searchAt: run.createdAt,
-    ...(run.trigger === "routine" ? { ownerOnly: run.userId } : {}),
+    ...(followsRoutine(run.trigger) ? { ownerOnly: run.userId } : {}),
   };
   const given = withoutBlankFields(args);
   let response: Awaited<ReturnType<typeof searchHistory | typeof readHistory>>;

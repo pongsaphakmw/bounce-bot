@@ -1,5 +1,5 @@
 import { escapePromptData, FLEET_WRITE_TOOL_NAMES } from "@rakazo/contracts";
-import { runReadsThreadHistory, toolRequiresExplicitApproval } from "@rakazo/core";
+import { followsRoutine, runReadsThreadHistory, toolRequiresExplicitApproval } from "@rakazo/core";
 import { SAVE_RULE_INSTRUCTION } from "../../approvals/owner-rules.prompt.js";
 import { MODEL_CANNOT_SEE_MESSAGE } from "../../models/model-vision.prompt.js";
 import { SCHEDULE_TOOL_NAMES } from "../../tools/schedule-tools.js";
@@ -686,7 +686,7 @@ export function threadContextForRun<T extends { id?: string; role: string; waiti
   }
   // A routine reads only its owner's and the bot's messages; a summary of the whole chat would
   // bring everyone else's back in.
-  return messagingChannelRun || trigger === "routine"
+  return messagingChannelRun || followsRoutine(trigger)
     ? { ...context, summary: null, historyCompactedUpToSeq: null, includeSemanticRecall: false }
     : { ...context, includeSemanticRecall: true };
 }

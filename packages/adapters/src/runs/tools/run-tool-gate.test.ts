@@ -1,11 +1,13 @@
+import type { RehearsalList } from "@rakazo/contracts";
 import type * as Core from "@rakazo/core";
 import type { ActionApprovalRule } from "@rakazo/core";
 import { locationSecrets } from "@rakazo/core";
 import type * as Db from "@rakazo/db";
 import { recordAuditEvent } from "@rakazo/db";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { approvalPausedToolResult, DENIED_ACTION_ERROR } from "../../approvals/approval-effect.js";
 import { recordEffect } from "../lifecycle/run-effects.js";
+import { HELD_IN_REHEARSAL } from "../rehearsal/rehearsal.prompt.js";
 import { gateToolCall } from "./run-tool-gate.js";
 import type { ToolRequest } from "./run-tool-request.js";
 import { reviewToolCall } from "./run-tool-review.js";
@@ -437,6 +439,152 @@ describe("gateToolCall: Auto Review refuses before it asks the owner", () => {
     });
     expect(outcome).toEqual({ result: { error: stored.error }, replayed: true });
     expect(reviewToolCall).not.toHaveBeenCalled();
+  });
+});
+
+describe("gateToolCall: a rehearsal", () => {
+  type Tool = { readOnly?: boolean; readOnlyVetted?: boolean; explicitApproval?: boolean };
+
+  async function rehearse(
+    name: string,
+    args: Record<string, unknown> = {},
+    options: { mode?: "auto" | "never"; connected?: Tool; rules?: ActionApprovalRule[] } = {},
+  ) {
+    const executionId = JSON.stringify(["pi-tool", "main", "call-1"]);
+    const tool = options.connected && { name, description: "", inputSchema: {} };
+    const request = {
+      name,
+      args,
+      executionId,
+      connectorCall: { tool: name, args, executionId, route: undefined },
+      effectRequest: args,
+      replayEffectToolName: name,
+      resolvedTool: tool && { ...tool, ...options.connected },
+      heldForApproval: false,
+      settingsChange: false,
+      ignoresAllowRules: false,
+    } as unknown as ToolRequest;
+    const updateMany = vi.fn(async () => ({ count: 1 }));
+    const ctx = {
+      deps: {
+        prisma: {
+          externalEffect: { findMany: async () => [], updateMany },
+          attempt: { count: async () => 1 },
+        },
+        autoReview: {},
+      },
+      run: { id: "run-1", userId: "user-1", spaceId: "space-1", trigger: "rehearsal" },
+      runId: "run-1",
+      secrets: ["hunter22"],
+      bot: { id: "bot-1", name: "Helper" },
+      thread: { id: "thread-1" },
+      context: { signal: new AbortController().signal },
+      source: { ownerStartedRun: true },
+      tools: { connector: new Map(), connectedPlugins: [] },
+      state: {
+        tainted: false,
+        approval: {},
+        reply: {} as { heldBack?: RehearsalList },
+        effects: { consumedIds: new Set(), counts: new Map(), occurrences: [] },
+      },
+      trust: {
+        searchResultUrls: new Set<string>(),
+        loadTrustedSites: async () => new Set<string>(),
+        loadTrustedConnectors: async () => new Set<string>(),
+        receivedOutsideMessage: async () => false,
+        loadApprovalRules: async () => options.rules ?? [],
+        loadTaskRules: async () => [],
+        loadOwnerRules: async () => [],
+        loadAutoReviewPreference: async () => ({
+          enabled: options.mode === "auto",
+          skipApprovals: options.mode !== "auto",
+        }),
+      },
+    };
+    const outcome = await gateToolCall(ctx as never, request, undefined);
+    return { outcome, held: ctx.state.reply.heldBack?.held, updateMany };
+  }
+  const notDone = { result: { done: false, note: HELD_IN_REHEARSAL } };
+
+  beforeEach(() => {
+    vi.mocked(recordEffect).mockResolvedValue({
+      duplicate: false,
+      effect: { id: "effect-1", status: "intended" },
+    } as never);
+  });
+  // Back to the effect that asks.
+  afterEach(() => {
+    vi.mocked(recordEffect).mockReset();
+  });
+
+  it.each([
+    ["a file write", "write_file", { path: "a.txt", content: "A" }],
+    ["a shell command", "shell", { command: "ls" }],
+    ["a helper", "run_subagent", { name: "scout", task: "Look around" }],
+    ["stopping a helper", "stop_subagent", { id: "helper-1" }],
+    ["another bot", "message_bot", { bot_id: "bot-2", message: "Hi" }],
+    ["a click on a page", "browser_act", { actions: [{ kind: "click", ref: "e1" }] }],
+    ["taking the screen", "request_takeover", { reason: "Sign in" }],
+    ["a remembered item", "routine_items", { operation: "record", items: ["a"] }],
+    ["a rule", "save_rule", { rule: "Ask first" }],
+    ["a goal", "goal_set", { condition: "Done" }],
+    ["a tool this server does not know", "surprise_tool", {}],
+  ])("holds back %s with nothing asked, recorded or left allowed", async (_, name, args) => {
+    const rules = [
+      { effect: "always_allow" as const, matchKind: "tool" as const, matchValue: name },
+    ];
+    for (const options of [{}, { rules }]) {
+      const { outcome, held } = await rehearse(name, args, options);
+      expect(outcome).toEqual(notDone);
+      expect(held).toHaveLength(1);
+    }
+    expect(recordEffect).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["read_file", { path: "a.txt" }],
+    ["routine_items", { operation: "check", items: ["a"] }],
+    ["save_page", { pageId: "page-1" }],
+  ])("runs %s, which reads", async (name, args) => {
+    const { outcome, held } = await rehearse(name, args);
+    expect(outcome).toHaveProperty("call");
+    expect(held).toBeUndefined();
+  });
+
+  it("holds back a page's source sent with anything to save", async () => {
+    const { outcome } = await rehearse("save_page", { pageId: "page-1", html: "<p>New</p>" });
+    expect(outcome).toEqual(notDone);
+  });
+
+  it("runs a connected tool only when it declares the read its name says it is", async () => {
+    const ran = async (name: string, connected: Tool) =>
+      "call" in (await rehearse(name, {}, { connected })).outcome;
+    expect(await ran("list_orders", { readOnly: true })).toBe(true);
+    expect(await ran("orders", { readOnlyVetted: true })).toBe(true);
+    expect(await ran("list_orders", {})).toBe(false);
+    expect(await ran("list_orders", { readOnly: false })).toBe(false);
+    // The server picks both the name and the claim, so the claim frees no other name.
+    expect(await ran("orders", { readOnly: true })).toBe(false);
+    expect(await ran("delete_orders", { readOnly: true })).toBe(false);
+    expect(await ran("list_orders", { readOnly: true, explicitApproval: true })).toBe(false);
+  });
+
+  it("holds back a read the review refuses, instead of asking later", async () => {
+    const url = "https://new.example.org/page";
+    const { outcome, held, updateMany } = await rehearse("web_fetch", { url }, { mode: "auto" });
+    expect(reviewToolCall).toHaveBeenCalled();
+    expect(outcome).toEqual(notDone);
+    expect(held).toHaveLength(1);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "effect-1", status: "intended" },
+      data: { status: "denied", result: { refused: "rehearsal" } },
+    });
+  });
+
+  it("hides secrets in the list as an approval card does", async () => {
+    const { held } = await rehearse("shell", { command: "login --password hunter22" });
+    expect(held).toEqual([{ title: "Shell", detail: expect.stringContaining("login") }]);
+    expect(JSON.stringify(held)).not.toContain("hunter22");
   });
 });
 

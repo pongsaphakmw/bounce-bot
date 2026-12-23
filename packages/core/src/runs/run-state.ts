@@ -46,6 +46,25 @@ export function isAppConnectionFollowUp(run: { trigger: string; clientNonce: str
 const TERMINAL: RunStatus[] = ["completed", "failed", "cancelled"];
 
 /**
+ * A routine worked through without carrying anything out: only calls the server knows to be reads
+ * run, and the rest are listed. The server sets it when it creates the run, and nothing changes it.
+ */
+export const REHEARSAL_RUN_TRIGGER = "rehearsal" satisfies RunTrigger;
+
+export function isRehearsalRun(trigger: string | null | undefined): boolean {
+  return trigger === REHEARSAL_RUN_TRIGGER;
+}
+
+/**
+ * Whether a run works from a routine's own prompt: the routine, or a rehearsal of it, which reads
+ * and may reach exactly what the routine does. What a finished routine run leaves behind (its last
+ * run, retries, pauses, remembered items, chat app replies) checks the "routine" trigger instead.
+ */
+export function followsRoutine(trigger: string | null | undefined): boolean {
+  return trigger === "routine" || isRehearsalRun(trigger);
+}
+
+/**
  * Why a run ended, finer than its status, which several endings share. A cancelled run keeps only
  * its status, and a run the previous release ended stores none.
  */
@@ -74,6 +93,7 @@ const NON_CONVERSATIONAL_RUN_TRIGGERS = new Set([
   "tickets",
   "bot_message",
   "helper",
+  REHEARSAL_RUN_TRIGGER,
 ]);
 
 /**
@@ -152,7 +172,7 @@ export function workingRoutineName(
 ): string | undefined {
   const running = runs.filter((candidate) => candidate.status === "running");
   const [run] = running;
-  if (running.length !== 1 || run?.trigger !== "routine") return undefined;
+  if (!run || running.length !== 1 || !followsRoutine(run.trigger)) return undefined;
   const otherBotWorking = runs.some(
     (candidate) => isRunWorking(candidate.status) && candidate.botId !== run.botId,
   );
@@ -229,7 +249,7 @@ export const STEERING_CONTINUATION_PROMPT = "Respond to the user's steering cont
  * answers no: code that needs more decides from the routine itself.
  */
 export function runReadsThreadHistory(trigger: string | null | undefined): boolean {
-  return trigger !== "created" && trigger !== "routine";
+  return trigger !== "created" && !followsRoutine(trigger);
 }
 
 /** Whether a run's turn is part of the thread's conversation and may take user steering. */

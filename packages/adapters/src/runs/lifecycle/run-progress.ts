@@ -5,6 +5,7 @@ import {
   appendToolCallSegment,
   createStreamingRedactor,
   endsSentence,
+  followsRoutine,
   isBackgroundRunTrigger,
   isConversationalRun,
   noteLastToolStep,
@@ -262,7 +263,7 @@ export function holdsTransientProgress(ctx: Pick<RunContext, "run" | "allowSilen
 
 /** Runs that keep their activity private by their trigger. Beyond these, only group follow-ups do. */
 export function triggerHoldsTransientProgress(trigger: string) {
-  return trigger === "routine" || trigger === "webhook" || isBackgroundRunTrigger(trigger);
+  return followsRoutine(trigger) || trigger === "webhook" || isBackgroundRunTrigger(trigger);
 }
 
 /**

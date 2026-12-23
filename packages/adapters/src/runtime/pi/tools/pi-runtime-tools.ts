@@ -459,7 +459,7 @@ function toAgentTool(
                   details: undefined,
                 };
               }
-              if (tool.name === "request_takeover") {
+              if (tool.name === "request_takeover" && !host.request.rehearsal) {
                 host.pausePending = true;
                 host.queue.push({
                   type: "takeover",
@@ -472,7 +472,7 @@ function toAgentTool(
                   terminate: true,
                 };
               }
-              if (tool.name === "ask_user") {
+              if (tool.name === "ask_user" && !host.request.rehearsal) {
                 const options = Array.isArray(args.options)
                   ? args.options.map((option) => String(option).trim())
                   : [];

@@ -45,6 +45,7 @@ const create = vi.fn();
 const ensureWebhookSecret = vi.fn();
 const rotateWebhookSecret = vi.fn();
 const testRun = vi.fn();
+const rehearse = vi.fn();
 const openGroup = vi.fn();
 const refreshThread = vi.fn(async () => ({}) as never);
 let activeBot: Bot;
@@ -53,7 +54,7 @@ const activeBotId = { current: "" };
 function Harness() {
   editor = useRoutineEditor({
     rpc: {
-      routines: { update, create, testRun },
+      routines: { update, create, testRun, rehearse },
       bots: { ensureWebhookSecret, rotateWebhookSecret },
     } as unknown as ReturnType<typeof createSpaceRpc>,
     active: activeBot,
@@ -306,13 +307,23 @@ it("shares a pending Run now request between the list and the editor", async () 
   act(() => editor.editRoutine({ ...routine, id: "other" }));
   act(() => {
     void editor.runFromList!(routine);
-    void editor.editorProps!.onTestRun();
+    void editor.editorProps!.onStart("testRun");
   });
   expect(testRun).toHaveBeenCalledExactlyOnceWith({ routineId: routine.id });
   expect(editor.runFromList).toBeUndefined();
   await act(async () => started.resolve({ groupId: "group-1" }));
   expect(openGroup).toHaveBeenCalledWith("group-1");
   expect(editor.runFromList).toBeDefined();
+});
+
+it("rehearses without running the routine", async () => {
+  rehearse.mockResolvedValue({ runId: "run-1", groupId: null });
+  testRun.mockClear();
+  act(() => editor.editRoutine(routine));
+  await act(async () => editor.editorProps!.onStart("rehearse"));
+  expect(rehearse).toHaveBeenCalledExactlyOnceWith({ routineId: routine.id });
+  expect(testRun).not.toHaveBeenCalled();
+  expect(refreshThread).toHaveBeenCalledWith("bot-1");
 });
 
 it("reports a failed list run even after switching chats and allows a retry", async () => {
@@ -336,7 +347,7 @@ it("opens the group a group routine's Run now went to", async () => {
   testRun.mockResolvedValue({ runId: "run-1", groupId: "group-1" });
   act(() => editor.editRoutine(routine));
   await act(async () => {
-    await editor.editorProps!.onTestRun();
+    await editor.editorProps!.onStart("testRun");
   });
   expect(testRun).toHaveBeenCalledWith({ routineId: "routine-1" });
   expect(openGroup).toHaveBeenCalledWith("group-1");
@@ -348,7 +359,7 @@ it("stays put when they moved to another chat before the run was accepted", asyn
   act(() => editor.editRoutine(routine));
   activeBotId.current = "bot-2";
   await act(async () => {
-    await editor.editorProps!.onTestRun();
+    await editor.editorProps!.onStart("testRun");
   });
   expect(openGroup).not.toHaveBeenCalled();
 });
@@ -357,7 +368,7 @@ it("refreshes the bot's chat when Run now ran there", async () => {
   testRun.mockResolvedValue({ runId: "run-1", groupId: null });
   act(() => editor.editRoutine(routine));
   await act(async () => {
-    await editor.editorProps!.onTestRun();
+    await editor.editorProps!.onStart("testRun");
   });
   expect(refreshThread).toHaveBeenCalledWith("bot-1");
   expect(openGroup).not.toHaveBeenCalled();

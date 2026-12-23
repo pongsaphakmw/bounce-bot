@@ -1,5 +1,5 @@
 import type { AgentSteeringMessage } from "@rakazo/adapter-kit";
-import { parseGoalCommand, redactSecrets } from "@rakazo/core";
+import { isRehearsalRun, parseGoalCommand, redactSecrets } from "@rakazo/core";
 import type { OpenRequestPart, Prisma } from "@rakazo/db";
 import {
   carryRunRequests,
@@ -70,8 +70,12 @@ export async function openRequestParts(ctx: RunContext): Promise<OpenRequestPart
   return (await loadRunRequests(ctx.deps.prisma, ctx.runId)).open;
 }
 
+/** A rehearsal leaves its request undone on purpose, so nothing checks it for what is missing. */
 export function tracksRequests({ deps, run }: RunContext): boolean {
-  return deps.experiments?.variant("request-tracking", run.userId) === "tracked";
+  return (
+    !isRehearsalRun(run.trigger) &&
+    deps.experiments?.variant("request-tracking", run.userId) === "tracked"
+  );
 }
 
 /** One message after another, so each is read against the list the ones before it left. */

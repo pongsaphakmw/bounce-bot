@@ -1,6 +1,7 @@
 import type { MessageBlock, ReplyMode } from "@rakazo/contracts";
 import {
   BACKGROUND_HELPER_TRIGGER,
+  followsRoutine,
   isBackgroundRunTrigger,
   isConversationalRun,
 } from "@rakazo/core";
@@ -30,7 +31,7 @@ export const GROUP_UNADDRESSED_REPLY_GUIDANCE = `This message went to every memb
 export function runAllowsSilentEmpty(trigger: string): boolean {
   return (
     trigger === "reaction" ||
-    trigger === "routine" ||
+    followsRoutine(trigger) ||
     trigger === "webhook" ||
     isBackgroundRunTrigger(trigger)
   );
@@ -44,7 +45,7 @@ export function runAllowsSilentEmpty(trigger: string): boolean {
  */
 export function runPromotesMidTurnNarration(trigger: string): boolean {
   return (
-    trigger !== "routine" &&
+    !followsRoutine(trigger) &&
     trigger !== "webhook" &&
     trigger !== "bot_message" &&
     !isBackgroundRunTrigger(trigger)

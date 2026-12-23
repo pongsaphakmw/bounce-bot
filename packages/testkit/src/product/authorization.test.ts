@@ -765,6 +765,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["routines/update", { routineId: "missing-routine", name: "Nope" }],
       ["routines/remove", { routineId: "missing-routine" }],
       ["routines/testRun", { routineId: "missing-routine" }],
+      ["routines/rehearse", { routineId: "missing-routine" }],
       ["routines/runFromPage"],
       ["routines/history"],
       ["routines/accountWarnings"],
@@ -1431,6 +1432,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["routines/update", { routineId: ownerRoutine.id, name: "Stolen Routine" }],
       ["routines/remove", { routineId: ownerRoutine.id }],
       ["routines/testRun", { routineId: ownerRoutine.id }],
+      ["routines/rehearse", { routineId: ownerRoutine.id }],
       [
         "threads/sendWithRoutines",
         { botId: intruderBot.id, clientNonce: "stolen", routineIds: [ownerRoutine.id] },

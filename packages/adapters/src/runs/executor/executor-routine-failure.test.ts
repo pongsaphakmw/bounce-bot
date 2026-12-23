@@ -446,7 +446,7 @@ describe("a routine run's prompt", () => {
         active: true,
         nextRunAt: null,
         endsAt,
-        runs: { none: { status: { in: expect.any(Array) } } },
+        runs: { none: { trigger: { not: "rehearsal" }, status: { in: expect.any(Array) } } },
       }),
     });
   });
@@ -962,6 +962,7 @@ describe("running a routine retry", () => {
     expect(tx.run.findFirst).toHaveBeenCalledWith({
       where: {
         routineId: "routine-1",
+        trigger: { not: "rehearsal" },
         createdAt: { gt: new Date(NOW.getTime() - 12 * MINUTE) },
       },
       select: { id: true },
@@ -1122,7 +1123,11 @@ describe("exhausted routine retry notification", () => {
       where: {
         OR: [
           { retryOfRunId: "run-1" },
-          { routineId: "routine-1", createdAt: { gt: new Date(NOW.getTime() - 12 * MINUTE) } },
+          {
+            routineId: "routine-1",
+            trigger: { not: "rehearsal" },
+            createdAt: { gt: new Date(NOW.getTime() - 12 * MINUTE) },
+          },
         ],
       },
       select: { id: true },

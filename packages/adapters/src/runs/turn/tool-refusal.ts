@@ -17,6 +17,22 @@ export function refusal(code: string, error: string): { error: string } {
   return refused;
 }
 
+/** A step a rehearsal did not carry out. */
+const HELD_BACK = "held_in_rehearsal";
+
+/** A step a rehearsal held back: neither done nor failed, so it is no error to the model. */
+export function heldBackResult(note: string): { done: false; note: string } {
+  const held = { done: false as const, note };
+  codes.set(held, HELD_BACK);
+  return held;
+}
+
+/** Whether a call was held back, going by its result or the details a runtime wrapped it in. */
+export function isHeldBackResult(result: unknown): boolean {
+  const { details } = (result ?? {}) as { details?: unknown };
+  return refusalCode(result) === HELD_BACK || refusalCode(details) === HELD_BACK;
+}
+
 /** The code a refusal was tagged with, or undefined for any other result. */
 export function refusalCode(result: unknown): string | undefined {
   return result && typeof result === "object" ? codes.get(result) : undefined;

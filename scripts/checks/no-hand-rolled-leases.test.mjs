@@ -36,6 +36,9 @@ const EXISTING = new Set([
   // Parallel commands and template saves share a count across workers. An exclusive
   // withLease would serialize them. The generation identifies which count to decrement.
   "DevSandbox.claimGeneration",
+  // Not a lease: the `leaseFence` under which a worker that knows rehearsals claimed one. The database
+  // compares the two, so a worker of the previous release cannot claim it and run it for real.
+  "Run.rehearsalFence",
   // OAuth claims describe identity information in tokens, independent of work ownership.
   "OauthResource.customClaims",
   "OauthRefreshToken.requestedUserInfoClaims",

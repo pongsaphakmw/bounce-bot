@@ -2,6 +2,7 @@ import type { AgentRuntimeEvent } from "@rakazo/adapter-kit";
 import {
   createStreamingRedactor,
   isBackgroundRunTrigger,
+  isRehearsalRun,
   redactSecrets,
   redactSecretsAfter,
 } from "@rakazo/core";
@@ -137,6 +138,13 @@ export async function consumeRunEvents(
         (event.type === "takeover" || event.type === "subagent")
       ) {
         throw new Error("Daily check-ins cannot start a computer or helper.");
+      }
+      // The gate holds these calls back; one a runtime started by itself ends the run here.
+      if (
+        isRehearsalRun(run.trigger) &&
+        (event.type === "ask" || event.type === "takeover" || event.type === "subagent")
+      ) {
+        throw new Error("A rehearsal cannot ask, hand over the screen or start a helper.");
       }
       if (event.type === "thinking") {
         if (!event.active) await flushThinking(true);

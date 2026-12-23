@@ -3,6 +3,7 @@ import { isModelImageBlock } from "@rakazo/contracts";
 import {
   botMessageAllowsSilence,
   expandSkillReferencesInPrompt,
+  followsRoutine,
   isApprovalAskBlock,
   sliceWellFormed,
   userTurnMessageForRun,
@@ -106,7 +107,7 @@ export async function readThreadHistory(hold: RunHold, parts: { records: RunReco
   } = parts.records;
   // Compaction can advance while the routine's history and thread records are loading.
   const cursor =
-    run.trigger === "routine" && messages.length > 0
+    followsRoutine(run.trigger) && messages.length > 0
       ? (
           await deps.prisma.thread.findUniqueOrThrow({
             where: { id: thread.id },

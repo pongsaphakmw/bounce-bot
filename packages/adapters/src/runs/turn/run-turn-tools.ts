@@ -20,6 +20,7 @@ import {
   tryFlushPendingTools,
   withReplyToolOutcomes,
 } from "../lifecycle/run-progress.js";
+import { rehearsalBlocks } from "../rehearsal/held-back.js";
 import { applyTool } from "../tools/run-tools.js";
 import { checkedArguments, requestCheckRecord } from "./request-gate.js";
 import type { RuntimeEvent } from "./run-turn.js";
@@ -218,7 +219,9 @@ async function stopStuckToolLoop(ctx: RunContext, toolName: string, refusal?: To
     endReason: "stuck",
     workPlanReminders: ctx.state.workPlanReminders,
     ...requestCheckRecord(ctx),
-    blocks: isBackgroundRunTrigger(run.trigger) ? [] : [{ kind: "text", text: stuckText }],
+    blocks: isBackgroundRunTrigger(run.trigger)
+      ? []
+      : [{ kind: "text", text: stuckText }, ...rehearsalBlocks(ctx)],
   });
   if (!stopped) return;
   await enqueueConversationRetention(ctx, answeredMessageIds);

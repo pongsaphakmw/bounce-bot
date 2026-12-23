@@ -1,5 +1,6 @@
 import type { BrowserEgressConsentProof } from "@rakazo/contracts";
 import { BrowserEgressApproval, BrowserEgressHosts, PAIRED_DEVICE_KIND } from "@rakazo/contracts";
+import { REHEARSAL_RUN_TRIGGER } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import type { UserDeviceGateway } from "./host/user-device-protocol.js";
 
@@ -13,7 +14,7 @@ export function browserEgressBotScope(userId: string) {
   } satisfies Prisma.BotWhereInput;
 }
 
-export const BROWSER_EGRESS_RUN_TRIGGERS = ["user", "routine", "follow_up"];
+export const BROWSER_EGRESS_RUN_TRIGGERS = ["user", "routine", REHEARSAL_RUN_TRIGGER, "follow_up"];
 
 export function browserEgressDeviceScope(deviceId: string, userId: string) {
   return { id: deviceId, userId, kind: PAIRED_DEVICE_KIND.computer, revokedAt: null };

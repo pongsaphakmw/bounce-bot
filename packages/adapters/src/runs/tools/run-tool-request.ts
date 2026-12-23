@@ -3,6 +3,7 @@ import { BOT_INSTRUCTIONS_MAX_LENGTH, BotSecretAuth, OneTimeCodeTarget } from "@
 import {
   approvalCardExpires,
   extractForcedSkillName,
+  isRehearsalRun,
   redactSecrets,
   textEditsGiven,
 } from "@rakazo/core";
@@ -39,12 +40,13 @@ import {
 } from "../../devices/tools/phone-app-usage.tool-definition.js";
 import { sanitizeConnectorError } from "../../integrations/connector-safety.js";
 import { paidRequestEffect, restorePaidRequest } from "../../payments/paid-request.js";
-import type { PurchaseApproval, UncheckedPress } from "../../payments/purchase-gate.js";
+import type { PurchaseApproval } from "../../payments/purchase-gate.js";
 import {
   detectPurchase,
   PURCHASE_CHECKED_TOOLS,
   purchaseApprovalOf,
   purchaseCardSummary,
+  uncheckedPress,
 } from "../../payments/purchase-gate.js";
 import {
   routineComputerFingerprint,
@@ -756,8 +758,10 @@ export async function prepareToolRequest(
     }
     const detected = approved ?? (await detectPurchase(ctx, name, rest));
     // A press that could not be checked is never pressed and never asked about, in any approval mode.
-    if (typeof detected === "string") return uncheckedPress(detected);
-    const purchase = detected;
+    // A rehearsal presses nothing, so it holds the step back like any other.
+    if (typeof detected === "string" && !isRehearsalRun(run.trigger))
+      return uncheckedPress(detected);
+    const purchase = typeof detected === "string" ? undefined : detected;
     // One card asks one question: a sign-in is never approved under a payment's.
     if (loginUse && purchase)
       return {
@@ -816,32 +820,6 @@ export async function prepareScheduleUpdateApproval(ctx: RunContext, request: To
   if ("error" in prepared) return refusal("schedule_update_refused", prepared.error);
   request.fleetSummary = prepared.summary;
   if (prepared.pinned) request.effectRequest = { ...request.args, expected: prepared.pinned };
-}
-
-/** What the model is told when a press could not be checked for a payment, so nothing was pressed. */
-function uncheckedPress(why: UncheckedPress): { error: string } {
-  switch (why) {
-    case "opened":
-      return refusal(
-        "purchase_page_opened",
-        "This presses on a page the same call opens, which couldn't be checked first, so nothing was pressed. Open the page first, then press in a separate call.",
-      );
-    case "dialog":
-      return refusal(
-        "purchase_dialog_unchecked",
-        "A confirmation dialog is open and couldn't be checked for a payment, so nothing was pressed. Press Escape to cancel it, or stop and ask the user.",
-      );
-    case "dialog-batch":
-      return refusal(
-        "purchase_dialog_batch",
-        "A dialog is open on the page, so nothing was pressed. Answer it with a single press in its own call, then continue.",
-      );
-    case "unreadable":
-      return refusal(
-        "purchase_page_unreadable",
-        "The page couldn't be read, so nothing was pressed. Reload the page or take a screenshot and try once more; if it still can't be read, stop and tell the user.",
-      );
-  }
 }
 
 /**

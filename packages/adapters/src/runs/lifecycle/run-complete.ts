@@ -11,6 +11,7 @@ import {
   foldedPeerUpdateBlocks,
   isBackgroundRunTrigger,
   isQuietPeerUpdate,
+  isRehearsalRun,
   nextStepsBlock,
   quietDelegatedReplyBlocks,
   redactSecrets,
@@ -52,6 +53,7 @@ import {
   peerReplyWithoutSentinel,
   stripNoResponseReply,
 } from "../assembly/silent-reply.js";
+import { rehearsalBlocks } from "../rehearsal/held-back.js";
 import { requestCheckRecord } from "../turn/request-gate.js";
 import { keptTurnTranscript, saveLatestStepScreenshot } from "../turn/tool-step-calls.js";
 import { completedRunEndReason } from "./run-end-reason.js";
@@ -260,7 +262,7 @@ export async function completeRun(ctx: RunContext) {
   ) {
     await notifyRun(deps, run, {
       kind: "completion",
-      title: `${displayName(bot.name, "Bot")} finished`,
+      title: `${displayName(bot.name, "Bot")} finished${isRehearsalRun(run.trigger) ? " a rehearsal" : ""}`,
       body: notifyBody,
       ...(text && completed.messageId ? { messageId: completed.messageId } : {}),
       botId: bot.id,
@@ -304,7 +306,8 @@ async function quietPeerUpdateBlocks(
 /** A scripted runtime's turns carry the files and memory it writes. */
 async function applyScriptedTurns(ctx: RunContext) {
   const { deps, run, runId, bot, thread, context } = ctx;
-  for (const turn of isStrategicInitiativeRun(run) ? [] : (ctx.script ?? [])) {
+  if (isStrategicInitiativeRun(run) || isRehearsalRun(run.trigger)) return;
+  for (const turn of ctx.script ?? []) {
     for (const file of ctx.computer.available ? (turn.files ?? []) : []) {
       ctx.computer.checkpoint.markDirty();
       await deps.sandbox.writeFile(
@@ -499,6 +502,7 @@ async function finalReply(ctx: RunContext) {
   // Last, so the card follows the reply it belongs to.
   if (reply.nextSteps && !ctx.state.handedOff)
     blocks.push(nextStepsBlock(reply.nextSteps.map((step) => redactSecrets(step, ctx.secrets))));
+  blocks.push(...rehearsalBlocks(ctx));
   return { blocks, text, silentEnd, endReason };
 }
 

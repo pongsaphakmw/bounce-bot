@@ -1,6 +1,7 @@
 import {
   ACTIVE_RUN_STATUSES,
   isOneShotRoutineCrons,
+  REHEARSAL_RUN_TRIGGER,
   routineRepeats,
   wallClock,
   zonedDateTime,
@@ -11,6 +12,12 @@ import { bestEffort } from "@rakazo/logging";
 import { postRoutineNotice, routineNoticeTarget } from "./routine-notice.js";
 
 type RoutineTiming = { crons: string[]; watch: unknown };
+
+/** A run that keeps an ended routine until it finishes. A rehearsal does none of its work. */
+const ACTIVE_ROUTINE_RUN = {
+  trigger: { not: REHEARSAL_RUN_TRIGGER },
+  status: { in: [...ACTIVE_RUN_STATUSES] },
+};
 
 const repeats = (routine: RoutineTiming) => routineRepeats(routine.crons, routine.watch != null);
 
@@ -148,7 +155,7 @@ async function deleteIfSpent(
             emailSenders: null,
           }
         : {}),
-      runs: { none: { status: { in: [...ACTIVE_RUN_STATUSES] } } },
+      runs: { none: ACTIVE_ROUTINE_RUN },
     },
   });
   if (!deleted.count) return false;
@@ -175,7 +182,7 @@ export async function endRoutinePastItsEnd(
     endsAt: routine.endsAt,
   };
   const deleted = await deps.prisma.routine.deleteMany({
-    where: { ...due, runs: { none: { status: { in: [...ACTIVE_RUN_STATUSES] } } } },
+    where: { ...due, runs: { none: ACTIVE_ROUTINE_RUN } },
   });
   if (deleted.count) {
     await announceEnded(deps, routine);
@@ -245,6 +252,7 @@ export async function deleteStrandedEndedRoutines(
       endsAt: { not: null },
       runs: {
         none: {
+          trigger: { not: REHEARSAL_RUN_TRIGGER },
           OR: [
             { status: { in: [...ACTIVE_RUN_STATUSES] } },
             { updatedAt: { gt: new Date(now.getTime() - STRANDED_AFTER_MS) } },

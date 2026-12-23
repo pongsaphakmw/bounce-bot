@@ -233,6 +233,7 @@ describe("tool step outcomes", () => {
       follow_up: true,
       messaging: true,
       routine: false,
+      rehearsal: false,
       resume: false,
       reaction: false,
       spawn: false,

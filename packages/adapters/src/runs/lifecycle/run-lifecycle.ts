@@ -10,6 +10,7 @@ import {
   BACKGROUND_HELPER_TRIGGER,
   displayName,
   isConversationalRun,
+  isRehearsalRun,
   isTerminal,
   nextFence,
   PERSON_RUN_TRIGGERS,
@@ -561,6 +562,9 @@ export async function claimRun(
             status: "leased",
             leaseOwner: workerId,
             leaseFence: fence,
+            // Says that this worker knows a rehearsal carries nothing out. The database refuses the
+            // claim of one that does not.
+            ...(isRehearsalRun(run.trigger) ? { rehearsalFence: fence } : {}),
             leaseExpiresAt: new Date(Date.now() + 5 * 60_000),
             error: null,
             checkpoint: null,

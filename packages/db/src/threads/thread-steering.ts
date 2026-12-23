@@ -6,6 +6,7 @@ import {
   CHAT_WAITING_RUN_TRIGGERS,
   HELPER_RESULT_TRIGGER,
   isConversationalRun,
+  isRehearsalRun,
   messagingChannelId,
   QUEUE_HOLDING_RUN_STATUSES,
   STEERING_CONTINUATION_PROMPT,
@@ -81,7 +82,8 @@ async function claimSteeringOnce(
         sourceMessage: { select: { id: true, blocks: true, threadId: true } },
       },
     });
-    if (!run || run.trigger === "created") return [];
+    // What is sent while a rehearsal works waits for an ordinary run of its own.
+    if (!run || run.trigger === "created" || isRehearsalRun(run.trigger)) return [];
     const delegatedResult = run.trigger === HELPER_RESULT_TRIGGER;
     // Result turns answer in the originating conversation. Their own source is the helper's
     // card, which says nothing about whether pending steering came from a private app chat.

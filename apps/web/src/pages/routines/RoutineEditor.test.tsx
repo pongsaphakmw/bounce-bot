@@ -73,14 +73,14 @@ function Harness({ editing }: { editing: Routine | null }) {
       githubPath="/github"
       messageProviders={[]}
       saving={false}
-      running={false}
+      running={null}
       error={null}
       onBack={onBack}
       onClose={onClose}
       onSave={noop}
       onSetActive={noop}
       onCopy={noop}
-      onTestRun={noop}
+      onStart={noop}
       onDelete={noop}
       onEnsureWebhook={async () => {}}
       onRotateWebhook={async () => {}}

@@ -133,7 +133,17 @@ runs only on items or events it can confirm match.
 
 ## Test, pause and review
 
-- **Test run** runs a saved routine now.
+- **Run now** runs a saved routine now, for real.
+- **Rehearse** runs it without changing anything. The bot reads and thinks as usual, and every step
+  that would change something is held back: writing, sending, buying, shell commands, clicks and
+  typing on a page, saved memory, questions to you and work given to another bot. A connected app's
+  tool also has to say that it only reads. Nothing is asked and nothing is left allowed, in any
+  approval mode. The reply ends with the steps that were not carried out, listed by the server
+  rather than by the bot.
+- A rehearsal shows as **Rehearsal** in **Run history** and **Activity** and counts toward spending
+  limits. It is no run of the routine otherwise: its last run, change trigger, remembered items,
+  retries and pause after repeated failures stay as they were, and its reply goes to no chat app.
+  The bot can't see the result of a step it did not take, so a later real run may go differently.
 - Turn off **Active** to pause a routine without deleting it.
 - **Run history** shows each past run and its result. It and **Activity** also say when a run did
   not simply finish: it waits for your answer, skipped a step nobody approved in time, got stuck,
@@ -156,7 +166,7 @@ question nobody answers in time [expires](./approvals.md), and the run finishes 
 ## On mobile
 
 The mobile app lists a bot's routines from its profile. Tap **+** to create one. Tapping a routine
-shows its instruction, schedule, next run and run history, with a switch to pause it and a button to
-test it; **Edit routine** changes its name, instruction and schedules, or deletes it. Webhook, Git event, Slack
-message and change triggers, and a routine's own model, are set up in chat or the web or desktop
-app; mobile shows them and keeps them as they are.
+shows its instruction, schedule, next run and run history, with a switch to pause it, a button to
+run it now and **Rehearse**; **Edit routine** changes its name, instruction and schedules, or
+deletes it. Webhook, Git event, Slack message and change triggers, and a routine's own model, are
+set up in chat or the web or desktop app; mobile shows them and keeps them as they are.

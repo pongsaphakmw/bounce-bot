@@ -12,6 +12,7 @@ import {
   displayName,
   isOneShotRoutineCrons,
   nextRoutineRunDateAcross,
+  REHEARSAL_RUN_TRIGGER,
 } from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import {
@@ -437,6 +438,15 @@ export async function wakeRoutine(deps: ExecutorDeps, routineId: string, schedul
   }
 }
 
+/** A newer run of the routine, which a retry gives way to. A rehearsal did none of its work. */
+function laterRoutineRun(failed: { routineId: string | null; createdAt: Date }) {
+  return {
+    routineId: failed.routineId,
+    trigger: { not: REHEARSAL_RUN_TRIGGER },
+    createdAt: { gt: failed.createdAt },
+  };
+}
+
 export async function notifyRoutineRetryAttemptsExhausted(deps: ExecutorDeps, runId: string) {
   const failed = await deps.prisma.run.findUnique({ where: { id: runId } });
   if (
@@ -449,10 +459,7 @@ export async function notifyRoutineRetryAttemptsExhausted(deps: ExecutorDeps, ru
   }
   const supersedingRun = await deps.prisma.run.findFirst({
     where: {
-      OR: [
-        { retryOfRunId: failed.id },
-        { routineId: failed.routineId, createdAt: { gt: failed.createdAt } },
-      ],
+      OR: [{ retryOfRunId: failed.id }, laterRoutineRun(failed)],
     },
     select: { id: true },
   });
@@ -485,7 +492,7 @@ export async function retryRoutineRun(deps: ExecutorDeps, runId: string) {
   // As in wakeRoutine: a Space being deleted or paused runs nothing.
   if (routine?.space?.deletingAt || routine?.space?.pausedAt) return;
   const laterRun = await deps.prisma.run.findFirst({
-    where: { routineId: failed.routineId, createdAt: { gt: failed.createdAt } },
+    where: laterRoutineRun(failed),
     select: { id: true },
   });
   if (laterRun) return;
@@ -539,7 +546,7 @@ export async function retryRoutineRun(deps: ExecutorDeps, runId: string) {
       });
       if (claimed.count !== 1) return null;
       const laterRun = await tx.run.findFirst({
-        where: { routineId: failed.routineId!, createdAt: { gt: failed.createdAt } },
+        where: laterRoutineRun(failed),
         select: { id: true },
       });
       if (laterRun) return null;
@@ -603,7 +610,7 @@ export async function retryRoutineRun(deps: ExecutorDeps, runId: string) {
   }
   if (!retry) {
     const laterRun = await deps.prisma.run.findFirst({
-      where: { routineId: failed.routineId, createdAt: { gt: failed.createdAt } },
+      where: laterRoutineRun(failed),
       select: { id: true },
     });
     if (laterRun) return;

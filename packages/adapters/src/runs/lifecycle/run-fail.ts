@@ -7,6 +7,7 @@ import {
   SandboxRateLimitError,
   TransientModelError,
 } from "@rakazo/adapter-kit";
+import type { MessageBlock } from "@rakazo/contracts";
 import {
   BACKGROUND_HELPER_TRIGGER,
   containsSecret,
@@ -39,6 +40,7 @@ import {
 import type { RunContext, RunState } from "../assembly/run-context.js";
 import { runPromotesMidTurnNarration } from "../assembly/run-replies.prompt.js";
 import { scheduleRoutineRetry } from "../assembly/run-routines.js";
+import { rehearsalBlocks } from "../rehearsal/held-back.js";
 import { requestCheckRecord } from "../turn/request-gate.js";
 import {
   computerRetryDelay,
@@ -139,10 +141,13 @@ export async function failRun(
           extractNarrationText(reply.messageSegments, reply.currentTextSegment).text,
           ctx.secrets,
         ).trim();
-  const partialReply =
-    partialText && !containsSecret(partialText, ctx.secrets)
+  const partialReply: MessageBlock[] = [
+    ...(partialText && !containsSecret(partialText, ctx.secrets)
       ? [{ kind: "text" as const, text: partialText }]
-      : [];
+      : []),
+    // A rehearsal that failed before it held anything back has nothing to list.
+    ...(reply.heldBack ? rehearsalBlocks(ctx) : []),
+  ];
   await ctx.settleRunningHelpers();
   const failed = await deps.events.finalizeRun({
     spaceId: run.spaceId,

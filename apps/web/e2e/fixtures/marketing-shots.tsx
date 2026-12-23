@@ -198,14 +198,14 @@ function RoutineShot() {
         githubPath=""
         messageProviders={[]}
         saving={false}
-        running={false}
+        running={null}
         error={null}
         onBack={() => undefined}
         onClose={() => undefined}
         onSave={() => undefined}
         onSetActive={() => undefined}
         onCopy={() => undefined}
-        onTestRun={() => undefined}
+        onStart={() => undefined}
         onDelete={() => undefined}
         onEnsureWebhook={async () => undefined}
         onRotateWebhook={async () => undefined}

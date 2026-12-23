@@ -18,6 +18,7 @@ import { ApprovalCardOutcome } from "./approval-outcome.js";
 import { MAX_CHART_DATA_ROWS } from "./chart-limits.js";
 import { MAX_NEXT_STEPS, NextStepSchema } from "./next-steps.js";
 import { PointSourceBlock } from "./point-sources.js";
+import { RehearsalListSchema } from "./rehearsal.js";
 
 export const MessageRole = z.enum(["user", "bot", "system"]);
 export const BotMessageIntent = z.enum(["request", "result", "question", "status", "fyi"]);
@@ -164,6 +165,8 @@ export const MessageBlock = z.discriminatedUnion("kind", [
      * card. `text` stays as posted, since the bot's history replays it; the steps change.
      */
     nextSteps: z.array(NextStepSchema).min(1).max(MAX_NEXT_STEPS).optional(),
+    /** What a rehearsal held back, drawn as a card in place of `text`, which lists the same steps. */
+    rehearsal: RehearsalListSchema.optional(),
   }),
   z.object({
     kind: z.literal("card"),

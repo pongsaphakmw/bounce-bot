@@ -13,9 +13,11 @@ import { consecutiveImageRun } from "@rakazo/contracts";
 import type { ChildBotBlock, PeerExchange } from "@rakazo/core";
 import {
   blockNextSteps,
+  blockRehearsal,
   blocksWithoutQuoteComments,
   canRedoSkippedStep,
   isPeerReceiptBlocks,
+  isTextCardBlock,
   isToolActivityBlock,
   messageAuthorName,
   otherAuthor,
@@ -36,6 +38,7 @@ import { askCardSize, cardMaxWidth } from "../../../components/messages/ChatCard
 import { CloudAgentCard } from "../../../components/messages/CloudAgentCard";
 import { NextStepsCard } from "../../../components/messages/NextStepsCard";
 import { OutgoingDraftCard } from "../../../components/messages/OutgoingDraftCard";
+import { RehearsalCard } from "../../../components/messages/RehearsalCard";
 import { SubagentCard } from "../../../components/messages/SubagentCard";
 import {
   LIVE_TOOL_STEP_WINDOW,
@@ -237,16 +240,19 @@ export const MessageView = memo(function MessageView({
     </div>
   ) : null;
   const nextSteps = blocks.flatMap((block) => blockNextSteps(block) ?? []);
-  const nextStepsCard = nextSteps.length ? (
+  const rehearsal = blocks.map(blockRehearsal).find(Boolean);
+  const textCard = nextSteps.length ? (
     <NextStepsCard
       steps={nextSteps}
       onStart={(step, client) =>
         client.threads.startNextStep({ ...artifactTarget, messageId: message.id, ...step })
       }
     />
+  ) : rehearsal ? (
+    <RehearsalCard rehearsal={rehearsal} />
   ) : null;
   const visibleNarrationBlocks = renderableMessageBlocks(
-    blocks.filter((block) => !blockNextSteps(block)),
+    blocks.filter((block) => !isTextCardBlock(block)),
     showToolActivity,
   );
   const renderMention = useCallback(
@@ -368,10 +374,10 @@ export const MessageView = memo(function MessageView({
   );
   if (isNarration) {
     if (visibleNarrationBlocks.length === 0)
-      return nextStepsCard ? (
+      return textCard ? (
         <>
           {messageContext}
-          {nextStepsCard}
+          {textCard}
         </>
       ) : null;
     if (isToolOnlyNarration(message.blocks, showToolActivity)) {
@@ -439,7 +445,7 @@ export const MessageView = memo(function MessageView({
           </div>
           {hoverActions}
         </div>
-        {nextStepsCard ? <div className="mt-3">{nextStepsCard}</div> : null}
+        {textCard ? <div className="mt-3">{textCard}</div> : null}
         {pageCards}
       </>
     );
@@ -780,7 +786,7 @@ export const MessageView = memo(function MessageView({
               </div>
             );
           }
-          if (blockNextSteps(block)) return <Fragment key={i}>{nextStepsCard}</Fragment>;
+          if (isTextCardBlock(block)) return <Fragment key={i}>{textCard}</Fragment>;
           if (block.kind === "text" && message.role === "user") {
             // User bubbles stay literal text on web and mobile. Only explicit URLs,
             // email addresses and page links are links, so a sent address is tappable

@@ -403,11 +403,13 @@ describePostgres("routine tick prompt and model consistency (PostgreSQL)", () =>
     const task = await system.task.create({
       data: { ...identity, prompt: "remind me", status: "completed" },
     });
-    const runFor = (routineId: string, status: string) =>
+    const runFor = (routineId: string, status: string, trigger = "routine") =>
       system.run.create({
-        data: { ...identity, taskId: task.id, status, trigger: "routine", routineId },
+        data: { ...identity, taskId: task.id, status, trigger, routineId },
       });
     const finished = await runFor(done.id, "completed");
+    // A rehearsal does none of the routine's work, so the routine does not wait for it.
+    await runFor(done.id, "queued", "rehearsal");
     await runFor(busy.id, "running");
     await runFor(paused.id, "completed");
 
@@ -554,6 +556,41 @@ describePostgres("routine tick prompt and model consistency (PostgreSQL)", () =>
       enqueued,
     }).toEqual({ retries: 0, messageRuns: 0, enqueued: [] });
     await expect(sent).rejects.toBeInstanceOf(SpaceDeletionInProgressError);
+  });
+
+  it("retries a failed run although the routine was rehearsed since", async () => {
+    const routine = await system.routine.create({
+      data: {
+        ...identity,
+        name: "report",
+        prompt: "report",
+        crons: ["0 9 * * *"],
+        active: true,
+        nextRunAt: new Date(Date.now() + 24 * 60 * 60_000),
+      },
+    });
+    const task = await system.task.create({
+      data: { ...identity, prompt: "report", status: "failed" },
+    });
+    const run = { ...identity, taskId: task.id, routineId: routine.id };
+    const failed = await system.run.create({
+      data: { ...run, status: "failed", trigger: "routine" },
+    });
+    await system.run.create({
+      data: {
+        ...run,
+        status: "completed",
+        trigger: "rehearsal",
+        createdAt: new Date(failed.createdAt.getTime() + 1_000),
+      },
+    });
+
+    await testExecutor().retryRoutineRun(failed.id);
+
+    await expect(
+      system.run.findMany({ where: { retryOfRunId: failed.id }, select: { trigger: true } }),
+    ).resolves.toEqual([{ trigger: "routine" }]);
+    await settle();
   });
 
   function testExecutor(enqueued: string[] = []) {

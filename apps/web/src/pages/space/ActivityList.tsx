@@ -3,7 +3,7 @@ import type { Bot, Group, RunActivityRow, RunOutcome } from "@rakazo/contracts";
 import { activityRunStatus, activitySections, isRunWaitingOnUser } from "@rakazo/core";
 import { ACTIVITY_STATUSES } from "@rakazo/core/activity-filters";
 import {
-  activityBrowserRouteLabel,
+  activityNoteLabels,
   activityPreview,
   runOutcomeLabel,
   runStatusLabel,
@@ -448,13 +448,12 @@ function ActivityRow({
   const label = outcome ?? runStatusLabel(status);
   // The section of a run that waits already says so.
   const showsLabel = detailed || (outcome && !isRunWaitingOnUser(run.status));
-  const activityLabel = t`${title}, ${label}`;
-  const route = activityBrowserRouteLabel(run.browserEgressRoute);
+  const notes = activityNoteLabels(run);
   const preview = activityPreview(run);
   return (
     <button
       type="button"
-      aria-label={route ? `${activityLabel}, ${route}` : activityLabel}
+      aria-label={[t`${title}, ${label}`, ...notes].join(", ")}
       onClick={onOpen}
       className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start hover:bg-accent"
     >

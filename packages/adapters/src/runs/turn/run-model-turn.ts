@@ -4,6 +4,7 @@ import {
   BACKGROUND_HELPER_TRIGGER,
   containsMeetingTranscript,
   isAppConnectionFollowUp,
+  isRehearsalRun,
   redactSecrets,
 } from "@rakazo/core";
 import {
@@ -246,6 +247,7 @@ function modelTurnRequest(
     usageOperationKind: run.trigger === BACKGROUND_HELPER_TRIGGER ? "subagent" : "answer",
     spendLimit: ctx.spendLimit,
     routineId: run.routineId,
+    rehearsal: isRehearsalRun(run.trigger),
     // Runtimes replay the original request because the new prompt only announces the connection.
     sourceMessageId: isAppConnectionFollowUp(run) ? null : run.sourceMessageId,
     onUsage: async (event) => {

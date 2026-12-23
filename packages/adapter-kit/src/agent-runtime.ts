@@ -172,6 +172,11 @@ export const DEFAULT_CONTEXT_STRATEGY: AgentContextStrategy = "retrieval";
 
 export interface AgentRunRequest {
   routineScript?: { code?: string; save: (code: string) => void };
+  /**
+   * The run changes nothing: `executeTool` holds back every call that is not a read. A question or
+   * a takeover goes to it as well, instead of pausing the turn.
+   */
+  rehearsal?: boolean;
   /** Awaited producer-side accounting, independent of event-consumer cancellation. */
   onUsage?: (event: Extract<AgentRuntimeEvent, { type: "usage" }>) => void | Promise<void>;
   contextStrategy?: AgentContextStrategy;

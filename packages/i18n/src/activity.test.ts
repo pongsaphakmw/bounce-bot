@@ -3,7 +3,7 @@ import type { RunActivityRow } from "@rakazo/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { messages as germanMessages } from "../locales/de/messages.po";
 import {
-  activityBrowserRouteLabel,
+  activityNoteLabels,
   activityPreview,
   formatRelativeTime,
   routineRunLateLabel,
@@ -118,9 +118,20 @@ describe("activityPreview", () => {
     expect(activityPreviewText({ ...run, promptSnippet: "", browserEgressRoute: "cloud" })).toBe(
       "Browsing through cloud",
     );
-    expect(activityBrowserRouteLabel("desktop")).toBe("Browsing through paired computer");
-    expect(activityBrowserRouteLabel("cloud")).toBe("Browsing through cloud");
-    expect(activityBrowserRouteLabel(undefined)).toBeUndefined();
+  });
+
+  it("calls a rehearsal one, in the preview and for a row that reads its own label", () => {
+    const run = {
+      trigger: "rehearsal",
+      agentMessage: null,
+      promptSnippet: "Check listings",
+    } as RunActivityRow;
+    expect(activityPreview(run)).toBe("Rehearsal · Check listings");
+    expect(activityNoteLabels({ ...run, browserEgressRoute: "cloud" })).toEqual([
+      "Rehearsal",
+      "Browsing through cloud",
+    ]);
+    expect(activityNoteLabels({ ...run, trigger: "routine" })).toEqual([]);
   });
 });
 

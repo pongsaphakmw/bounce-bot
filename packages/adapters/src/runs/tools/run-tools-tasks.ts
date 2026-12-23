@@ -1,4 +1,4 @@
-import { redactSecrets, textEditsGiven } from "@rakazo/core";
+import { isRehearsalRun, redactSecrets, textEditsGiven } from "@rakazo/core";
 import { isPrivateBot, routineVisibleWhere } from "@rakazo/db";
 import type { FleetCardSummary } from "../../approvals/approval-ask.js";
 import { approvalDetailLength, MAX_APPROVAL_SUMMARY_LENGTH } from "../../approvals/approval-ask.js";
@@ -329,7 +329,10 @@ export const taskTools: ToolHandlers = {
         skillId: args.skillId ? String(args.skillId) : undefined,
         file: args.file ? String(args.file) : undefined,
       },
-      ctx.computer.available ? (found) => installSkillOnComputer(ctx, call, found) : undefined,
+      // A rehearsal reads the skill without writing its files.
+      ctx.computer.available && !isRehearsalRun(run.trigger)
+        ? (found) => installSkillOnComputer(ctx, call, found)
+        : undefined,
     );
     if (skill.source !== "builtin" || skill.name !== "Bounce Bot") return skill;
     const kind = ctx.computer.kind;
