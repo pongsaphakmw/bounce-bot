@@ -24,7 +24,7 @@ A recording made somewhere else, such as a voice memo or a file saved from a vid
 1. Open a direct chat with the bot and select **Meetings → Import a recording**. Check who can see the chat and that you have permission to transcribe and share the recording.
 2. Select **Choose file**. M4A, MP3 and WAV work, as does the sound of MP4, MOV and WebM video. Rakazo shows the file’s date and length.
 3. Select **Transcribe**. The file is read on your device, a little at a time, and saved like an in-person recording. The file itself is not uploaded; its sound is sent to your voice provider for transcription, in the same ten-second parts.
-4. Review the transcript and select **Send transcript**. The bot summarizes it as it does an in-person meeting.
+4. Review the transcript and select **Send transcript**. The bot summarizes it as it does an in-person meeting. The transcript opens with the file’s date, so the bot can place “by Friday” in the right week. Check that date first: a downloaded copy can carry the day it was downloaded.
 
 Keep the screen open while the file is read. After that you can leave: the recording stays under **Saved on this device**, marked **Imported**, and **Retry transcription** transcribes only what is missing. If a file is cut off or damaged, Rakazo keeps what comes before the damage and says how much that is. A browser that cannot decode a file’s sound says so; try an up-to-date Chrome or Edge, or the desktop app.
 

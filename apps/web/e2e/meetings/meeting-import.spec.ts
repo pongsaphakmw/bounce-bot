@@ -31,4 +31,8 @@ test("an imported sound file is transcribed and sent for a summary", async ({ pa
   await captureScreenshot(page, testInfo, "meeting-import-review");
   await dialog.getByRole("button", { name: "Send transcript" }).click();
   await expect(dialog).toHaveCount(0);
+  // The bot must know when the recording was made, not only when it was brought in.
+  await expect(page.getByText(`Recording from`).first()).toContainText(
+    String(new Date().getFullYear()),
+  );
 });

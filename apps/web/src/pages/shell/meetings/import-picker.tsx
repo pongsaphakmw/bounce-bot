@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import type { ImportSource } from "@rakazo/core";
-import { meetingTime, transcriptTime } from "@rakazo/i18n/meeting";
+import { recordedTime, transcriptTime } from "@rakazo/i18n/meeting";
 import { Button } from "@rakazo/ui-web";
 import { useRef, useState } from "react";
 import { Notice } from "../../../components/Notice";
@@ -49,7 +49,7 @@ export function ImportPicker({
         <p dir="auto" className="wrap-anywhere">
           {source.name}
           <span className="flex gap-3 text-body-sm text-muted-foreground">
-            <span>{meetingTime(source.date)}</span>
+            <span>{recordedTime(source.date)}</span>
             <span className="tabular-nums">{transcriptTime(source.seconds * 1000)}</span>
           </span>
         </p>

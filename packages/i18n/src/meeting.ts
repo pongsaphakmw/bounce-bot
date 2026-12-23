@@ -62,6 +62,25 @@ export function meetingTime(utcMs: number, locale = i18n.locale || "en"): string
   });
 }
 
+/** When a file was recorded. It can be from any year, so the year always shows. */
+export function recordedTime(
+  utcMs: number,
+  dateStyle: "medium" | "full" = "medium",
+  locale = i18n.locale || "en",
+): string {
+  return new Date(utcMs).toLocaleString(locale, { dateStyle, timeStyle: "short" });
+}
+
+/** Opens an imported transcript with its date, so "by Friday" is not counted from today. */
+export function importedTranscript(speech: string, utcMs: number): string {
+  const line = i18n._({
+    id: "Recording from {date}",
+    message: "Recording from {date}",
+    values: { date: recordedTime(utcMs, "full") },
+  });
+  return `${line}\n\n${speech}`;
+}
+
 export function meetingCalendarStatusLabel(
   event: Parameters<typeof meetingCalendarStatusMessage>[0],
 ) {

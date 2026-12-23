@@ -2,7 +2,9 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { MeetingBot, MeetingMessage } from "@rakazo/chat-ui/in-person-meeting";
 import { sendMeetingTranscript, useInPersonMeeting } from "@rakazo/chat-ui/in-person-meeting";
 import {
+  importedTranscript,
   meetingTime,
+  recordedTime,
   recordingConsent,
   recordingStatus,
   transcriptionPaused,
@@ -43,7 +45,16 @@ export function InPersonMeeting({
     onSaved: onClose,
     closesScreen: true,
   });
-  const m = useInPersonMeeting(bot, device, send.run);
+  const m = useInPersonMeeting(bot, device, (message) =>
+    send.run(
+      m.imported
+        ? {
+            ...message,
+            meetingTranscript: importedTranscript(message.meetingTranscript, m.startedAt),
+          }
+        : message,
+    ),
+  );
   const [confirm, setConfirm] = useState(false);
   const transcript = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -104,7 +115,7 @@ export function InPersonMeeting({
               </p>
               {m.records.map((r) => (
                 <Button key={r.id} variant="ghost" onClick={() => void m.open(r)}>
-                  {meetingTime(r.started)}
+                  {r.imported ? recordedTime(r.started) : meetingTime(r.started)}
                   {r.imported ? (
                     <>
                       <span className="text-muted-foreground">
@@ -129,7 +140,7 @@ export function InPersonMeeting({
           <p dir="auto" className="wrap-anywhere">
             <Trans>Imported from {m.imported.name}</Trans>
           </p>
-          <p>{meetingTime(m.startedAt)}</p>
+          <p>{recordedTime(m.startedAt)}</p>
         </div>
       ) : null}
       {m.phase === "reading" ? (
