@@ -10,6 +10,7 @@ import { PageLoading } from "../../components/PageLoading";
 import { WindowChrome } from "../../components/WindowChrome";
 import { useSpaceQueries } from "../../lib/query/query";
 import { errorDetails } from "../../lib/query/user-error";
+import { ServerHealthNotices } from "./ServerHealthNotices";
 import { ServerUpdateSection } from "./ServerUpdateSection";
 
 export function AdminPage() {
@@ -19,6 +20,13 @@ export function AdminPage() {
   const freshness = useQuery({
     ...queries.releaseFreshness.queryOptions(),
     enabled: me.data?.isAdmin === true,
+  });
+  // Read when the page opens and again on focus, so a fixed row goes away without polling.
+  const health = useQuery({
+    ...queries.serverHealth.queryOptions(),
+    enabled: me.data?.isAdmin === true,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
   if (me.isPending) return <PageLoading />;
   if (me.data && !me.data.isAdmin) return <Navigate to="/app" replace />;
@@ -55,6 +63,7 @@ export function AdminPage() {
             </ErrorNotice>
           ) : (
             <>
+              <ServerHealthNotices problems={health.data ?? []} />
               {freshness.data ? <ReleaseFreshnessNotice {...freshness.data} /> : null}
               <ServerUpdateSection enabled={me.data?.isAdmin === true} />
               <nav className="space-y-1">

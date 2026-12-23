@@ -1,7 +1,5 @@
 // `docker compose exec api node dist/cli/diagnostics.js`: a redacted report for a support issue.
 
-import { readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { contentKeyProviderFromEnv, unwrapEnvFromKeyManager } from "@rakazo/adapters";
 import { normalizeRunError } from "@rakazo/core";
 import type { Pool, PrismaClient } from "@rakazo/db";
@@ -9,8 +7,13 @@ import { createDb, runAsSystem } from "@rakazo/db";
 import { bestEffort } from "@rakazo/logging";
 import type { AppEnv } from "../env.js";
 import { loadEnv } from "../env.js";
-import type { DiagnosticsInput, DiagnosticsJobQueue } from "../telemetry/diagnostics.js";
+import type { DiagnosticsInput } from "../telemetry/diagnostics.js";
 import { renderDiagnostics } from "../telemetry/diagnostics.js";
+import {
+  appliedMigrations,
+  jobQueueHealth,
+  migrationsInImage,
+} from "../telemetry/health-checks.js";
 
 const RECENT_RUNS = 10;
 const GROUPED_FAILURES = 5000;
@@ -117,13 +120,7 @@ async function collect(env: AppEnv, prisma: PrismaClient, pool: Pool): Promise<D
     ...base,
     database: {
       reachable: true,
-      migrationsInImage: readdirSync(
-        fileURLToPath(new URL("../../../../packages/db/prisma/migrations", import.meta.url)),
-        { withFileTypes: true },
-      )
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name)
-        .sort(),
+      migrationsInImage: migrationsInImage(),
       ...migrations,
     },
     bots: bots.map(({ archivedAt, ...bot }) => ({ ...bot, archived: archivedAt !== null })),
@@ -138,52 +135,4 @@ async function collect(env: AppEnv, prisma: PrismaClient, pool: Pool): Promise<D
       return { ...(kind ? { kind } : {}), ...(status !== undefined ? { status } : {}) };
     }),
   };
-}
-
-// No access to Graphile's schema, or the worker never created it.
-const QUEUE_UNREADABLE = new Set(["42501", "42P01", "3F000"]);
-
-/** Graphile deletes finished jobs, so only waiting, locked and permanently failed ones show. */
-async function jobQueueHealth(pool: Pool): Promise<DiagnosticsJobQueue | undefined> {
-  try {
-    const { rows } = await pool.query<{
-      due: string;
-      oldest: number | null;
-      locked: string;
-      failed: string;
-    }>(`
-      SELECT
-        count(*) FILTER (WHERE is_available AND run_at <= now()) AS due,
-        extract(epoch FROM now() - min(run_at) FILTER (WHERE is_available AND run_at <= now()))::float8 AS oldest,
-        count(*) FILTER (WHERE locked_at < now() - interval '1 hour') AS locked,
-        count(*) FILTER (
-          WHERE attempts >= max_attempts AND updated_at > now() - interval '24 hours'
-        ) AS failed
-      FROM graphile_worker._private_jobs`);
-    const row = rows[0]!;
-    return {
-      dueUnclaimed: Number(row.due),
-      oldestDueSeconds: row.oldest,
-      lockedOverAnHour: Number(row.locked),
-      failedPermanentlyLastDay: Number(row.failed),
-    };
-  } catch (error) {
-    if (QUEUE_UNREADABLE.has((error as { code?: string }).code ?? "")) return undefined;
-    throw error;
-  }
-}
-
-/** The runtime login normally has no grant on the migration table; that is reported, not fatal. */
-async function appliedMigrations(prisma: PrismaClient) {
-  try {
-    const rows = await prisma.$queryRaw<Array<{ name: string; failed: boolean }>>`
-      SELECT migration_name AS name, finished_at IS NULL AS failed
-      FROM _prisma_migrations WHERE rolled_back_at IS NULL`;
-    return {
-      appliedMigrations: rows.filter((row) => !row.failed).map((row) => row.name),
-      failedMigrations: rows.filter((row) => row.failed).length,
-    };
-  } catch {
-    return {};
-  }
 }

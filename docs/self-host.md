@@ -347,6 +347,14 @@ node dist/cli/admin.js billing refund person@example.test EXAMPLE-0001 --confirm
   purchases reconcile through the usual billing sync. Use the separate cancellation command to
   end a recurring plan.
 
+## What the Admin page shows
+
+**Admin** lists what does not work on this server now, each with a link to the fix, and nothing when
+all is well. It checks for a missing model (none on the server and none connected by any member),
+computers the settings cannot run, jobs that no worker picks up or that gave up in the last day, and
+unfinished migrations. The migration check needs a database login that can read the migration table;
+the separate app login in the published Compose files cannot.
+
 ## Reporting a problem
 
 Attach a diagnostics report to a [self-host issue](https://github.com/elie222/rakazo/issues/new?template=self-host.yml):

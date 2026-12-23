@@ -98,6 +98,7 @@ import {
 } from "../calls/voice-models.js";
 import { recordCreditsChoice, startModelConnect } from "../models/model-connect-analytics.js";
 import type { RouterDeps } from "../router.js";
+import { serverHealthRoutes } from "../telemetry/server-health-routes.js";
 import { updaterRoutes } from "../updater/updater-routes.js";
 import type { RouterContext } from "./context.js";
 import {
@@ -134,6 +135,7 @@ export function accountRoutes(ctx: RouterContext) {
       await requireAdmin(deps, context.actor.userId);
       return releaseFreshness();
     }),
+    ...serverHealthRoutes(ctx),
     aiConsent: {
       status: authed.aiConsent.status.handler(({ context, input }) =>
         aiConsentStatus(deps, context.actor, input),

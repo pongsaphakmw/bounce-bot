@@ -27,12 +27,15 @@ import {
   TimeZoneSchema,
 } from "./preferences.js";
 import { SecurityEventListInputSchema, SecurityEventSchema } from "./security-events.js";
+import { ServerProblemSchema } from "./server-health.js";
 
 export const accountRpc = {
   /** Admins only: how far this server's build is behind the newest stable release, or null. */
   releaseFreshness: oc.output(
     z.object({ latestRelease: z.string(), daysBehind: z.number().int().positive() }).nullable(),
   ),
+  /** Admins only: what does not work on this server now. Empty when all is well. */
+  serverHealth: oc.output(z.array(ServerProblemSchema)),
   mcpConsent: oc
     .input(z.object({ accept: z.boolean(), query: z.string().min(1).max(32_768) }))
     .output(z.object({ url: z.string() })),
