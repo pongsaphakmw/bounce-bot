@@ -91,6 +91,7 @@ import { messagingRoutes } from "./routes/messaging.js";
 import { modelsRoutes } from "./routes/models.js";
 import { onboardingRoutes } from "./routes/onboarding.js";
 import { organizationsRoutes } from "./routes/organizations.js";
+import { ownerRulesRoutes } from "./routes/owner-rules.js";
 import { pagesRoutes } from "./routes/pages.js";
 import { paymentWalletRoutes } from "./routes/payment-wallet.js";
 import { pinsRoutes } from "./routes/pins.js";
@@ -297,6 +298,7 @@ export function createRouter(deps: RouterDeps) {
     ...mailRoutes(ctx),
     ...paymentWalletRoutes(ctx),
     ...spendingLimitRoutes(ctx),
+    ...ownerRulesRoutes(ctx),
     ...searchProvidersRoutes(ctx),
     ...credentialProviderRoutes(ctx),
   });

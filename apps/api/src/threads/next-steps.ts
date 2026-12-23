@@ -1,7 +1,11 @@
 import { ORPCError } from "@orpc/server";
 import { wakeRun } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
-import { blockNextSteps, MODEL_REQUIRED_SEND_ERROR } from "@rakazo/core";
+import {
+  blockNextSteps,
+  MODEL_REQUIRED_SEND_ERROR,
+  NEXT_STEP_CLIENT_NONCE_PREFIX,
+} from "@rakazo/core";
 import type { Prisma } from "@rakazo/db";
 import { appendEventInTransaction, changeMessageBlocks, IsolationError } from "@rakazo/db";
 import { assertTeachingSendAllowed } from "../bots/taught-skills.js";
@@ -49,7 +53,7 @@ export async function startNextStep(
     trigger: "user",
     ownRun: true,
     linkMessageToRun: true,
-    clientNonce: `next-step:${input.messageId}:${input.index}`,
+    clientNonce: `${NEXT_STEP_CLIENT_NONCE_PREFIX}${input.messageId}:${input.index}`,
     claim: (tx) => markStarted(tx, { spaceId: actor.spaceId, botId, threadId }, input),
   });
   if (sent.taskId && sent.runId) await wakeRun(deps.jobs, sent.runId);

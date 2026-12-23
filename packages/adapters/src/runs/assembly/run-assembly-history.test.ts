@@ -210,6 +210,13 @@ it.each([
     status: "answered",
     settingsUpdate: { botId: "bot", before: {}, after: {} },
   },
+  {
+    kind: "ask",
+    text: "Rule saved",
+    detail: "Never book before ten.",
+    status: "answered",
+    savedRule: { id: "rule", userId: "user" },
+  },
   { kind: "file", artifactId: "notes", name: "notes.txt", mimeType: "text/plain", size: 20 },
   { kind: "image", artifactId: "picture", name: "plan.png", mimeType: "image/png" },
   {
@@ -266,7 +273,7 @@ it.each([
       const marker = {
         bot_message_sent: "[to Planner] Update?",
         page: "[page: Plan (pageId page, version 3)]",
-        ask: "Settings updated",
+        ask: "text" in block ? block.text : "",
         file: "notes.txt",
         image: "plan.png",
       }[block.kind];

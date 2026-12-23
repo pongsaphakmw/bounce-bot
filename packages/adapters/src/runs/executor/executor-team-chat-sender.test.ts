@@ -318,6 +318,7 @@ async function teamChatRun(input: {
       findFirst: vi.fn(async () => null),
       findUnique: vi.fn(async () => null),
     },
+    ownerRule: { findMany: vi.fn(async () => []) },
     steeringMessage: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
     externalConversation: {
       findUnique: vi.fn(async () => ({

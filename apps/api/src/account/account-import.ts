@@ -586,12 +586,11 @@ class AccountImporter implements ArchiveSink {
         });
         return;
       }
-      case "memory_revision": {
-        const documentId = space.mapped(record.documentId);
+      case "memory_revision":
         await prisma.memoryRevision.create({
           data: {
             id: newId(),
-            documentId,
+            documentId: space.mapped(record.documentId),
             revision: record.revision,
             content: record.content,
             sourceThreadId: space.optional(record.sourceThreadId),
@@ -599,7 +598,6 @@ class AccountImporter implements ArchiveSink {
           },
         });
         return;
-      }
       case "member_memory_document": {
         const botId = space.bots.get(record.botId)?.id;
         if (!botId) return space.leaveOut(record.id);
@@ -632,6 +630,8 @@ class AccountImporter implements ArchiveSink {
         });
         return;
       }
+      case "owner_rule":
+        return space.leaveOut(record.id); // Only words typed in a chat make a rule, never a file.
       case "routine": {
         const botId = space.mapped(record.botId);
         await prisma.routine.create({

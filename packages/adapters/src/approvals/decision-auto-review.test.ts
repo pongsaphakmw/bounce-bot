@@ -335,3 +335,38 @@ it("marks an action on the bot's own computer and keeps all of the owner's words
   await provider.review({ ...request, userTask, ownComputerAction: true }, context);
   expect(sent[0]!.state).toMatchObject({ ownComputerAction: true, userTask });
 });
+
+it.each([
+  ["a broken rule", { choice: "rule_2", confidence: 1 }, { decision: "ask", brokenRule: 2 }],
+  ["no broken rule", { choice: "none", confidence: 1 }, { decision: "pass" }],
+  ["a doubtful no", { choice: "none", confidence: 0.1 }, { decision: "ask" }],
+] as const)(
+  "answers %s in the call that judges the action, and in a call of its own when only rules are in question",
+  async (_name, answer, expected) => {
+    const asked: string[][] = [];
+    const provider = new DecisionAutoReviewProvider({
+      provider: {
+        decide: async ({ questions }) => {
+          asked.push(Object.keys(questions));
+          return {
+            model: "checker",
+            answers: {
+              decision: { type: "choice", choice: "pass", confidence: 1 },
+              brokenRule: { type: "choice", ...answer },
+            },
+          };
+        },
+      },
+      providerId: "decisions",
+      model: "checker",
+      calibration,
+    });
+    const rules = ["No meetings before 10:00.", "Nothing on Fridays."];
+    const verdict = { ...expected, model: "decisions/checker" };
+    expect(await provider.review({ ...request, ownerRules: { rules } }, context)).toEqual(verdict);
+    expect(
+      await provider.review({ ...request, ownerRules: { rules, only: true } }, context),
+    ).toEqual(verdict);
+    expect(asked).toEqual([["decision", "brokenRule"], ["brokenRule"]]);
+  },
+);

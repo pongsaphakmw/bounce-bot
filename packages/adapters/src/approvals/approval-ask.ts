@@ -25,6 +25,7 @@ import {
   userComputerAppName,
 } from "../computers/host/user-computer-tools.js";
 import { unscopedConnectorToolName } from "../integrations/connector-tool-name.js";
+import { brokenRuleLine } from "./owner-rule-reasons.js";
 
 export const MAX_APPROVAL_SUMMARY_LENGTH = 500;
 export const MAX_APPROVAL_DETAIL_LENGTH = 4_000;
@@ -68,6 +69,8 @@ function redactReceipt(receipt: AskReceipt, secrets: string[]): AskReceipt {
 
 export type ApprovalCardOptions = {
   reviewReason?: string;
+  /** The person's rule the call breaks; without its words where the chat may not show them. */
+  brokenRule?: { rule?: string };
   summary?: FleetCardSummary;
   batch?: ToolBatch;
   /** The approval asks every time, so the card never offers Always allow. */
@@ -85,11 +88,26 @@ export function buildApprovalAskBlock(
   secrets: string[],
   options?: ApprovalCardOptions,
 ): Extract<MessageBlock, { kind: "ask" }> {
-  const block = approvalAskBlock(effectId, toolName, args, secrets, options);
+  const asked = approvalAskBlock(effectId, toolName, args, secrets, options);
+  const block = options?.brokenRule
+    ? leadWith(brokenRuleLine(options.brokenRule.rule, secrets), asked)
+    : asked;
   // A flag rather than an action, as `anySite` is.
   return options?.offersTask && block.actions?.some((action) => action.id === "always")
     ? { ...block, forTask: "offered" }
     : block;
+}
+
+/** Puts a line first on the card, also where a routine's changes are drawn in place of its detail. */
+function leadWith(
+  line: string,
+  block: Extract<MessageBlock, { kind: "ask" }>,
+): Extract<MessageBlock, { kind: "ask" }> {
+  return {
+    ...block,
+    detail: block.detail ? `${line}\n${block.detail}` : line,
+    ...(block.routineUpdate ? { routineUpdate: { ...block.routineUpdate, reason: line } } : {}),
+  };
 }
 
 function approvalAskBlock(

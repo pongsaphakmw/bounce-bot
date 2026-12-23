@@ -209,6 +209,7 @@ async function runTurn({
           nextMessageSeq: 2,
         })),
       },
+      ownerRule: { findMany: vi.fn(async () => []) },
       steeringMessage: {
         findMany: vi.fn(async () => []),
       },

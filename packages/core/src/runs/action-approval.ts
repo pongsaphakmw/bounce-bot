@@ -359,6 +359,7 @@ const OWN_STATE_RESULT_TOOLS = new Set([
   "recall_memory",
   "reflect_memory",
   "remember",
+  "save_rule",
   "render_plot",
   "show_products",
   "request_secret",
@@ -403,12 +404,17 @@ export function connectorReadRequiresApproval(input: {
   return input.tainted && !input.connectorTrusted;
 }
 
-const MEMORY_WRITE_TOOLS = new Set(["remember", "save_memory", "suggest_team_learning"]);
+const MEMORY_WRITE_TOOLS = new Set([
+  "remember",
+  "save_memory",
+  "save_rule",
+  "suggest_team_learning",
+]);
 const SKILL_WRITE_TOOLS = new Set(["skill_create", "skill_update"]);
 
 /**
- * A memory or skill save is checked by the approval model in Auto once outside text entered the
- * run (see isRunTainted): saved text outlives the run, so text written there would steer every
+ * A memory, rule or skill save is checked by the approval model in Auto once outside text entered
+ * the run (see isRunTainted): saved text outlives the run, so text written there would steer every
  * later run. Like every taint check it only informs the review; Ask and Never ask treat the save
  * as they treat any other. The predicate is only checked for these writes.
  */

@@ -33,11 +33,13 @@ it("denies an action whose approval check no longer fits the spending limit, ins
     gated: true,
     matchingRules: [],
     applied: { effect: { id: "effect-1" } },
-    injectedReview: {
-      describe: () => ({ id: "fixture" }),
-      review: async () => {
-        spendLimit.reached = "spend_limit";
-        throw new SpendLimitReachedError();
+    checking: {
+      injectedReview: {
+        describe: () => ({ id: "fixture" }),
+        review: async () => {
+          spendLimit.reached = "spend_limit";
+          throw new SpendLimitReachedError();
+        },
       },
     },
   } as unknown as ToolReview;

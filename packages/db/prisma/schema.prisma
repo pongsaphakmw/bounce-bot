@@ -1066,6 +1066,7 @@ model Space {
   memoryDocuments             MemoryDocument[]
   memberMemoryDocuments       MemberMemoryDocument[]
   memorySuggestions           MemorySuggestion[]
+  ownerRules                  OwnerRule[]
   agentHomes                  AgentHome[]
   browserProfiles             BrowserProfile[]
   artifacts                   Artifact[]
@@ -1173,6 +1174,7 @@ model SpaceMember {
   settingOverrides SpaceSettingOverride[]
   threadReads      ThreadRead[]
   botMembers       BotMember[]
+  ownerRules       OwnerRule[]
 
   @@unique([spaceId, userId])
   @@index([organizationId, userId])
@@ -1501,6 +1503,7 @@ model Bot {
   devSandboxTemplates DevSandboxTemplate[]
   memberMemoryDocuments MemberMemoryDocument[]
   memorySuggestions     MemorySuggestion[]
+  ownerRules            OwnerRule[]
   routines          Routine[]
   scratchpadItems   ScratchpadItem[]
   goals             Goal[]
@@ -2713,6 +2716,31 @@ model MemorySuggestion {
   @@index([spaceId, botId, status])
   @@index([spaceId, proposerUserId])
   @@map("memory_suggestions")
+}
+
+/// A lasting limit one person set for one bot's actions, from words they typed to it. It only ever
+/// adds a question before an action of their own runs, so it holds no effect and names no tool.
+model OwnerRule {
+  id              String      @id @default(cuid())
+  spaceId         String
+  space           Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  botId           String
+  bot             Bot         @relation(fields: [botId], references: [id], onDelete: Cascade)
+  userId          String
+  spaceMember     SpaceMember @relation(fields: [spaceId, userId], references: [spaceId, userId], onDelete: Cascade)
+  rule            String
+  /// The paragraph of their message the rule was taken from.
+  words           String
+  /// Plain ids, so a rule outlives a cleared chat.
+  sourceMessageId String
+  sourceThreadId  String
+  /// Saved in the person's private chat, so chats others read never show its text.
+  fromPrivateChat Boolean
+  createdAt       DateTime    @default(now())
+
+  @@index([botId, userId])
+  @@index([spaceId, userId])
+  @@map("owner_rules")
 }
 
 model AgentHome {

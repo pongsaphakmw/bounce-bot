@@ -14,7 +14,7 @@ import { ReplyQuotesSchema, ThreadMessageSchema } from "../threads/thread-messag
  * - `manifest.json` comes first: the format, version and the exported spaces.
  * - `spaces/<spaceId>/records.jsonl`: one `AccountExportRecord` per line. A record only refers to
  *   records earlier in the same file, except `bot.parentBotId`, which may point forward, and the
- *   bot of the exporter's private chat or private memory, which is absent when someone else
+ *   bot of the exporter's private chat, private memory or rule, which is absent when someone else
  *   made that bot. An import leaves those chats and that memory out.
  * - `spaces/<spaceId>/artifacts/<artifactId>`: each artifact's bytes, after the records.
  * - `spaces/<spaceId>/homes/<botId>/<path>`: each bot's workspace files, after the records.
@@ -221,6 +221,19 @@ export const AccountExportRecordSchema = z.discriminatedUnion("type", [
     revision: z.number().int(),
     content: z.string(),
     sourceThreadId: Id.nullable(),
+    createdAt: IsoDate,
+  }),
+  /**
+   * A limit the exporter set for a bot's actions. An import leaves it out: a rule comes only from
+   * words its person typed to the bot, never from a file.
+   */
+  z.object({
+    type: z.literal("owner_rule"),
+    id: Id,
+    botId: Id,
+    botName: z.string(),
+    rule: z.string(),
+    words: z.string(),
     createdAt: IsoDate,
   }),
   z.object({

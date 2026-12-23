@@ -1062,6 +1062,8 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["messaging/deployment/save"],
       ["messaging/deployment/setEnabled"],
       ["messaging/deployment/remove"],
+      ["ownerRules/list"],
+      ["ownerRules/remove"],
       ["trustedLinkSites/list"],
       ["trustedLinkSites/trust"],
       ["trustedLinkSites/remove"],

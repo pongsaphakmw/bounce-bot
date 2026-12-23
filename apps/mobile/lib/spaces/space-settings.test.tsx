@@ -199,6 +199,7 @@ beforeEach(async () => {
       if (proc === "autoReview/get")
         return { mode: "never", enabled: false, skipApprovals: true, checkerAvailable: false };
       if (proc === "approvalRules/list") return state.rules;
+      if (proc === "ownerRules/list") return [];
       if (proc === "cloudComputers/size/get")
         return (
           state.computerSize && {

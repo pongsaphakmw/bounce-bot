@@ -14,8 +14,8 @@ Open **Settings → Approvals** and pick a **Mode**:
   can try a safer way or tell you what it needs. It asks you with a card only when the model
   refuses another action with the same tool in that run, or the action is one that
   [always asks](#what-always-asks). Once the
-  bot has read a page, an email, a file or another bot's message, the model also checks memory and
-  skill saves, routines, setting changes, and anything on the bot's own computer that could send
+  bot has read a page, an email, a file or another bot's message, the model also checks memory,
+  rule and skill saves, routines, setting changes, and anything on the bot's own computer that could send
   data out: commands, typing into a page or app, and opening a site you didn't name. It never
   treats that text as your request, and asks when an action would send your data somewhere you
   didn't point to.
@@ -89,6 +89,30 @@ routine, a webhook or another bot's message; otherwise change it in **Settings �
 
 To stop one bot from ever using a tool, open the bot's settings, expand **Advanced**, and use
 **Disable a tool** under **Tools**.
+
+## Rules learned from your messages
+
+Correct a bot once, for example "never book me before ten again", and it can save that as a rule.
+It posts **Rule saved** with the rule in its own words and **Undo**. From then on, in every chat you
+have with that bot, it reads the rule before it plans its work, and an action that breaks one asks
+you first, naming the rule, even with an Always allow entry or **Allow for this task**.
+
+A rule can only make the bot ask more. It never allows anything, and a Block entry, an ask-first
+entry and your organization's policies still apply. It is yours alone: it doesn't bind anyone else
+who uses the bot, or your other bots. It can only come from words you typed in the message the bot
+is answering, never from a page, a file, an email, a tool, a call or another person. What you want
+just this once isn't a rule.
+
+**Settings → Approvals** lists the rules of the bots in the space you have open under **Learned from
+your messages**, with the words each one came from. Remove one there and it stops applying at once.
+A bot keeps at most 20 for you.
+
+The approval model checks actions against your rules, in **Ask** as well as **Auto**: sending,
+changing or buying something, and commands, clicks and typing on the bot's computer. While you have a
+rule, that is one more short check for each such action that would otherwise run without one. If the
+check fails, the bot asks you. Without an approval model nothing can check them, so an action that
+only an Always allow entry lets through asks instead. In **Never ask** nothing is checked and no card
+is added: the bot is only told your rules.
 
 ## What always asks
 

@@ -29,6 +29,7 @@ interface TableSpec {
     | "memberMemoryDocument"
     | "memberMemoryRevision"
     | "memorySuggestion"
+    | "ownerRule"
     | "thread"
     | "botEmailMessage"
     | "meetingSession"
@@ -265,6 +266,17 @@ const TABLES: TableSpec[] = [
       WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
     writePlaintext: (id, row) =>
       Prisma.sql`UPDATE memory_suggestions SET content = ${row.content as string} WHERE id = ${id}`,
+  },
+  {
+    model: "OwnerRule",
+    delegate: "ownerRule",
+    columns: ["rule", "words"],
+    json: false,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, jsonb_build_array(rule, words) AS values, "spaceId", "botId" AS owner FROM owner_rules
+      WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
+    writePlaintext: (id, row) =>
+      Prisma.sql`UPDATE owner_rules SET rule = ${row.rule as string}, words = ${row.words as string} WHERE id = ${id}`,
   },
   {
     model: "Thread",
@@ -625,6 +637,8 @@ export async function contentEncryptionStatus(
     SELECT 'member_memory_revisions', count(*), count(*) FILTER (WHERE content NOT LIKE 'rkz1:%') FROM member_memory_revisions
     UNION ALL
     SELECT 'memory_suggestions', count(*), count(*) FILTER (WHERE content NOT LIKE 'rkz1:%') FROM memory_suggestions
+    UNION ALL
+    SELECT 'owner_rules', count(*), count(*) FILTER (WHERE rule NOT LIKE 'rkz1:%' OR words NOT LIKE 'rkz1:%') FROM owner_rules
     UNION ALL
     SELECT 'threads', count(*) FILTER (WHERE "historyCompactionSummary" IS NOT NULL),
       count(*) FILTER (WHERE "historyCompactionSummary" NOT LIKE 'rkz1:%'

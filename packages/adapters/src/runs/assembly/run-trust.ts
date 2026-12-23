@@ -19,6 +19,7 @@ import {
   organizationPolicyForSpace,
   readMessageBlocks,
   reportJsonColumnOnce,
+  runOwnerRules,
   storedBatchActions,
   storedMessageBlocks,
   taskApprovalRules,
@@ -137,6 +138,9 @@ export function createRunTrustLoaders(
   const forgetApprovalRules = () => {
     approvalRulesPromise = undefined;
   };
+  // Read for each call, so a rule saved or removed since, in any chat, holds from the next one.
+  const loadOwnerRules = async () =>
+    runOwnerRules(deps.prisma, { userId: run.userId, spaceId: run.spaceId, botId });
   let approvalModelPromise: Promise<EffectiveModelRole> | undefined;
   const loadApprovalModel = () =>
     (approvalModelPromise ??= modelCreditBillingEnabled(deps).then((includedApproval) =>
@@ -380,6 +384,7 @@ export function createRunTrustLoaders(
     loadApprovalRules,
     forgetApprovalRules,
     loadTaskRules,
+    loadOwnerRules,
     loadApprovalModel,
     loadAutoReviewPreference,
     loadOwnerWords,

@@ -1186,13 +1186,17 @@ describe("savedContextWriteNeedsReview", () => {
   const readOutside = async () => true;
   const readNothing = async () => false;
 
-  it.each(["remember", "save_memory", "suggest_team_learning", "skill_create", "skill_update"])(
-    "reviews %s only once outside content entered the run",
-    async (name) => {
-      await expect(savedContextWriteNeedsReview(name, readOutside)).resolves.toBe(true);
-      await expect(savedContextWriteNeedsReview(name, readNothing)).resolves.toBe(false);
-    },
-  );
+  it.each([
+    "remember",
+    "save_memory",
+    "save_rule",
+    "suggest_team_learning",
+    "skill_create",
+    "skill_update",
+  ])("reviews %s only once outside content entered the run", async (name) => {
+    await expect(savedContextWriteNeedsReview(name, readOutside)).resolves.toBe(true);
+    await expect(savedContextWriteNeedsReview(name, readNothing)).resolves.toBe(false);
+  });
 
   it("leaves other tools alone and does not check the run for them", async () => {
     let checked = false;

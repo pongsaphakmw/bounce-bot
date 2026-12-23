@@ -55,10 +55,23 @@ export interface AutoReviewRequest {
    * redacted.
    */
   outsideOnlyTargets?: string[];
+  /** Limits the person set for this bot. They can only make a call ask, never pass one. */
+  ownerRules?: AutoReviewOwnerRules;
+}
+
+export interface AutoReviewOwnerRules {
+  /** Redacted by the caller, in the order `brokenRule` counts them. */
+  rules: string[];
+  /** The call runs without asking unless it breaks one, so nothing else about it is judged. */
+  only?: true;
+  /** The person's wall-clock time, for a rule about when, if their time zone is known. */
+  localTime?: string;
 }
 
 export interface AutoReviewResult {
   decision: AutoReviewDecision;
   reason?: string;
   model: string;
+  /** With "ask": which of the request's `ownerRules` the call breaks, counted from 1. */
+  brokenRule?: number;
 }

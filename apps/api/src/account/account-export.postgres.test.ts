@@ -822,6 +822,22 @@ describePostgres("account export (PostgreSQL)", () => {
       await memory(member, teamBot, "Team note COBALT");
       await memory(teammate, teamBot, "Teammate note VERMILION");
       await memory(teammate, ownBot, "Teammate note OCHRE");
+      for (const [userId, rule] of [
+        [member, "Rule AMBER"],
+        [teammate, "Rule VERMILION"],
+      ] as const)
+        await prisma.ownerRule.create({
+          data: {
+            spaceId: space,
+            botId: teamBot,
+            userId,
+            rule,
+            words: rule,
+            sourceMessageId: "message",
+            sourceThreadId: "thread",
+            fromPrivateChat: true,
+          },
+        });
       return { ownChat };
     });
     const exportApp = new Hono();
@@ -863,6 +879,9 @@ describePostgres("account export (PostgreSQL)", () => {
     expect(
       records.find((record) => record.type === "member_memory_revision" && record.sourceThreadId),
     ).toMatchObject({ sourceThreadId: seeded.ownChat });
+    expect(records.filter((record) => record.type === "owner_rule")).toMatchObject([
+      { botId: teamBot, botName: teamBot, rule: "Rule AMBER", words: "Rule AMBER" },
+    ]);
 
     const root = await mkdtemp(path.join(tmpdir(), "rakazo-account-private-"));
     const noop = new Proxy({}, { get: () => async () => undefined });
@@ -891,6 +910,12 @@ describePostgres("account export (PostgreSQL)", () => {
     try {
       const result = await importArchive(archive);
       const importedSpace = result.spaces[0]!.id;
+      // A file is not the importer's typed words, so it brings no rule.
+      expect(
+        await runAsSystem("test check", () =>
+          prisma.ownerRule.count({ where: { spaceId: importedSpace } }),
+        ),
+      ).toBe(0);
       // The own bot's chat and memory come back as the importer's; the team bot's stay behind.
       const restored = await runAsSystem("test check", () =>
         prisma.thread.findMany({
