@@ -7,7 +7,7 @@ import type {
   GoalPauseReason,
   RunStatus,
 } from "@rakazo/contracts";
-import { GOAL_ACTIVITY_PAGE_SIZE } from "@rakazo/contracts";
+import { GOAL_ACTIVITY_PAGE_SIZE, sliceGraphemes } from "@rakazo/contracts";
 import { ClientError } from "@rakazo/core";
 import type { GoalRow, Prisma, PrismaClient } from "@rakazo/db";
 import { readableGoalWhere, storedMessageBlocks } from "@rakazo/db";
@@ -228,7 +228,7 @@ async function shownCriteria(
           : answeredQuestions(blocks)
               .map((one) => `${one.question}\n${one.answer}`)
               .join("\n");
-      const text = words.trim().slice(0, QUOTE_MAX_LENGTH);
+      const text = sliceGraphemes(words.trim(), QUOTE_MAX_LENGTH);
       return text ? [{ kind: "message", text }] : [];
     }
     const line = replyCalls(blocks, parsedToolHistory(message.toolHistory))[ref.call]?.line;

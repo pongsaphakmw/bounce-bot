@@ -1,4 +1,5 @@
 import type { AgentRunRequest } from "@rakazo/adapter-kit";
+import { sliceGraphemes } from "@rakazo/contracts";
 import type { GoalRow } from "@rakazo/db";
 import { recordUsage } from "@rakazo/db";
 import * as z from "zod";
@@ -159,7 +160,7 @@ function verdictOf(condition: string, transcript: GoalTranscript, answer: Answer
   };
 }
 
-const noteOf = ({ reason }: Answer) => (reason ?? "").trim().slice(0, GOAL_NOTE_MAX_LENGTH);
+const noteOf = ({ reason }: Answer) => sliceGraphemes((reason ?? "").trim(), GOAL_NOTE_MAX_LENGTH);
 
 /** A label as the transcript wrote it, whichever way the judge copied it: 4, "4" or "[4]". */
 const labelOf = (written: string | number) => String(written).replace(/[[\]\s]/g, "");
