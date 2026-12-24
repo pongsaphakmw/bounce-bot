@@ -3259,6 +3259,11 @@ msgstr "Bounce Bot 额度"
 msgid "Bounce Bot is free to self-host. If you'd like to support it, subscribers can email support@rakazo.com for help."
 msgstr "Bounce Bot 可免费自托管。如果你想支持 Bounce Bot，订阅用户可发送邮件至 support@rakazo.com 获取帮助。"
 
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Bounce family"
+msgstr "Bounce 家族"
+
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
 msgid "Bound to bots"
 msgstr "已绑定 Bot"
@@ -3815,6 +3820,11 @@ msgstr "正在修改…"
 #: packages/i18n/src/routine-event-messages.ts
 msgid "channel"
 msgstr "频道"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Character"
+msgstr "角色"
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/avatar-messages.ts
@@ -8216,6 +8226,11 @@ msgstr "拖放或粘贴图片"
 msgid "Draw"
 msgstr "画笔"
 
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Duo"
+msgstr "双人组"
+
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Duplicate"
@@ -9060,6 +9075,11 @@ msgstr "已完成。"
 msgid "Finishing MCP connection…"
 msgstr "正在完成 MCP 连接…"
 
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Float"
+msgstr "漂浮"
+
 #: packages/i18n/src/app-icon.ts
 msgid "Flower"
 msgstr "花朵"
@@ -9192,6 +9212,11 @@ msgstr "全屏"
 #: packages/i18n/src/avatar-messages.ts
 msgid "Gardener"
 msgstr "园丁"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Gate"
+msgstr "拱门"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx
@@ -9773,6 +9798,11 @@ msgstr "https://example.com/mcp"
 #: apps/mobile/components/integrations/add-custom-integration.tsx
 msgid "https://example.com/openapi.json"
 msgstr "https://example.com/openapi.json"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Hug"
+msgstr "拥抱"
 
 #: apps/mobile/app/computer.tsx
 #: apps/mobile/components/cards/ComputerCard.tsx
@@ -10871,6 +10901,11 @@ msgstr "长按可置顶、移动或静音通知"
 #: packages/i18n/src/import-need.ts
 msgid "Looks like it contains a key"
 msgstr "似乎包含密钥"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Loop"
+msgstr "环绕"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
@@ -16891,6 +16926,11 @@ msgstr "已跳过 {0}"
 msgid "Skipped {items}"
 msgstr "已跳过 {items}"
 
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Slide"
+msgstr "滑梯"
+
 #: apps/web/src/pages/shell/composer/hold-to-talk.tsx
 msgid "Slide up to lock"
 msgstr "上滑锁定"
@@ -17093,6 +17133,11 @@ msgstr "支出上限"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Split view"
 msgstr "分栏视图"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Spring"
+msgstr "弹簧"
 
 #: packages/i18n/src/app-icon.ts
 msgid "Sprout"

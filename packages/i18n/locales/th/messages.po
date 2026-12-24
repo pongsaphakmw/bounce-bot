@@ -3253,6 +3253,11 @@ msgstr "เครดิต Bounce Bot"
 msgid "Bounce Bot is free to self-host. If you'd like to support it, subscribers can email support@rakazo.com for help."
 msgstr "Bounce Bot โฮสต์เองได้ฟรี หากคุณต้องการสนับสนุน ผู้สมัครสมาชิกสามารถส่งอีเมลไปที่ support@rakazo.com เพื่อขอความช่วยเหลือได้"
 
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Bounce family"
+msgstr "พี่น้อง Bounce"
+
 #: apps/web/src/components/computers/ComputerDeviceSettings.tsx
 msgid "Bound to bots"
 msgstr "ผูกกับบอท"
@@ -3809,6 +3814,11 @@ msgstr "กำลังเปลี่ยน…"
 #: packages/i18n/src/routine-event-messages.ts
 msgid "channel"
 msgstr "แชนแนล"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Character"
+msgstr "ตัวละคร"
 
 #. js-lingui-explicit-id
 #: packages/i18n/src/avatar-messages.ts
@@ -8210,6 +8220,11 @@ msgstr "ลากและวาง หรือวางรูปภาพ"
 msgid "Draw"
 msgstr "วาด"
 
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Duo"
+msgstr "คู่"
+
 #: apps/mobile/components/bots/bot-profile-menu.tsx
 #: apps/web/src/pages/shell/chat/bot-context-menu.tsx
 msgid "Duplicate"
@@ -9054,6 +9069,11 @@ msgstr "เสร็จสิ้น"
 msgid "Finishing MCP connection…"
 msgstr "กำลังเชื่อมต่อ MCP…"
 
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Float"
+msgstr "ลอย"
+
 #: packages/i18n/src/app-icon.ts
 msgid "Flower"
 msgstr "ดอกไม้"
@@ -9186,6 +9206,11 @@ msgstr "เต็มหน้าจอ"
 #: packages/i18n/src/avatar-messages.ts
 msgid "Gardener"
 msgstr "คนสวน"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Gate"
+msgstr "ลอด"
 
 #: apps/mobile/app/(settings)/model-connection.tsx
 #: apps/web/src/pages/model-settings/connection-controls.tsx
@@ -9767,6 +9792,11 @@ msgstr "https://example.com/mcp"
 #: apps/mobile/components/integrations/add-custom-integration.tsx
 msgid "https://example.com/openapi.json"
 msgstr "https://example.com/openapi.json"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Hug"
+msgstr "โอบ"
 
 #: apps/mobile/app/computer.tsx
 #: apps/mobile/components/cards/ComputerCard.tsx
@@ -10865,6 +10895,11 @@ msgstr "กดค้างเพื่อปักหมุด ย้าย ห�
 #: packages/i18n/src/import-need.ts
 msgid "Looks like it contains a key"
 msgstr "ดูเหมือนมีคีย์อยู่ภายใน"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Loop"
+msgstr "วน"
 
 #: apps/mobile/lib/board/new-ticket-sheet.tsx
 #: apps/web/src/components/models/ProviderSettingsForm.tsx
@@ -16885,6 +16920,11 @@ msgstr "ข้าม {0} แล้ว"
 msgid "Skipped {items}"
 msgstr "ข้าม {items} แล้ว"
 
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Slide"
+msgstr "ไหล"
+
 #: apps/web/src/pages/shell/composer/hold-to-talk.tsx
 msgid "Slide up to lock"
 msgstr "เลื่อนขึ้นเพื่อล็อก"
@@ -17087,6 +17127,11 @@ msgstr "วงเงินการใช้จ่าย"
 #: apps/web/src/pages/space/Mail.tsx
 msgid "Split view"
 msgstr "มุมมองแบบแบ่งหน้าจอ"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Spring"
+msgstr "ดีด"
 
 #: packages/i18n/src/app-icon.ts
 msgid "Sprout"
