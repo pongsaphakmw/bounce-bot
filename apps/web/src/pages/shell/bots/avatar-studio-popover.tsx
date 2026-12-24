@@ -184,12 +184,22 @@ export function BotLookPicker({
                     className="grid aspect-square place-items-center rounded-lg bg-secondary/50 hover:bg-accent aria-pressed:bg-secondary aria-pressed:ring-1 aria-pressed:ring-foreground"
                     onClick={option.selected ? undefined : () => onChange(option.value)}
                   >
-                    <img
-                      width={33}
-                      height={33}
-                      alt=""
-                      src={`data:image/svg+xml,${encodeURIComponent(option.art)}`}
-                    />
+                    {key === "character" ? (
+                      // Named for how it moves, so the choice shows the motion.
+                      <BotAvatar
+                        size={33}
+                        color={option.value}
+                        avatarSet={avatarSet}
+                        identity={identity}
+                      />
+                    ) : (
+                      <img
+                        width={33}
+                        height={33}
+                        alt=""
+                        src={`data:image/svg+xml,${encodeURIComponent(option.art)}`}
+                      />
+                    )}
                   </button>
                 ))}
               </div>

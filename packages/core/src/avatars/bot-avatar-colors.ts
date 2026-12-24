@@ -103,7 +103,24 @@ function contrastingTint(
   return fallback;
 }
 
-function hexToOklch(hex: string): [number, number, number] {
+/**
+ * Moves a color's lightness and keeps it as saturated as sRGB allows, so shade on yellow turns
+ * amber instead of mud. `turn` rotates the hue, in degrees.
+ */
+export function shadeColor(hex: string, lighten: number, saturate = 1, turn = 0): string {
+  const [l, c, h] = hexToOklch(hex);
+  const lightness = Math.min(0.99, Math.max(0.12, l + lighten));
+  const hue = h + (turn * Math.PI) / 180;
+  let chroma = c * saturate;
+  let rgb = oklchToLinear(lightness, chroma, hue);
+  for (let i = 0; i < 40 && rgb.some((v) => v < -0.0005 || v > 1.0005); i += 1) {
+    chroma *= 0.94;
+    rgb = oklchToLinear(lightness, chroma, hue);
+  }
+  return linearToHex(rgb);
+}
+
+export function hexToOklch(hex: string): [number, number, number] {
   const c = expandHex(hex);
   const [r, g, b] = [0, 2, 4].map((offset) => {
     const channel = (Number.parseInt(c.substring(offset, offset + 2), 16) || 0) / 255;
@@ -119,17 +136,25 @@ function hexToOklch(hex: string): [number, number, number] {
 }
 
 function oklchToHex(lightness: number, chroma: number, hue: number): string {
+  return linearToHex(oklchToLinear(lightness, chroma, hue)).toUpperCase();
+}
+
+/** Linear sRGB channels, outside 0 to 1 where sRGB cannot show the color. */
+function oklchToLinear(lightness: number, chroma: number, hue: number): number[] {
   const a = chroma * Math.cos(hue);
   const b = chroma * Math.sin(hue);
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const linear = [
+  return [
     4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
   ];
-  return `#${linear
+}
+
+function linearToHex(channels: number[]): string {
+  return `#${channels
     .map((value) => {
       const v = Math.min(1, Math.max(0, value));
       const srgb = v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
@@ -137,7 +162,7 @@ function oklchToHex(lightness: number, chroma: number, hue: number): string {
         .toString(16)
         .padStart(2, "0");
     })
-    .join("")}`.toUpperCase();
+    .join("")}`;
 }
 
 /**

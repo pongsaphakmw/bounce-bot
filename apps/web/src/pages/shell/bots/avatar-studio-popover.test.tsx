@@ -143,6 +143,27 @@ describe("selectable bot icon sets", () => {
     expect(changed).toHaveBeenCalledOnce();
   });
 
+  it("picks a Bounce family character and keeps it while changing colour", async () => {
+    await render("#FF781C");
+    await click("Customize bot avatar");
+    await click("Icon set Original");
+    await click("Bounce family");
+    expect(changed).toHaveBeenLastCalledWith("#FF781C", "bounce");
+    // Until someone picks, the bot's id chooses, and the picker shows which.
+    const shown = ["Float", "Hug", "Gate", "Loop", "Spring", "Slide", "Duo"].filter(
+      (name) => button(name).getAttribute("aria-pressed") === "true",
+    );
+    expect(shown).toHaveLength(1);
+    const other = shown[0] === "Slide" ? "Duo" : "Slide";
+    await click(other);
+    expect(changed.mock.lastCall![0]).toMatch(new RegExp(`\\.${other.toLowerCase()}$`));
+    await click("Color #00C972");
+    expect(changed.mock.lastCall![0]).toMatch(
+      new RegExp(`^#00C972::wear_.*\\.${other.toLowerCase()}$`),
+    );
+    expect(button(other).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("collapses accessories on creation until expanded, with none selected by default", async () => {
     await act(async () =>
       root.render(

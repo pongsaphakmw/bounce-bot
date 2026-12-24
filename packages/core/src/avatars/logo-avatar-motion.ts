@@ -241,7 +241,7 @@ const BLINK_STARTS_THREE = [4100, 11500, 20000] as const;
 const BLINK_STARTS_FOUR = [3200, 8900, 14200, 21100] as const;
 
 /** Cubic-bezier inversion matches native CSS timing, with no overshoot. */
-function ease(value: number, x1 = 0.45, x2 = 0.25): number {
+export function cubicBezier(value: number, x1: number, y1: number, x2: number, y2: number): number {
   "worklet";
   if (value <= 0) return 0;
   if (value >= 1) return 1;
@@ -254,7 +254,7 @@ function ease(value: number, x1 = 0.45, x2 = 0.25): number {
     else high = t;
   }
   const t = (low + high) / 2;
-  return 3 * (1 - t) * t ** 2 + t ** 3;
+  return 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t ** 2 * y2 + t ** 3;
 }
 
 function sample(track: Track, progress: number, blink = false): number {
@@ -265,7 +265,8 @@ function sample(track: Track, progress: number, blink = false): number {
     if (progress > right[0]) continue;
     if (left[1] === right[1]) return left[1];
     const amount = (progress - left[0]) / (right[0] - left[0]);
-    return left[1] + (right[1] - left[1]) * ease(amount, blink ? 0.42 : 0.45, blink ? 0.58 : 0.25);
+    const eased = cubicBezier(amount, blink ? 0.42 : 0.45, 0, blink ? 0.58 : 0.25, 1);
+    return left[1] + (right[1] - left[1]) * eased;
   }
   return track[track.length - 1]![1];
 }

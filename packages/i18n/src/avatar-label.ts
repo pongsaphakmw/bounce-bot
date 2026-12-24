@@ -25,7 +25,7 @@ export function avatarLabel(key: string, group?: string) {
 }
 
 export function wardrobeSummaryLabel(set: BotAvatarSet) {
-  return avatarLabel(set === "birds" ? "outfit" : "accessories");
+  return avatarLabel(set === "bounce" ? "character" : set === "birds" ? "outfit" : "accessories");
 }
 
 export function avatarRequestText() {

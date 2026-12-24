@@ -7,8 +7,10 @@ import {
   ExportManifestSchema,
   isBotAvatarValue,
   parseBotAvatarValue,
+  parseWardrobe,
   resolveBotAvatarSet,
   UpdateBotInput,
+  wardrobeValue,
 } from "../index.js";
 
 describe("bot avatar values", () => {
@@ -57,6 +59,19 @@ describe("bot avatar values", () => {
     ).toBe(false);
     expect(UpdateBotInput.safeParse({ botId: "bot-1", color: "gray" }).success).toBe(false);
     expect(UpdateBotInput.safeParse({ botId: "bot-1", name: "Atlas" }).success).toBe(true);
+  });
+});
+
+describe("saved wardrobe", () => {
+  it("reads a picked character as an optional fourth part", () => {
+    for (const value of ["#FF781C::wear_mail.none.pilot", "#fff::wear_none.wizard.sailor.slide"]) {
+      const { color, wardrobe } = parseWardrobe(value)!;
+      expect(wardrobeValue(color, wardrobe)).toBe(value);
+      expect(isBotAvatarValue(value)).toBe(true);
+      expect(parseBotAvatarValue(value)).toEqual({ kind: "color", color });
+    }
+    for (const suffix of ["pilot.", "pilot.dragon", "pilot.slide.duo"])
+      expect(isBotAvatarValue(`#FF781C::wear_mail.none.${suffix}`)).toBe(false);
   });
 });
 

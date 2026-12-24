@@ -36,7 +36,8 @@ export function avatarLifeState(
  * - static: always a picture (the default: profiles, pickers, group faces);
  * - lazy: a picture at rest, moving while its bot is busy (inbox rows, pinned chats, the chat
  *   header);
- * - live: blinks at rest too (the call card);
+ * - live: blinks at rest too (the call card). A Bounce family character keeps moving instead, and
+ *   is also live where its look is picked or viewed up close;
  * - running: always moving (the activity mark in a chat).
  */
 export type AvatarMotionMode = "static" | "lazy" | "live" | "running";

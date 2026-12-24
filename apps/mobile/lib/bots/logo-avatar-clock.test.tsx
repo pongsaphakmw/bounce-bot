@@ -46,14 +46,14 @@ vi.mock("react-native-reanimated", () => {
 
 let roots: Root[] = [];
 const clocks: Record<string, ReturnType<typeof useLogoAvatarClock>> = {};
-function Clock({ name, running }: { name: string; running: boolean }) {
-  clocks[name] = useLogoAvatarClock(running);
+function Clock({ name, running, loopMs }: { name: string; running: boolean; loopMs?: number }) {
+  clocks[name] = useLogoAvatarClock(running, loopMs);
   return null;
 }
-function mount(name: string, running = true) {
+function mount(name: string, running = true, loopMs?: number) {
   const root = createRoot(document.createElement("div"));
   roots.push(root);
-  act(() => root.render(<Clock name={name} running={running} />));
+  act(() => root.render(<Clock name={name} running={running} loopMs={loopMs} />));
   return root;
 }
 beforeEach(() => {
@@ -91,6 +91,13 @@ it("keeps two copies mounted at different times in step", () => {
   act(() => vi.advanceTimersByTime(500));
   expect(clocks.second!.value % 24_000).toBeCloseTo(clocks.first!.value % 24_000);
   expect(clocks.second!.value % 24_000).toBeCloseTo(9_000);
+});
+
+it("starts at the shared clock's point in a loop of another length", () => {
+  mount("first", true, 27_000);
+  act(() => vi.advanceTimersByTime(7_300));
+  mount("second", true, 27_000);
+  expect(clocks.second!.value).toBeCloseTo(clocks.first!.value % 27_000);
 });
 
 it("catches up with the shared clock after a pause", () => {

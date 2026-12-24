@@ -221,7 +221,10 @@ vi.mock("../routines/routine", async (importOriginal) => ({
   ...(await importOriginal<typeof RoutineHelpers>()),
   deviceTimeZone: () => "Europe/Berlin",
 }));
-vi.mock("../../components/bots/bot-avatar", () => ({ BotAvatar: () => null }));
+vi.mock("../../components/bots/bot-avatar", () => ({
+  BotAvatar: () => null,
+  BotLookPreview: () => null,
+}));
 vi.mock("../../components/native/native-switch", () => ({
   NativeSwitch: ({
     accessibilityLabel,

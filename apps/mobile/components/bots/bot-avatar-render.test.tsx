@@ -11,6 +11,7 @@ import {
   seededLogoAvatarColor,
   shippedBotAvatarShapePath,
 } from "@rakazo/core";
+import { BOUNCE_FIGURES } from "@rakazo/core/illustrated-avatar";
 import type { ColorTokens } from "@rakazo/ui-tokens";
 import { tokensForAppearance } from "@rakazo/ui-tokens";
 import type { ReactNode } from "react";
@@ -168,19 +169,49 @@ describe("BotAvatar", () => {
     expect(view.querySelector('[aria-label="Working"]')).toBeNull();
   });
 
-  it("distinguishes an active illustrated bot from its typing dots", () => {
-    const props = {
-      status: "running",
-      motion: "running" as const,
-      avatarSet: "matte" as const,
-      color: "#3EC5A8",
-    };
-    const view = render(props.color, props.avatarSet, props);
-    expect(view.querySelector('[aria-label="Working"]')).not.toBeNull();
-    act(() => root?.render(<BotAvatar {...props} composing />));
-    expect(view.querySelector("svg")).toBeNull();
-    expect(view.querySelector('[aria-label="Working"]')).toBeNull();
-    expect(view.firstElementChild?.childElementCount).toBe(3);
+  it.each(["matte", "bounce"] as const)(
+    "distinguishes an active %s bot from its typing dots",
+    (avatarSet) => {
+      const props = {
+        status: "running",
+        motion: "running" as const,
+        avatarSet,
+        color: "#3EC5A8",
+      };
+      const view = render(props.color, props.avatarSet, props);
+      expect(view.querySelector('[aria-label="Working"]')).not.toBeNull();
+      act(() => root?.render(<BotAvatar {...props} composing />));
+      expect(view.querySelector("svg")).toBeNull();
+      expect(view.querySelector('[aria-label="Working"]')).toBeNull();
+      expect(view.firstElementChild?.childElementCount).toBe(3);
+    },
+  );
+
+  it.each<[string, Partial<BotAvatarProps>, boolean]>([
+    ["still by default", {}, false],
+    ["still at rest in a list", { motion: "lazy" }, false],
+    ["moving in a list while its bot works", { motion: "lazy", status: "running" }, true],
+    ["moving where its look is shown", { motion: "live" }, true],
+    ["still when too small to read", { motion: "live", size: 20 }, false],
+    ["still under Reduce Motion", { motion: "live" }, false],
+    ["still off screen", { motion: "live" }, false],
+  ])("draws a Bounce family character %s", (label, props, moves) => {
+    nativeMotion.reduced = label.includes("Reduce");
+    const view = render(
+      "#3EC5A8::wear_none.none.pilot.duo",
+      "bounce",
+      props,
+      !label.includes("off screen"),
+    );
+    expect(bodies(view)).toContain(BOUNCE_FIGURES.duo.solids[0]);
+    // The ball, the body and both pairs of eyes.
+    const matrices = nativeProps.map((sample) => sample().matrix as number[]);
+    expect(matrices).toHaveLength(4);
+    for (const matrix of matrices) {
+      expect(matrix).toHaveLength(6);
+      expect(matrix.every(Number.isFinite)).toBe(true);
+    }
+    expect(matrices.some((matrix) => matrix.join() !== "1,0,0,1,0,0")).toBe(moves);
   });
 
   const bodies = (view: HTMLElement) =>

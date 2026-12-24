@@ -1,3 +1,4 @@
+import { BOUNCE_CHARACTERS } from "@rakazo/contracts";
 import { notificationAvatarSource } from "@rakazo/core";
 import { expect, it, vi } from "vitest";
 import { notificationIdentity } from "./notification-identity.js";
@@ -34,6 +35,20 @@ it.each([
     }
   },
 );
+
+it.each(BOUNCE_CHARACTERS)("fits the lit %s character into the app's limit", async (character) => {
+  const color = `#FFAF38::wear_none.none.pilot.${character}`;
+  const { avatar } = await notificationIdentity({
+    id: `agent-${character}`,
+    name: "Ada",
+    color,
+    avatarSet: "bounce",
+  });
+  const bytes = Buffer.from(avatar!, "base64");
+  expect(bytes.length).toBeLessThanOrEqual(MAX_AVATAR_BYTES);
+  const { default: sharp } = await import("sharp");
+  expect((await sharp(bytes).metadata()).width).toBeGreaterThanOrEqual(64);
+});
 
 it.each([
   { style: "organic", avatarSet: "organic", color: "#FF5EB1", same: false },

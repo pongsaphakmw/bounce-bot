@@ -26,7 +26,7 @@ import {
   SHIPPED_BOT_AVATAR_VIEWBOX,
   usesLogoAvatar,
 } from "@rakazo/core";
-import { illustratedAvatar } from "@rakazo/core/illustrated-avatar";
+import { bounceLook, illustratedAvatar } from "@rakazo/core/illustrated-avatar";
 import { memo, useSyncExternalStore } from "react";
 import { Image, Pressable, View } from "react-native";
 import Animated, {
@@ -42,6 +42,7 @@ import { mobileLogoAvatarActivity } from "../../lib/bots/logo-avatar-activity";
 import { useMobileTokens } from "../../lib/native/native";
 import { NativeSymbol } from "../native/native-symbol";
 import { ActivityDots } from "./activity-dots";
+import { BounceAvatar } from "./bounce-avatar";
 import { LogoAvatar } from "./logo-avatar";
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
@@ -138,14 +139,25 @@ export function AvatarArtwork({ xml, size }: { xml: string; size: number }) {
 
 /** Missing set metadata deliberately preserves every existing avatar. */
 export const BotAvatar = memo(function BotAvatar(props: BotAvatarProps) {
-  const portrait = illustratedAvatar(props.avatarSet, props.color, props.identity || props.color);
-  if (portrait) {
-    const { size = 54, muted = false, status } = props;
+  const identity = props.identity || props.color;
+  const bounce = bounceLook(props.avatarSet, props.color, identity);
+  const portrait = bounce ? undefined : illustratedAvatar(props.avatarSet, props.color, identity);
+  if (bounce || portrait) {
+    const { size = 54, muted = false, status, motion = "static" } = props;
     const writing = props.composing || props.activity === "writing";
-    if (writing && props.motion === "running") return <ActivityDots typing size={size} />;
+    if (writing && motion === "running") return <ActivityDots typing size={size} />;
     return (
       <View style={{ width: size, height: size }}>
-        <AvatarArtwork xml={portrait} size={size} />
+        {bounce ? (
+          <BounceAvatar
+            {...bounce}
+            identity={identity}
+            size={size}
+            motion={motion}
+            busy={isRunWorking(status)}
+          />
+        ) : null}
+        {portrait ? <AvatarArtwork xml={portrait} size={size} /> : null}
         {isRunWorking(status) && !writing ? <WorkingDot size={size} muted={muted} /> : null}
         {muted ? <MutedBadge size={size} /> : null}
       </View>
@@ -156,6 +168,14 @@ export const BotAvatar = memo(function BotAvatar(props: BotAvatarProps) {
   }
   return <LegacyBotAvatar {...props} />;
 });
+
+/**
+ * A bot's look where someone picks it or views it up close. The Bounce family is drawn to move, so
+ * it does; the other sets stay pictures.
+ */
+export function BotLookPreview(props: Omit<BotAvatarProps, "motion">) {
+  return <BotAvatar {...props} motion={props.avatarSet === "bounce" ? "live" : "static"} />;
+}
 
 function RakazoBotAvatar({
   color,

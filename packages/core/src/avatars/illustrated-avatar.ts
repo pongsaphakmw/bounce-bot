@@ -1,8 +1,9 @@
-import type { AvatarWardrobe, BotAvatarSet } from "@rakazo/contracts";
+import type { AvatarWardrobe, BotAvatarSet, BounceCharacter } from "@rakazo/contracts";
 import {
   AVATAR_HATS,
   AVATAR_PROPS,
   BIRD_OUTFITS,
+  BOUNCE_CHARACTERS,
   isIllustratedSet,
   parseBotAvatarValue,
   parseWardrobe,
@@ -11,11 +12,21 @@ import {
 import { ellipse, group as g, line, pair, path } from "./avatar-svg.js";
 import { birdArt } from "./bird-art.js";
 import { resolvePersonaColorDef, shippedHash } from "./bot-avatar-colors.js";
+import { BOUNCE_VIEWBOX, bounceSvgContent } from "./bounce-art.js";
+import { bounceCss, bouncePhaseMs } from "./bounce-motion.js";
+
+export * from "./bounce-art.js";
+export * from "./bounce-motion.js";
 
 export const avatarPackSamples = [
-  wardrobeValue("#FF781C", { prop: "mail", hat: "none", outfit: "pilot" }),
-  wardrobeValue("#1CC3B0", { prop: "coffee", hat: "sprout", outfit: "gardener" }),
-  wardrobeValue("#A97EFE", { prop: "record", hat: "headphones", outfit: "dj" }),
+  wardrobeValue("#FF781C", { prop: "mail", hat: "none", outfit: "pilot", character: "loop" }),
+  wardrobeValue("#1CC3B0", {
+    prop: "coffee",
+    hat: "sprout",
+    outfit: "gardener",
+    character: "spring",
+  }),
+  wardrobeValue("#A97EFE", { prop: "record", hat: "headphones", outfit: "dj", character: "hug" }),
 ].map((color, index) => ({ color, identity: `portrait-${index}` }));
 const automaticProps = AVATAR_PROPS.filter((prop) => prop !== "none");
 function avatarWardrobe(identity: string, value: string): AvatarWardrobe {
@@ -29,7 +40,29 @@ function avatarWardrobe(identity: string, value: string): AvatarWardrobe {
   };
 }
 
-/** Restoring a bot assigns a new id, so pin the outfit its old id selected. */
+/** The wardrobe with the character the bot shows: the saved one, or the one its id selects. */
+function bounceWardrobe(identity: string, value: string) {
+  const wardrobe = avatarWardrobe(identity, value);
+  const byId = BOUNCE_CHARACTERS[shippedHash(identity) % BOUNCE_CHARACTERS.length]!;
+  return { ...wardrobe, character: wardrobe.character ?? byId };
+}
+
+/** Which of the Bounce family a bot is, and its color; nothing for a photo or another set. */
+export function bounceLook(
+  set: string | undefined,
+  value: string,
+  identity: string,
+): { character: BounceCharacter; color: string } | undefined {
+  if (set !== "bounce") return;
+  const parsed = parseBotAvatarValue(value);
+  if (parsed.kind !== "color") return;
+  return {
+    character: bounceWardrobe(identity, value).character,
+    color: resolvePersonaColorDef(identity, parsed.color).hex,
+  };
+}
+
+/** Restoring a bot assigns a new id, so pin the outfit or character its old id selected. */
 export function restoredAvatarColor({
   id,
   color,
@@ -39,24 +72,27 @@ export function restoredAvatarColor({
   color: string;
   avatarSet?: string | null;
 }) {
-  if (!isIllustratedSet(avatarSet) || parseWardrobe(color)) return color;
   const parsed = parseBotAvatarValue(color);
-  return parsed.kind === "color" ? wardrobeValue(parsed.color, avatarWardrobe(id, color)) : color;
+  if (!isIllustratedSet(avatarSet) || parsed.kind !== "color") return color;
+  if (avatarSet === "bounce") return wardrobeValue(parsed.color, bounceWardrobe(id, color));
+  return parseWardrobe(color) ? color : wardrobeValue(parsed.color, avatarWardrobe(id, color));
 }
 
 export function wardrobeChoices(set: BotAvatarSet, value: string, identity: string) {
   const parsed = parseBotAvatarValue(value);
   if (parsed.kind !== "color") return [];
-  const wardrobe = avatarWardrobe(identity, value);
+  const wardrobe =
+    set === "bounce" ? bounceWardrobe(identity, value) : avatarWardrobe(identity, value);
   const color = resolvePersonaColorDef(identity, parsed.color).hex;
+  type Item<K extends keyof AvatarWardrobe> = Required<AvatarWardrobe>[K];
   function group<K extends keyof AvatarWardrobe>(
     key: K,
-    items: readonly AvatarWardrobe[K][],
-    preview?: (item: AvatarWardrobe[K]) => string,
+    items: readonly Item<K>[],
+    preview?: (item: Item<K>) => string,
   ): {
     key: K;
     items: {
-      item: AvatarWardrobe[keyof AvatarWardrobe];
+      item: Item<keyof AvatarWardrobe>;
       selected: boolean;
       value: string;
       art: string;
@@ -75,6 +111,7 @@ export function wardrobeChoices(set: BotAvatarSet, value: string, identity: stri
       }),
     };
   }
+  if (set === "bounce") return [group("character", BOUNCE_CHARACTERS)];
   if (set === "birds") return [group("outfit", BIRD_OUTFITS)];
   return set === "graphic" || set === "matte"
     ? [
@@ -110,6 +147,13 @@ export function illustratedAvatar(
   identity: string,
   animate = false,
 ) {
+  const bounce = bounceLook(set, value, identity);
+  if (bounce) {
+    const motion = animate
+      ? `<style>@media(prefers-reduced-motion:no-preference){${bounceCss(bounce.character, bouncePhaseMs(identity))}}</style>`
+      : "";
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BOUNCE_VIEWBOX}">${motion}${bounceSvgContent(bounce.character, bounce.color)}</svg>`;
+  }
   if (!isIllustratedSet(set)) return;
   const parsed = parseBotAvatarValue(value);
   if (parsed.kind !== "color") return;

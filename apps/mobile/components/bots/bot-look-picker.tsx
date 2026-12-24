@@ -17,7 +17,7 @@ import { Pressable, Text, View } from "react-native";
 
 import { useMobileTokens } from "../../lib/native/native";
 import { Chevron } from "../ui/row-accessories";
-import { AvatarArtwork, BotAvatar } from "./bot-avatar";
+import { AvatarArtwork, BotAvatar, BotLookPreview } from "./bot-avatar";
 
 /**
  * The shape grid and color row for a bot's look, as on web. With `organicIdentities`, the grid
@@ -160,7 +160,16 @@ export function BotLookPicker({
                         selected={option.selected}
                         onPress={() => onChange(option.value)}
                       >
-                        <AvatarArtwork xml={option.art} size={36} />
+                        {key === "character" ? (
+                          <BotLookPreview
+                            color={option.value}
+                            identity={identity}
+                            avatarSet={avatarSet}
+                            size={36}
+                          />
+                        ) : (
+                          <AvatarArtwork xml={option.art} size={36} />
+                        )}
                       </Choice>
                     ))}
                   </View>

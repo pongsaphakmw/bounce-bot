@@ -5,7 +5,7 @@ import { displayName } from "@rakazo/core";
 import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
-import { BotAvatar } from "../components/bots/bot-avatar";
+import { BotLookPreview } from "../components/bots/bot-avatar";
 import { useBotEmail, useBotEmailRows } from "../components/bots/bot-email";
 import { botProfileMenuOptions, useBotProfileActions } from "../components/bots/bot-profile-menu";
 import { glassHeaderOptions } from "../components/native/glass-title";
@@ -78,7 +78,7 @@ function BotProfileScreen() {
       />
       <View style={styles.identity}>
         {bot ? (
-          <BotAvatar
+          <BotLookPreview
             color={bot.color}
             avatarSet={bot.avatarSet}
             identity={bot.id}

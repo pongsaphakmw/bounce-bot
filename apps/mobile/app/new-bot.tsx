@@ -12,7 +12,7 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, BackHandler, ScrollView, Text, TextInput, View } from "react-native";
-import { BotAvatar } from "../components/bots/bot-avatar";
+import { BotLookPreview } from "../components/bots/bot-avatar";
 import { BotLookPicker } from "../components/bots/bot-look-picker";
 import { NativeActionButton } from "../components/native/native-action-button";
 import { cancelHeaderOptions } from "../components/native/sheet-header";
@@ -182,7 +182,12 @@ export default function NewBot() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={{ alignItems: "center", marginTop: 8, marginBottom: 24 }}>
-          <BotAvatar color={appearance.color} identity={identity} avatarSet={avatarSet} size={96} />
+          <BotLookPreview
+            color={appearance.color}
+            identity={identity}
+            avatarSet={avatarSet}
+            size={96}
+          />
         </View>
         {spaces.length > 1 ? (
           <View style={{ marginBottom: 20 }}>

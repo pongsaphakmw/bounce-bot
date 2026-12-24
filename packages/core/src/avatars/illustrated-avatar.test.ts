@@ -1,7 +1,12 @@
-import { isBotAvatarValue, parseBotAvatarValue } from "@rakazo/contracts";
+import { isBotAvatarValue, parseBotAvatarValue, parseWardrobe } from "@rakazo/contracts";
 import { expect, it } from "vitest";
 import { botLookWithColor, newBotLookInput } from "../bots/bot-look.js";
-import { illustratedAvatar, restoredAvatarColor, wardrobeChoices } from "./illustrated-avatar.js";
+import {
+  bounceLook,
+  illustratedAvatar,
+  restoredAvatarColor,
+  wardrobeChoices,
+} from "./illustrated-avatar.js";
 
 it("starts graphic and matte bots plain with none selected until customized", () => {
   for (const set of ["matte", "graphic"] as const) {
@@ -37,6 +42,41 @@ it("keeps the bot's outfit and accessory across recoloring, creation and pack ch
   }
   expect(isBotAvatarValue(value.replace("coffee", "unknown"))).toBe(false);
 });
+
+it("keeps a picked character through set changes, recoloring, creation and restore", () => {
+  const pick = (value: string, set: "bounce" | "graphic", item: string) =>
+    wardrobeChoices(set, value, "bot")
+      .flatMap((g) => g.items)
+      .find((option) => option.item === item)!.value;
+  const value = botLookWithColor(
+    pick(pick("#FF781C", "bounce", "slide"), "graphic", "wizard"),
+    "#2A92FE",
+  );
+  expect(newBotLookInput("bounce", { color: value, id: "new", identity: "preview" }).color).toBe(
+    value,
+  );
+  expect(restoredAvatarColor({ id: "new", color: value, avatarSet: "bounce" })).toBe(value);
+  expect(bounceLook("bounce", value, "new")).toEqual({ character: "slide", color: "#2A92FE" });
+});
+
+it("leaves a wardrobe without a character as it was in every other set", () => {
+  const color = "#FF781C::wear_mail.none.pilot";
+  for (const avatarSet of ["graphic", "matte", "birds"] as const) {
+    expect(restoredAvatarColor({ id: "bot", color, avatarSet })).toBe(color);
+    for (const { value } of wardrobeChoices(avatarSet, color, "bot").flatMap((g) => g.items))
+      expect(parseWardrobe(value)?.wardrobe).not.toHaveProperty("character");
+  }
+  // The family reads the character from the id, so a new id must bring it along.
+  const restored = restoredAvatarColor({ id: "old", color, avatarSet: "bounce" });
+  expect(bounceLook("bounce", restored, "new")).toEqual(bounceLook("bounce", color, "old"));
+});
+
+it("draws a three-digit color like its six-digit form", () => {
+  expect(illustratedAvatar("bounce", "#a3f", "bot")).toBe(
+    illustratedAvatar("bounce", "#AA33FF", "bot"),
+  );
+});
+
 it("keeps uploaded avatars and explicit studio shapes; never embeds arbitrary input in the art", () => {
   for (const value of [
     "#FF781C::shape_2",
@@ -50,7 +90,7 @@ it("keeps uploaded avatars and explicit studio shapes; never embeds arbitrary in
 });
 
 it("restores an automatic wardrobe and imported palette color under a new bot id", () => {
-  for (const avatarSet of ["birds", "graphic", "matte"]) {
+  for (const avatarSet of ["birds", "bounce", "graphic", "matte"]) {
     const color = restoredAvatarColor({ id: "old", color: "violet", avatarSet });
     expect(isBotAvatarValue(color)).toBe(true);
     const before = illustratedAvatar(avatarSet, "violet", "old");

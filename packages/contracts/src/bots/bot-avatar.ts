@@ -1,7 +1,14 @@
 import * as z from "zod";
 
 /** Per-bot set. Missing values belong to the original renderer. */
-export const BotAvatarSetSchema = z.enum(["organic", "graphic", "matte", "birds", "rakazo"]);
+export const BotAvatarSetSchema = z.enum([
+  "organic",
+  "bounce",
+  "graphic",
+  "matte",
+  "birds",
+  "rakazo",
+]);
 export type BotAvatarSet = z.infer<typeof BotAvatarSetSchema>;
 export const DEFAULT_NEW_BOT_AVATAR_SET: BotAvatarSet = "organic";
 
@@ -21,7 +28,7 @@ export function canCreateAvatarDesigner(generation?: {
 }
 
 export function isIllustratedSet(set?: string | null) {
-  return set === "graphic" || set === "matte" || set === "birds";
+  return set === "bounce" || set === "graphic" || set === "matte" || set === "birds";
 }
 
 export interface BotColorDef {
@@ -159,10 +166,23 @@ export const AVATAR_HATS = [
   "beanie",
 ] as const;
 export const BIRD_OUTFITS = ["pilot", "gardener", "dj", "artist", "sailor", "ranger"] as const;
+/** The Bounce family, each named for what it does with the ball. */
+export const BOUNCE_CHARACTERS = [
+  "float",
+  "hug",
+  "gate",
+  "loop",
+  "spring",
+  "slide",
+  "duo",
+] as const;
+export type BounceCharacter = (typeof BOUNCE_CHARACTERS)[number];
 export interface AvatarWardrobe {
   prop: (typeof AVATAR_PROPS)[number];
   hat: (typeof AVATAR_HATS)[number];
   outfit: (typeof BIRD_OUTFITS)[number];
+  /** Saved only once someone picks one, so earlier values keep their three parts. */
+  character?: BounceCharacter;
 }
 
 // Like ::shape_, this travels with the bot's color through roster, chat and exports.
@@ -173,14 +193,16 @@ export function parseWardrobe(
   const [color, suffix, extra] = value.split("::wear_");
   if (!color || !suffix || extra !== undefined || !HEX_COLOR.test(color)) return;
   const parts = suffix.split(".");
-  if (parts.length !== 3) return;
+  if (parts.length !== 3 && parts.length !== 4) return;
   const prop = AVATAR_PROPS.find((v) => v === parts[0]);
   const hat = AVATAR_HATS.find((v) => v === parts[1]);
   const outfit = BIRD_OUTFITS.find((v) => v === parts[2]);
-  if (prop && hat && outfit) return { color, wardrobe: { prop, hat, outfit } };
+  const character = BOUNCE_CHARACTERS.find((v) => v === parts[3]);
+  if (!prop || !hat || !outfit || (parts.length === 4 && !character)) return;
+  return { color, wardrobe: { prop, hat, outfit, ...(character && { character }) } };
 }
-export function wardrobeValue(color: string, { prop, hat, outfit }: AvatarWardrobe) {
-  return `${color}::wear_${prop}.${hat}.${outfit}`;
+export function wardrobeValue(color: string, { prop, hat, outfit, character }: AvatarWardrobe) {
+  return `${color}::wear_${[prop, hat, outfit, ...(character ? [character] : [])].join(".")}`;
 }
 
 export type ParsedBotAvatar =

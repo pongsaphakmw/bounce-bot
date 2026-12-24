@@ -29,7 +29,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ScrollViewInstance } from "react-native";
 import { Alert, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { AvatarPackPicker } from "../components/bots/avatar-pack-picker";
-import { BotAvatar } from "../components/bots/bot-avatar";
+import { BotLookPreview } from "../components/bots/bot-avatar";
 import { BotContextCards } from "../components/bots/bot-context-cards";
 import { BotLookPicker } from "../components/bots/bot-look-picker";
 import { BotRunLimit } from "../components/bots/bot-run-limit";
@@ -559,7 +559,7 @@ function BotSettings() {
               onPress={() => setAvatarOpen(true)}
               style={{ padding: 4 }}
             >
-              <BotAvatar
+              <BotLookPreview
                 color={color}
                 avatarSet={avatarSet}
                 identity={bot.id}
@@ -952,7 +952,7 @@ function BotSettings() {
             <NativeActionButton label={t`Done`} onPress={() => setAvatarOpen(false)} />
             {bot ? (
               <View style={{ alignItems: "center" }}>
-                <BotAvatar color={color} avatarSet={avatarSet} identity={bot.id} size={92} />
+                <BotLookPreview color={color} avatarSet={avatarSet} identity={bot.id} size={92} />
               </View>
             ) : null}
             {bot && botLookState(color).photo ? (
